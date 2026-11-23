@@ -28,6 +28,7 @@ import { StatusBar } from "expo-status-bar";
 
 import * as DocumentPicker from "expo-document-picker";
 import * as SecureStore from "expo-secure-store";
+import { authService } from "../../src/services/auth.service";
 
 import { useTheme } from "../../src/context/ThemeContext";
 import AppLogo from "../../src/components/common/AppLogo";
@@ -333,17 +334,13 @@ export default function StudentOnboardingScreen() {
       // Invalidate outstanding status requests.
       requestIdRef.current += 1;
 
-      await SecureStore.deleteItemAsync(
-        "access_token"
-      );
-
-      await SecureStore.deleteItemAsync("user");
+      await authService.logout();
 
       router.replace("/(auth)/login");
     } catch (error) {
       Alert.alert(
         "Error",
-        "Unable to sign out. Please try again."
+        error instanceof Error ? error.message : "Unable to sign out. Please try again."
       );
     } finally {
       if (mountedRef.current) {

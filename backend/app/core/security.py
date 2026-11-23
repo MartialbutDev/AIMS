@@ -84,6 +84,13 @@ def _user_from_access_token(
     db: Session,
     agent: str = ""
 ) -> User:
+    from app.services.auth_session_service import authenticate_mobile_session, is_mobile_token, track
+
+    if is_mobile_token(token):
+        user = authenticate_mobile_session(db, token)
+        db.info["notification_actor_id"] = user.id
+        return user
+
     payload = decode_token(token)
 
     # Password-reset and verification tokens cannot access APIs.
@@ -124,7 +131,6 @@ def _user_from_access_token(
         if inspect(db.connection()).has_table('password_reset_revocations') and db.get(PasswordResetRevocation, user.id):
             raise HTTPException(401, 'Please sign in again after resetting your password')
 
-    from app.services.auth_session_service import track
     track(db, user, token, payload, agent)
     db.info["notification_actor_id"] = user.id
     return user

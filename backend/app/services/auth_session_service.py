@@ -1,10 +1,14 @@
 """Store token digests, never bearer tokens; serialize revocation on the user row."""
 import hashlib
+import secrets
 from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 from sqlalchemy import inspect
 from app.models.auth_session import AuthSession, AuthSessionCutoff, SESSION_TABLES
-from app.models.user import User
+from app.models.user import User, UserRole
+
+
+MOBILE_SESSION_PREFIX = 'aims_mobile_'
 
 
 def now(): return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -16,6 +20,55 @@ def ready(db, required=False):
     result = all(inspect(db.connection()).has_table(name) for name in SESSION_TABLES)
     if required and not result: raise HTTPException(503, 'Session management requires database activation')
     return result
+
+
+def is_mobile_token(token: str) -> bool:
+    return token.startswith(MOBILE_SESSION_PREFIX)
+
+
+def mobile_sessions_ready(db) -> bool:
+    if not ready(db):
+        return False
+    columns = inspect(db.connection()).get_columns(AuthSession.__tablename__)
+    return any(column["name"] == "expires_at" and column["nullable"] for column in columns)
+
+
+def issue_mobile_session(db, user, agent: str) -> str:
+    ready(db, required=True)
+    password_fingerprint = fingerprint(user)
+    user = db.query(User).filter_by(id=user.id).populate_existing().with_for_update().one_or_none()
+    if not user or not user.is_active or user.role != UserRole.STUDENT or fingerprint(user) != password_fingerprint:
+        db.rollback()
+        raise HTTPException(401, 'Sign in again to continue.')
+    token = MOBILE_SESSION_PREFIX + secrets.token_urlsafe(32)
+    current = now()
+    label = 'iPhone / iPad' if 'iPhone' in agent or 'iPad' in agent else 'AIMS mobile app'
+    db.add(AuthSession(id=digest(token), user_id=user.id, password_fingerprint=password_fingerprint,
+                       label=label, created_at=current, last_seen_at=current))
+    db.commit()
+    return token
+
+
+def authenticate_mobile_session(db, token: str) -> User:
+    ready(db, required=True)
+    session_id = digest(token)
+    owner_id = db.query(AuthSession.user_id).filter_by(id=session_id, expires_at=None).scalar()
+    user = None
+    session = None
+    if owner_id:
+        user = db.query(User).filter_by(id=owner_id).populate_existing().with_for_update().one_or_none()
+        session = db.get(AuthSession, session_id, populate_existing=True)
+    if (not user or not user.is_active or user.role != UserRole.STUDENT or not session
+            or session.revoked_at is not None or session.expires_at is not None
+            or session.password_fingerprint != fingerprint(user)):
+        db.rollback()
+        raise HTTPException(401, 'This session has ended. Please sign in again.')
+
+    current = now()
+    if session.last_seen_at < current - timedelta(minutes=5):
+        session.last_seen_at = current
+    db.commit()
+    return user
 
 
 def track(db, user, token, claims, agent=''):
@@ -37,7 +90,7 @@ def _track(db, user, token, claims, agent=''):
     session = db.get(AuthSession, id, populate_existing=True)
     current = now()
     if session:
-        if session.user_id != user.id or session.revoked_at or session.expires_at <= current or session.password_fingerprint != fingerprint(user):
+        if session.user_id != user.id or session.revoked_at or session.expires_at is None or session.expires_at <= current or session.password_fingerprint != fingerprint(user):
             raise HTTPException(401, 'This session has ended. Please sign in again.')
         if session.last_seen_at < current-timedelta(minutes=5): session.last_seen_at=current
     else:

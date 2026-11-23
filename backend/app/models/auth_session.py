@@ -12,7 +12,7 @@ class AuthSession(Base):
     label = Column(String(80), nullable=False)
     created_at = Column(DateTime, nullable=False)
     last_seen_at = Column(DateTime, nullable=False)
-    expires_at = Column(DateTime, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime)
 
 

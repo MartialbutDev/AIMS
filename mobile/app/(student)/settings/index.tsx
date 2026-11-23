@@ -35,8 +35,7 @@ export default function SettingsScreen() {
               await authService.logout();
               router.replace("/(auth)/login");
             } catch (error) {
-              console.error("Logout error:", error);
-              router.replace("/(auth)/login");
+              Alert.alert("Sign-out failed", error instanceof Error ? error.message : "Please try again.");
             }
           },
         },

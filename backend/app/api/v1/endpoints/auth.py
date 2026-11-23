@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,7 +31,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import User, UserRole
-from app.services import login_throttle
+from app.services import auth_session_service, login_throttle
 from app.schemas.user import (
     StudentCreate,
     UserCreate,
@@ -55,7 +55,7 @@ def list_sessions(token: str=Depends(oauth2_scheme),
     from app.models.auth_session import AuthSession
     sessions.ready(db,True)
     rows=db.query(AuthSession).filter(AuthSession.user_id==user.id,AuthSession.revoked_at.is_(None),
-        AuthSession.expires_at>sessions.now(),AuthSession.password_fingerprint==sessions.fingerprint(user)).order_by(AuthSession.last_seen_at.desc()).all()
+        or_(AuthSession.expires_at.is_(None), AuthSession.expires_at > sessions.now()), AuthSession.password_fingerprint==sessions.fingerprint(user)).order_by(AuthSession.last_seen_at.desc()).all()
     return {'items':[{'id':row.id,'label':row.label,'current':row.id==sessions.digest(token),
         'created_at':row.created_at,'last_seen_at':row.last_seen_at,'expires_at':row.expires_at} for row in rows],
         'note':'Sessions created before this update appear when they next connect.'}
@@ -168,7 +168,7 @@ def _require_browser_header(request: Request):
 def restore_browser_session(request: Request, response: Response, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
     token = request.cookies.get(BROWSER_COOKIE)
-    if not token:
+    if not token or auth_session_service.is_mobile_token(token):
         return None
     user = _user_from_access_token(token, db, request.headers.get("user-agent", ""))
     return LoginResponse(access_token=token, user=user)
@@ -179,6 +179,8 @@ def restore_browser_session(request: Request, response: Response, db: Session = 
 def adopt_browser_session(options: BrowserSessionOptions, request: Request, response: Response,
                           token: str = Depends(oauth2_scheme), user: User = Depends(get_current_user)):
     # Upgrade an existing browser login without extending its original expiry.
+    if auth_session_service.is_mobile_token(token):
+        raise HTTPException(403, "Sign in through the web to continue.")
     _set_browser_cookie(request, response, token, options.remember_me)
     return LoginResponse(access_token=token, user=user)
 
@@ -310,6 +312,17 @@ def login_student(
         login_data.password,
         mobile=True,
     )
+    if (
+        request.headers.get("X-AIMS-Mobile") == "1"
+        and request.headers.get("X-AIMS-Web-Role") is None
+        and request.headers.get("X-AIMS-Browser") is None
+        and login_data.remember_me is None
+        and auth_session_service.mobile_sessions_ready(db)
+    ):
+        token = auth_session_service.issue_mobile_session(db, user, request.headers.get("user-agent", ""))
+        response.headers["Cache-Control"] = "no-store"
+        return LoginResponse(access_token=token, user=user)
+
     return _login_response(user, request, response, login_data.remember_me)
 
 

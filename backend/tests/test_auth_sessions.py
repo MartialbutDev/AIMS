@@ -2,6 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 from datetime import timedelta
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -200,6 +201,48 @@ class SessionTests(unittest.TestCase):
                     row = self.db.get(AuthSession, service.digest(token))
                     self.assertAlmostEqual((row.expires_at - row.created_at).total_seconds(), seconds, delta=3)
                     self.assertEqual(row.label, 'Web browser')
+
+    def sign_in_persistent_mobile(self):
+        response = self.client.post('/auth/login/student',
+            json={'email': 'one@example.invalid', 'password': 'Test-password-123'},
+            headers={'X-AIMS-Mobile': '1'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertNotIn('set-cookie', response.headers)
+        token = response.json()['access_token']
+        self.assertTrue(service.is_mobile_token(token))
+        return token
+
+    def test_mobile_session_survives_time_and_manual_logout_revokes_it(self):
+        token = self.sign_in_persistent_mobile()
+        row = self.db.get(AuthSession, service.digest(token))
+        self.assertIsNone(row.expires_at)
+        later = service.now() + timedelta(days=400)
+        with patch.object(service, 'now', return_value=later):
+            response = self.call(token)
+            self.assertEqual(response.status_code, 200)
+            self.assertIsNone(response.json()['items'][0]['expires_at'])
+            self.assertEqual(self.call(token, '/logout', 'post').status_code, 200)
+            self.assertEqual(self.call(token).status_code, 401)
+
+    def test_mobile_persistent_token_cannot_be_adopted_by_browser(self):
+        token = self.sign_in_persistent_mobile()
+        result = self.client.post('/auth/browser-session', json={'remember_me': True},
+            headers={'X-AIMS-Browser': '1', 'Authorization': 'Bearer ' + token})
+        self.assertEqual(result.status_code, 403)
+        self.assertNotIn('set-cookie', result.headers)
+
+    def test_mobile_persistent_token_cannot_return_after_its_row_is_removed(self):
+        token = self.sign_in_persistent_mobile()
+        self.db.delete(self.db.get(AuthSession, service.digest(token)))
+        self.db.commit()
+        self.assertEqual(self.call(token).status_code, 401)
+        self.assertIsNone(self.db.get(AuthSession, service.digest(token)))
+
+    def test_password_change_ends_persistent_mobile_session(self):
+        token = self.sign_in_persistent_mobile()
+        self.db.get(User, 'one').hashed_password = get_password_hash('Replacement-password-321')
+        self.db.commit()
+        self.assertEqual(self.call(token).status_code, 401)
 
     def test_mobile_omitted_persistence_choice_preserves_configured_expiry(self):
         from app.core.config import settings

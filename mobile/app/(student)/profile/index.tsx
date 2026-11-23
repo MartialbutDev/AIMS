@@ -269,8 +269,12 @@ export default function ProfileScreen() {
       [
         { text: "Cancel", style: "cancel" },
         { text: "Logout", style: "destructive", onPress: async () => {
-          await authService.logout();
-          router.replace("/(auth)/login");
+          try {
+            await authService.logout();
+            router.replace("/(auth)/login");
+          } catch (error) {
+            Alert.alert("Sign-out failed", error instanceof Error ? error.message : "Please try again.");
+          }
         }},
       ]
     );

@@ -221,7 +221,8 @@ export const authService = {
         {
           email: studentId.trim(),
           password,
-        }
+        },
+        { headers: { 'X-AIMS-Mobile': '1' } }
       );
 
       const loginData = response.data;
@@ -274,8 +275,19 @@ export const authService = {
   // LOGOUT
   // ==========================================================
   async logout(): Promise<void> {
-    await unregisterPushDevice();
-    try { await api.post("/auth/logout"); } catch { /* Clear this phone even when the server is unreachable. */ }
+    const activeToken = await SecureStore.getItemAsync('access_token');
+    if (activeToken?.startsWith('aims_mobile_')) {
+      try {
+        await api.post('/auth/logout');
+      } catch (error) {
+        if (!isAxiosError(error) || error.response?.status !== 401) {
+          throw new Error('Could not sign out. Check your connection and try again.');
+        }
+      }
+    } else {
+      await unregisterPushDevice();
+      try { await api.post('/auth/logout'); } catch { /* Older sessions still expire on the server. */ }
+    }
     try {
       await SecureStore.deleteItemAsync('access_token');
       await SecureStore.deleteItemAsync('user');
