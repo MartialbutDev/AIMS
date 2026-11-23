@@ -52,8 +52,7 @@
 .citc-login-form input { min-width: 0; width: 100%; height: 49px; border: 1px solid #dadae5; border-radius: 6px; background: #fff; padding: 0 14px; font-size: 13px; color: var(--citc-navy); }
 .citc-login-form input::placeholder { color: #818194; }
 .citc-login-form > input { margin-bottom: 23px; }
-.citc-password-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.citc-password-label a { font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.citc-forgot-password { align-self: flex-end; display: inline-flex; align-items: center; min-height: 32px; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .citc-password-input { position: relative; }
 .citc-password-input input { padding-right: 65px; }
 .citc-password-input button { position: absolute; right: 5px; top: 5px; height: 39px; min-width: 52px; border: 0; border-radius: 4px; background: #f3f3f8; color: #44445c; cursor: pointer; font-size: 11px; font-weight: 600; }
@@ -120,7 +119,7 @@
   .citc-role:hover { transform: none; }
 }
 
-.citc-remember { margin-top: 18px; }
+.citc-remember { margin-top: 6px; }
 .citc-login-form .citc-remember label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 0; cursor: pointer; }
 .citc-login-form .citc-remember input { width: 18px; height: 18px; flex-shrink: 0; padding: 0; accent-color: var(--citc-navy); }
 .citc-remember p { margin: 2px 0 0 28px; font-size: 12px; line-height: 1.6; color: #66667c; }
