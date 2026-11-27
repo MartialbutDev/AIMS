@@ -117,3 +117,4 @@ export function ApplicationsPage({ data }: ApplicationsPageProps) {
     </main>
   )
 }
+

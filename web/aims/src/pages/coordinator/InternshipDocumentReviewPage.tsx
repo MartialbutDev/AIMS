@@ -35,7 +35,7 @@ function displayDate(value: string | null | undefined): string {
 function documentName(type: string): string {
   const labels: Record<string, string> = {
     resume: 'Resume / CV',
-    application_letter: 'Application Letter',
+    application_letter: 'Letter of Intent',
     waiver: 'Waiver',
     medical_certificate: 'Medical Certificate',
     internship_plan: 'Internship Plan',

@@ -7,16 +7,32 @@ import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { downloadForm, formTypes, type PublishedForm } from '../../services/documentTemplateService'
 import { filePath, studentApi, studentWrite, type StudentDocument, type StudentFeedback } from '../../services/studentService'
-import { Empty, FilePreview, Heading, Loading, Notice, Term } from './StudentUI'
+import { Empty, FilePreview, Heading, Loading, Notice, StudentLink, Term } from './StudentUI'
 import { human, useStudentAction, useStudentLoad } from './studentHooks'
 
 const studentDocumentType = (type: string) => formTypes[type as keyof typeof formTypes] ?? human(type)
 
+const documentGroups = [
+  { title: 'Application', types: ['resume'] },
+  { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Placement and completion records', types: ['application_letter', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
+] as const;
+const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
+
+const uploadGroups = [
+  ...documentGroups.slice(0, 2),
+  { title: 'Other documents', types: ['requirements'] },
+]
+const standardUploads = new Set<string>(uploadGroups.flatMap(group => [...group.types]))
+
 export function StudentDocuments({ email }: { email: string }) {
   const [params] = useSearchParams()
+  const requestedType = params.get('type')
+  const legacyEndorsement = requestedType === 'endorsement_letter'
+  const canUpload = (value: string) => standardUploads.has(value) || (legacyEndorsement && value === 'endorsement_letter')
   const state = useStudentLoad(() => studentApi<StudentDocument[]>('/documents/'))
   const action = useStudentAction(state.refresh)
-  const [type, setType] = useState(params.get('type') || 'resume'), [suggestion, setSuggestion] = useState(''), [identifying, setIdentifying] = useState(false)
+  const [type, setType] = useState(requestedType && canUpload(requestedType) ? requestedType : 'resume'), [suggestion, setSuggestion] = useState(''), [identifying, setIdentifying] = useState(false)
   const [file, setFile] = useState<File | null>(null), [localPreview, setLocalPreview] = useState(false)
   const input = useRef<HTMLInputElement>(null), typeLocked = useRef(params.has('type'))
   const [preview, setPreview] = useState<StudentDocument | null>(null), [showHidden, setShowHidden] = useState(false)
@@ -35,7 +51,7 @@ export function StudentDocuments({ email }: { email: string }) {
       const result = await studentApi<{ suggested_type: string | null }>('/documents/identify', { method: 'POST', body, signal: AbortSignal.timeout(35000) })
       if (request === identifyRequest.current) {
         const suggested = Object.entries(formTypes).find(([key]) => key === result.suggested_type)?.[1]
-        if (suggested) { if (!typeLocked.current) setType(result.suggested_type!); setSuggestion(`Suggested type: ${suggested}.`) }
+        if (suggested && result.suggested_type && canUpload(result.suggested_type)) { if (!typeLocked.current) setType(result.suggested_type!); setSuggestion(`Suggested type: ${suggested}.`) }
         else setSuggestion('Select the document type below.')
       }
     } catch { if (request === identifyRequest.current) setSuggestion('Select the document type to continue.') }
@@ -43,17 +59,26 @@ export function StudentDocuments({ email }: { email: string }) {
   }
   async function upload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!file || identifying || action.busy) return
+    if (!file || !canUpload(type) || identifying || action.busy) return
     const invalid = uploadFileError(file); if (invalid) { action.setError(invalid); return }
     const body = new FormData(); body.set('file', file); body.set('document_type', type)
     let rejected = false
     const ok = await action.run(async () => { const result = await studentWrite<{ status: string; student_feedback?: StudentFeedback }>('/documents/upload', body); rejected = result.status === 'rejected'; return result }, 'Upload saved. Check its status below.', 'documents')
     if (ok && !rejected) { setFile(null); setSuggestion(''); ++identifyRequest.current; if (input.current) input.current.value = '' }
   }
+  const visible = (state.data ?? []).filter(doc => showHidden || !hidden.includes(doc.id))
+  const groups = [...documentGroups.map(group => group.title), 'Other documents']
   return <><ActivityViewed categories={['documents']} revision={state.data?.map(doc => `${doc.id}:${doc.verification_status}:${doc.version_status}`).join('|')} ready={Boolean(state.data) && !state.loading} recordIds={state.data?.filter(doc => showHidden || !hidden.includes(doc.id)).map(doc => doc.id) || []} />
-    <Heading title="Your documents" description="Choose the requirement, check your file, then upload." /><Notice error={state.error || action.error} message={action.message} retry={action.retrySubmission ? () => { void action.retrySubmission!().then(ok => { if (ok) { setFile(null); setSuggestion(''); if (input.current) input.current.value = '' } }) } : undefined} retrying={action.retrying} />
+    <Heading title="Your documents" description="Find your files by internship stage." /><Notice error={state.error || action.error} message={action.message} retry={action.retrySubmission ? () => { void action.retrySubmission!().then(ok => { if (ok) { setFile(null); setSuggestion(''); if (input.current) input.current.value = '' } }) } : undefined} retrying={action.retrying} />
+    <section className="sw-card">
+      <h2>Placement and completion documents</h2>
+      <div className="sw-two-col">
+        <div><h3>Application</h3><p>Your coordinator prepares the signed placement letter. Upload the Acceptance Letter in Applications if the company sends it to you directly.</p><StudentLink to="applications">View application documents and status</StudentLink></div>
+        <div><h3>Completion</h3><p>Your company provides the Certificate of Completion.</p><StudentLink to="completion">View certificate and completion status</StudentLink></div>
+      </div>
+    </section>
     <section className="sw-card"><h2>Upload a document</h2><form className="sw-form" onSubmit={event => void upload(event)}>
-      <label>Document type<select aria-label="Document type" value={type} onChange={e => { typeLocked.current = true; setType(e.target.value) }} disabled={action.busy}>{Object.entries(formTypes).filter(([value]) => value !== 'document').map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label>Document type<select aria-label="Document type" value={type} onChange={e => { typeLocked.current = true; setType(e.target.value) }} disabled={action.busy}>{uploadGroups.map(group => <optgroup key={group.title} label={group.title}>{group.types.map(value => <option key={value} value={value}>{studentDocumentType(value)}</option>)}</optgroup>)}{legacyEndorsement && <option value="endorsement_letter">Endorsement Letter (earlier application)</option>}</select></label>
       <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept=".pdf,.jpg,.jpeg,.png" disabled={action.busy} onChange={e => void choose(e.target.files?.[0])} />
       <p className="student-upload-hint">PDF, JPG or PNG · Up to 10 MB</p>
       {file && <div className="student-upload-file"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB</span><div className="sw-actions"><button type="button" disabled={action.busy} onClick={() => setLocalPreview(true)}>View</button><button type="button" disabled={action.busy} onClick={() => input.current?.click()}>Change</button></div></div>}
@@ -62,7 +87,7 @@ export function StudentDocuments({ email }: { email: string }) {
       {!file && <p className="student-form-reason">Choose a file to upload.</p>}
     </form><details className="student-upload-help"><summary>Document review & replacements</summary><p><strong>Pending review:</strong> wait for your coordinator.</p><p><strong>Current approved:</strong> the active file for this requirement.</p><p><strong>Pending replacement:</strong> your approved file stays active.</p><p><strong>Rejected:</strong> read the feedback and upload a corrected copy.</p><p>Submitted applications keep their original attachments.</p><p>Text checks do not authenticate signatures.</p></details></section>
     <section className="sw-card"><div className="sw-section-head"><h2>Your uploads</h2><label className="sw-inline"><input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} />Show hidden ({hidden.length})</label><button disabled={state.loading || action.busy} onClick={state.refresh}>Refresh</button></div>
-      {state.loading ? <Loading /> : !state.data?.filter(doc => showHidden || !hidden.includes(doc.id)).length ? <Empty>No documents in this view.</Empty> : state.data.filter(doc => showHidden || !hidden.includes(doc.id)).map(doc => <article className="sw-document" key={doc.id}><div><h3>{studentDocumentType(doc.type)}</h3><p>{doc.original_filename || doc.description || 'Uploaded document'}</p><Term year={doc.academic_year} semester={doc.semester} /><div><span className={`sw-badge ${doc.is_current_approved ? 'good' : doc.verification_status === 'rejected' ? 'bad' : 'neutral'}`}>{documentLabel(doc.verification_status, doc.version_status, doc.is_current_approved)}</span>{hidden.includes(doc.id) && <span className="sw-badge">Hidden</span>}</div><StudentDocumentFeedback value={doc.student_feedback} />{doc.review_notes && doc.review_notes !== doc.student_feedback?.reason && <details className="student-upload-help"><summary>Reviewer feedback</summary><p>{doc.review_notes}</p></details>}</div><details className="sw-menu"><summary aria-label={`Options for ${studentDocumentType(doc.type)}`}>•••</summary><div><button disabled={action.busy} onClick={() => setPreview(doc)}>View / download</button><button onClick={() => hide(doc.id, !hidden.includes(doc.id))}>{hidden.includes(doc.id) ? 'Show in list' : 'Hide from list'}</button><button className="sw-danger" disabled={action.busy} onClick={() => { if (window.confirm('Delete this upload? Approved or referenced files are protected.')) void action.run(() => studentWrite(`/documents/${filePath(doc.id)}`, undefined, 'DELETE'), 'Document deleted.') }}>Delete upload</button></div></details></article>)}
+      {state.loading ? <Loading /> : !visible.length ? <Empty>No documents in this view.</Empty> : groups.map(group => { const records = visible.filter(doc => groupFor(doc.type) === group); return records.length > 0 && <section key={group} className="student-document-group"><h3>{group}</h3>{records.map(doc => <article className="sw-document" key={doc.id}><div><h3>{studentDocumentType(doc.type)}</h3><p>{doc.original_filename || doc.description || 'Uploaded document'}</p><Term year={doc.academic_year} semester={doc.semester} /><div><span className={`sw-badge ${doc.is_current_approved ? 'good' : doc.verification_status === 'rejected' ? 'bad' : 'neutral'}`}>{documentLabel(doc.verification_status, doc.version_status, doc.is_current_approved)}</span>{hidden.includes(doc.id) && <span className="sw-badge">Hidden</span>}</div><StudentDocumentFeedback value={doc.student_feedback} />{doc.review_notes && doc.review_notes !== doc.student_feedback?.reason && <details className="student-upload-help"><summary>Reviewer feedback</summary><p>{doc.review_notes}</p></details>}</div><details className="sw-menu"><summary aria-label={`Options for ${studentDocumentType(doc.type)}`}>•••</summary><div><button disabled={action.busy} onClick={() => setPreview(doc)}>View / download</button><button onClick={() => hide(doc.id, !hidden.includes(doc.id))}>{hidden.includes(doc.id) ? 'Show in list' : 'Hide from list'}</button><button className="sw-danger" disabled={action.busy} onClick={() => { if (window.confirm('Delete this upload? Approved or referenced files are protected.')) void action.run(() => studentWrite(`/documents/${filePath(doc.id)}`, undefined, 'DELETE'), 'Document deleted.') }}>Delete upload</button></div></details></article>)}</section> })}
     </section>{localPreview && file && <LocalFilePreview file={file} close={() => setLocalPreview(false)} />}{preview && <FilePreview path={`/documents/${filePath(preview.id)}/image`} name={preview.original_filename || `${preview.type}.pdf`} close={() => setPreview(null)} />}</>
 }
 

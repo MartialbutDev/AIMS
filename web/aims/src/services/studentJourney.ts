@@ -2,7 +2,7 @@ import { isApprovedStudentOnboarding } from './studentOnboardingAccess.ts'
 import type { Application, Deployment, Journey, Onboarding, Placement, StudentDocument } from './studentService'
 import type { CompletionRecord } from './completionService'
 
-export const internshipSteps = ['Onboarding', 'Application', 'Pre-deployment', 'Internship', 'Completion'] as const
+export const internshipSteps = ['Account setup', 'Application', 'Pre-deployment', 'Internship', 'Completion'] as const
 export interface JourneyTerm { academic_year: string; semester: string }
 export interface JourneySnapshot {
   onboarding: Onboarding; term?: JourneyTerm; applications?: Application[]; documents?: StudentDocument[]
@@ -44,6 +44,11 @@ export function studentJourney(snapshot: JourneySnapshot): JourneyProgress {
     return at(3, 'Keep your attendance and weekly journals up to date.', 'View attendance', 'attendance')
   }
   if (deployment?.status === 'cancelled') return at(2, 'Your deployment was cancelled. Contact your coordinator.', 'View deployment', 'pre-deployment')
+  const applicationStage = snapshot.applicationJourney?.stage
+  if (application && ['upload_acceptance', 'acceptance_review', 'replace_acceptance'].includes(applicationStage || '')) {
+    return at(1, applicationStage === 'acceptance_review' ? 'Your Acceptance Letter is under review.' : 'Upload the company Acceptance Letter.',
+      'View acceptance letter', `applications?id=${encodeURIComponent(application.id)}`)
+  }
   if (deployment?.status === 'pre_deployment' || application?.status === 'accepted') {
     return at(2, deployment?.checklist?.ready_for_deployment ? 'Requirements met. Awaiting deployment approval.' : 'Complete your pre-deployment requirements.', 'View checklist', 'pre-deployment')
   }
@@ -52,12 +57,13 @@ export function studentJourney(snapshot: JourneySnapshot): JourneyProgress {
     const journey = snapshot.applicationJourney
     if (!journey || !journey.is_current_term || !sameTerm(journey, term)) throw new Error('Application progress changed. Refresh to check your current term.')
     if (journey.stage === 'upload_endorsement') return at(1, 'Upload your school-issued endorsement letter.', 'Upload endorsement', 'documents?type=endorsement_letter')
+    if (journey.stage === 'coordinator_letter') return at(1, 'Your coordinator is preparing the placement letter.', 'View application', path)
     if (journey.stage === 'endorsement_review') return at(1, 'Your endorsement letter is awaiting review.', 'View application', path)
     if (journey.stage === 'company_review') return at(1, 'Your application is awaiting the company’s decision.', 'View application', path)
     return at(1, 'Your application is awaiting coordinator review.', 'View application', path)
   }
   if (snapshot.placements?.some(placement => sameTerm(placement, term) && ['pending', 'released'].includes(placement.status))) return at(1, 'Review your school-arranged placement.', 'View placement', 'direct-placements')
   const approved = (kind: string) => snapshot.documents?.some(doc => doc.type === kind && doc.is_current_approved && doc.academic_year === term?.academic_year && doc.semester === term?.semester)
-  if (!approved('resume') || !approved('application_letter')) return at(1, 'Prepare your approved resume and application letter.', 'View documents', 'documents')
+  if (!approved('resume')) return at(1, 'Prepare your approved résumé.', 'View documents', 'documents')
   return at(1, 'Choose a partner company and submit your application.', 'Find a company', 'companies')
 }

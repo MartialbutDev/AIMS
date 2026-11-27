@@ -26,12 +26,12 @@ const guideContents: Record<string, GuideContent> = {
       {
         "title": "One student account",
         "icon": "person-add-outline",
-        "content": "1. Register with your own name, student number and contact details.\n2. Use that same account on mobile and the student web portal.\n3. Keep passwords and one-time codes private.\n4. Review your profile and active sign-in sessions in account settings."
+        "content": "1. Get your account from your internship coordinator and change your initial password.\n2. Use that same account on mobile and the student web portal.\n3. Keep passwords and one-time codes private.\n4. Review your profile and active sign-in sessions in account settings."
       },
       {
         "title": "Orientation and COR first",
         "icon": "school-outline",
-        "content": "Upload your orientation certificate and current-term Certificate of Registration (COR) in onboarding. Both need approval before your application can advance. Pending or rejected documents do not establish eligibility. Read the review notes and follow the next step shown by AIMS."
+        "content": "Your coordinator imports your student account. After signing in, prepare your résumé before applying."
       },
       {
         "title": "Your academic term and next step",
@@ -48,12 +48,12 @@ const guideContents: Record<string, GuideContent> = {
       {
         "title": "Prepare and apply",
         "icon": "document-text-outline",
-        "content": "1. Complete approved orientation and COR onboarding.\n2. Upload your resume/CV and application letter in Documents.\n3. Use current approved versions in your application.\n4. Select an available partner company, enter the requested details and submit.\n5. Track status and feedback in Applications."
+        "content": "1. Upload your résumé in Documents.\n2. Use the current approved copy in your application.\n3. Select an available partner company, enter the requested details and submit.\n4. Track status and feedback in Applications."
       },
       {
         "title": "Endorsement before company review",
         "icon": "send-outline",
-        "content": "Your school provides the endorsement letter. Follow the steps inside your application to upload it under Endorsement Letter, linked to that application. Wait for review and approval. Your coordinator can forward the application to the company only after the required endorsement is approved. OCR reads text; it does not authenticate a signature."
+        "content": "For new applications, your coordinator prepares the combined Letter of Intent and Endorsement and sends it after collecting the required paper signatures. Check Applications for status."
       },
       {
         "title": "Acceptance and deployment are separate",

@@ -1,5 +1,5 @@
+from app.services.acceptance_letter import acceptance_pending
 from app.services.document_version_service import effective_documents
-from app.services.onboarding_eligibility import onboarding_blocker, require_approved_onboarding
 from app.services.company_intake import require_placement_moa
 from app.services.partnership_service import moa_state
 
@@ -36,7 +36,7 @@ class DeploymentService:
 
     @staticmethod
     def application_blocker(db: Session, student_id: str, year: str, semester: str,
-                            exclude_application_id: str | None = None, *, lock_onboarding: bool = False) -> str | None:
+                            exclude_application_id: str | None = None) -> str | None:
         query = db.query(InternshipDeployment).filter(
             InternshipDeployment.student_id == student_id,
             or_(InternshipDeployment.status == DeploymentStatus.DEPLOYED,
@@ -59,13 +59,13 @@ class DeploymentService:
             accepted = accepted.filter(Application.id != exclude_application_id)
         if accepted.first():
             return 'You already have an accepted application for this semester.'
-        return onboarding_blocker(db, student_id, (year, semester), lock=lock_onboarding)
+        return None
 
     @classmethod
     def require_application_eligibility(cls, db: Session, student_id: str, year: str, semester: str,
                                         exclude_application_id: str | None = None) -> None:
         db.query(User).filter(User.id == student_id).with_for_update().one()
-        reason = cls.application_blocker(db, student_id, year, semester, exclude_application_id, lock_onboarding=True)
+        reason = cls.application_blocker(db, student_id, year, semester, exclude_application_id)
         if reason:
             raise HTTPException(409, reason)
 
@@ -143,16 +143,17 @@ class DeploymentService:
         check('status', 'Awaiting official deployment confirmation', deployment.status == DeploymentStatus.PRE_DEPLOYMENT)
         student = db.get(User, deployment.student_id)
         check('student', 'Student account is active', student and student.is_active and student.role == UserRole.STUDENT)
-        check('onboarding', 'Orientation and current-term COR are approved',
-              onboarding_blocker(db, deployment.student_id, (year, semester)) is None)
         application = db.get(Application, deployment.application_id)
         matches = application and application.status == ApplicationStatus.ACCEPTED and (
             application.student_id, application.company_id, application.academic_year, application.semester
         ) == (deployment.student_id, deployment.company_id, deployment.academic_year, deployment.semester)
         check('acceptance', 'Company accepted the matching internship application', matches)
-        from app.services.endorsement_service import endorsement_state
-        check('endorsement', 'Endorsement letter has coordinator content review (no signature authentication)',
-              endorsement_state(db, deployment.student_id, deployment.academic_year, deployment.semester)['ready'])
+        if application and application.acceptance_letter is not None:
+            check('acceptance_letter', 'Company Acceptance Letter verified', not acceptance_pending(application))
+        from app.services.placement_letter import letter_state
+        letter = letter_state(db, application) if application else {}
+        check('endorsement', 'Placement endorsement is recorded',
+              letter.get('ready') and (not letter.get('combined') or letter.get('sent_at')))
         conflict = db.query(InternshipDeployment.id).filter(
             InternshipDeployment.student_id == deployment.student_id,
             InternshipDeployment.academic_year == deployment.academic_year,
@@ -215,6 +216,9 @@ class DeploymentService:
                 status_code=409,
                 detail="Application must be accepted first",
             )
+
+        if acceptance_pending(application):
+            raise HTTPException(409, "The company Acceptance Letter must be verified first.")
 
         year, semester = get_current_academic_term()
 
@@ -305,7 +309,6 @@ class DeploymentService:
             mode="write",
         )
 
-        require_approved_onboarding(db, deployment.student_id, (year, semester))
         require_placement_moa(db, deployment.company_id)
         approval = cls.get_approval(db, deployment, actor)
         if not approval['ready']:

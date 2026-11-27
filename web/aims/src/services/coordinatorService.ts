@@ -1,3 +1,6 @@
+import type { InternshipStartSchedule } from "../components/InternshipStartPanel"
+import type { AcceptanceLetterState } from './acceptanceLetterService'
+import type { PlacementLetterState } from '../pages/coordinator/PlacementLetter'
 import type { AttendanceReviewFields } from '../components/AttendanceEvidence'
 
 import { getDashboardAnalytics } from './analyticsService'
@@ -196,7 +199,9 @@ export async function getCoordinatorStudentFile(
 // ============================================================
 
 export interface CoordinatorReviewApplication {
-  endorsement: { ready: boolean; status: string; document_id: string | null; message: string }
+  start_schedule?: InternshipStartSchedule | null
+  acceptance_letter?: AcceptanceLetterState | null
+  endorsement: PlacementLetterState & { status: string; document_id: string | null; message: string }
   id: string
   student_id: string
   student_name: string

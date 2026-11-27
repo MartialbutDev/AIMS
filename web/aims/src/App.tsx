@@ -264,8 +264,8 @@ function App() {
 
   return (
     <Routes>
-      <Route path="/student-signup" element={session ? <Navigate to={dashboardPath} replace /> : <StudentAccess mode="signup" />} />
-      <Route path="/student-forgot-password" element={<StudentAccess mode="reset" />} />
+      <Route path="/student-signup" element={session ? <Navigate to={dashboardPath} replace /> : <Navigate to="/login/student" replace />} />
+      <Route path="/student-forgot-password" element={<StudentAccess />} />
       <Route path="/forgot-password" element={<EmailActionPage mode="forgot" />} />
       <Route path="/reset-password" element={<EmailActionPage mode="reset" />} />
       <Route path="/verify-email" element={<EmailActionPage mode="verify" />} />

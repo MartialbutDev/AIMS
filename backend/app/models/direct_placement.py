@@ -1,5 +1,5 @@
 """School-arranged placements and their append-only decision history."""
-from sqlalchemy import Column, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, String, Text, text
 from app.core.database import Base
 
 DIRECT_PLACEMENT_TABLES = {'direct_placements', 'direct_placement_events'}
@@ -32,6 +32,7 @@ class DirectPlacement(Base):
     student_decision = Column(String(20), nullable=False)
     student_decided_at = Column(DateTime, nullable=True)
     application_id = Column(String(36), ForeignKey('applications.id'), nullable=True, unique=True)
+    combined_letter_required = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at = Column(DateTime, nullable=False)
     closed_at = Column(DateTime, nullable=True)
 

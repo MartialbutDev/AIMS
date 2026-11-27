@@ -8,7 +8,7 @@ import { StudentOnboardingGate } from './StudentOnboardingGate'
 import { sectionCategories } from '../../services/activitySections'
 import { ActivityProvider, ActivityBadges, PageActivity, type ActivityCategory } from '../../components/ActivityIndicators'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Brand } from '../../components/Brand'
 import { SidebarAccount } from '../../components/SidebarAccount'
 import { NotificationCenter } from '../../components/NotificationCenter'
@@ -20,7 +20,7 @@ import { StudentApplications, StudentCompanies, StudentPlacements } from './Stud
 import { StudentDocuments, StudentForms } from './StudentDocuments'
 import { StudentAttendance } from './StudentAttendance'
 import { StudentJournals } from './StudentJournals'
-import { StudentOnboarding, StudentOverview, StudentPreDeployment, StudentReports } from './StudentProgress'
+import { StudentOverview, StudentPreDeployment, StudentReports } from './StudentProgress'
 import { Heading, Notice, StudentLink } from './StudentUI'
 import { useStudentAction, useStudentLoad } from './studentHooks'
 import './student.css'
@@ -42,10 +42,6 @@ const navigation: { title: string; links: NavigationLink[] }[] = [
   ] },
   accountNavigation,
 ]
-const onboardingNavigation: typeof navigation = [
-  { title: 'Get started', links: [['onboarding', 'Orientation & COR', 'clipboard']] },
-  accountNavigation,
-]
 const pageGroups: Record<string, string> = {
   companies: 'applications', 'direct-placements': 'applications', 'pre-deployment': 'applications',
   onboarding: 'documents', forms: 'documents',
@@ -60,7 +56,7 @@ const pageTitles: Record<string, string> = {
 }
 const relatedPages: Record<string, { label: string; links: NavigationLink[] }> = {
   applications: { label: 'Application tools', links: [['applications', 'My applications', 'briefcase'], ['companies', 'Find a company', 'building'], ['direct-placements', 'School-arranged placements', 'users'], ['pre-deployment', 'Pre-deployment checklist', 'clipboard']] },
-  documents: { label: 'Document tools', links: [['documents', 'My documents', 'file'], ['forms', 'Download approved forms', 'download'], ['onboarding', 'Eligibility & onboarding', 'clipboard']] },
+  documents: { label: 'Document tools', links: [['documents', 'My documents', 'file'], ['forms', 'Download approved forms', 'download']] },
 }
 const navigationActivity: Record<string, ActivityCategory[]> = {
   profile: ['completion'],
@@ -85,26 +81,26 @@ function RelatedPages({ section, parent }: { section: string; parent: string }) 
 
 export function StudentWorkspace(props: { session: UserSession; onLogout: () => void }) {
   return <StudentOnboardingGate session={props.session} onLogout={props.onLogout}>
-    {(approved, assignment) => <ActivityProvider key={props.session.accessToken} session={props.session}>
-      <StudentWorkspaceShell {...props} onboardingRequired={!approved} assignment={assignment} />
+    {(assignment) => <ActivityProvider key={props.session.accessToken} session={props.session}>
+      <StudentWorkspaceShell {...props} assignment={assignment} />
     </ActivityProvider>}
   </StudentOnboardingGate>
 }
 
 type CoordinatorAssignment = Onboarding['coordinator_assignment']
 
-function StudentWorkspaceShell({ session, onLogout, onboardingRequired, assignment }: { session: UserSession; onLogout: () => void; onboardingRequired: boolean; assignment?: CoordinatorAssignment }) {
+function StudentWorkspaceShell({ session, onLogout, assignment }: { session: UserSession; onLogout: () => void; assignment?: CoordinatorAssignment }) {
   const { section = 'dashboard' } = useParams(), [open, setOpen] = useState(false), [notifications, setNotifications] = useState(false)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const settingsTab = searchParams.get('tab') === 'notifications' ? 'notifications' : undefined
   useEffect(() => { if (!open) return; const old = document.body.style.overflow; document.body.style.overflow = 'hidden'; const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; window.addEventListener('keydown', escape); return () => { document.body.style.overflow = old; window.removeEventListener('keydown', escape) } }, [open])
   const title = pageTitles[section] || 'Dashboard'
-  const parent = onboardingRequired && section === 'onboarding' ? 'onboarding' : pageGroups[section] || section
-  const visibleNavigation = onboardingRequired ? onboardingNavigation : navigation
+  const parent = pageGroups[section] || section
+  const visibleNavigation = navigation
   let content
   switch (section) {
-    case 'onboarding': content = <StudentOnboarding />; break
+    case 'onboarding': content = <Navigate to="/student/dashboard" replace />; break
     case 'companies': content = <StudentCompanies />; break
     case 'applications': content = <StudentApplications />; break
     case 'direct-placements': content = <StudentPlacements />; break
@@ -115,7 +111,7 @@ function StudentWorkspaceShell({ session, onLogout, onboardingRequired, assignme
     case 'journals': content = <StudentJournals />; break
     case 'reports': content = <StudentReports />; break
     case 'completion': content = <CompletionPage role="student" />; break
-    case 'profile': content = <StudentProfile session={session} onboardingRequired={onboardingRequired} assignment={assignment} />; break
+    case 'profile': content = <StudentProfile session={session} assignment={assignment} />; break
     case 'settings': content = <WorkspaceSettings session={session} onLogout={onLogout} />; break
     case 'help-center': content = <StudentHelp />; break
     default: content = <StudentOverview />
@@ -158,8 +154,7 @@ function StudentWorkspaceShell({ session, onLogout, onboardingRequired, assignme
       </header>
       <main className="sw-content" id="sw-content" key={section}>
         {parent !== section && <Link className="sw-back-link" to={`/student/${parent}`}>← Back to {pageTitles[parent]}</Link>}
-        {!onboardingRequired && <RelatedPages section={section} parent={parent} />}
-        {onboardingRequired && <p className="sw-notice" role="status">Upload your orientation certificate and current-term COR. Both must be approved to access the dashboard and apply.</p>}
+        <RelatedPages section={section} parent={parent} />
         <PageActivity section={section} />
         {content}
       </main><footer className="sw-footer">Academic Internship Management System · CITC, USTP Cagayan de Oro</footer></div></div>
@@ -174,11 +169,10 @@ function StudentCoordinatorCard({ assignment }: { assignment?: CoordinatorAssign
   return <section className="sw-card" aria-labelledby="student-profile-coordinator">
     <h2 id="student-profile-coordinator">Internship coordinator</h2>
     <p><strong>{label}</strong></p>
-    {awaitingOnboarding && <StudentLink to="onboarding">Check orientation &amp; COR status</StudentLink>}
   </section>
 }
 
-function StudentProfile({ session, onboardingRequired, assignment }: { session: UserSession; onboardingRequired: boolean; assignment?: CoordinatorAssignment }) {
+function StudentProfile({ session, assignment }: { session: UserSession; assignment?: CoordinatorAssignment }) {
   const state = useStudentLoad(() => studentApi<Profile>('/auth/me')), action = useStudentAction(state.refresh)
   useEffect(() => {
     if (state.data) updateCurrentSession(session.accessToken, { avatarPath: state.data.avatar_url ?? null })
@@ -194,6 +188,6 @@ function StudentProfile({ session, onboardingRequired, assignment }: { session: 
       if (!(error instanceof ApiResponseError) || error.status !== 404) throw error
     }
     updateCurrentSession(session.accessToken, { avatarPath: null })
-  }, 'Profile photo removed.')}>Remove photo</button>}</div></form><div className="sw-profile-account-link"><StudentLink to="settings">Edit profile & account security</StudentLink></div></section><div><StudentCoordinatorCard assignment={assignment} /><section className="sw-card">{!onboardingRequired && <><p className="sw-eyebrow">YOUR ACADEMIC RECORD</p><h2>Completion & archive</h2><p>Review your completion checklist, request final confirmation and access your archived internship records.</p><StudentLink to="completion">Open completion & archive <ActivityBadges categories={['completion']} /></StudentLink><hr /></>}<h2>Account & preferences</h2><StudentLink to="settings">Password, sessions & notification settings</StudentLink><StudentLink to="onboarding">Orientation & COR review status <ActivityBadges categories={['onboarding','assignments']} /></StudentLink><StudentLink to="help-center">Help & about AIMS</StudentLink></section></div></div></>
+  }, 'Profile photo removed.')}>Remove photo</button>}</div></form><div className="sw-profile-account-link"><StudentLink to="settings">Edit profile & account security</StudentLink></div></section><div><StudentCoordinatorCard assignment={assignment} /><section className="sw-card"><p className="sw-eyebrow">YOUR ACADEMIC RECORD</p><h2>Completion & archive</h2><p>Review your completion checklist, request final confirmation and access your archived internship records.</p><StudentLink to="completion">Open completion & archive <ActivityBadges categories={['completion']} /></StudentLink><hr /><h2>Account & preferences</h2><StudentLink to="settings">Password, sessions & notification settings</StudentLink><StudentLink to="help-center">Help & about AIMS</StudentLink></section></div></div></>
 }
-function StudentHelp() { return <><Heading title="Help & about AIMS" description="A guide to your internship journey at CITC, USTP Cagayan de Oro." /><section className="sw-card"><h2>Your journey, step by step</h2><ol className="sw-timeline"><li><strong>Get eligible</strong><p>Upload your orientation certificate and current-term COR. Wait for approval and coordinator assignment.</p></li><li><strong>Prepare and apply</strong><p>Upload your resume and application letter. Use approved versions when applying to a company.</p></li><li><strong>Get endorsed</strong><p>Upload the school-issued endorsement letter. Your coordinator reviews it before forwarding the application to the company.</p></li><li><strong>Get accepted and deployed</strong><p>The company decides on your application. After acceptance, complete the pre-deployment checklist. Your coordinator authorizes deployment.</p></li><li><strong>Record your internship</strong><p>Clock in and out with photos, submit weekly journals and check review feedback. Time corrections go to the company, then coordinator.</p></li><li><strong>Complete and archive</strong><p>Request completion after satisfying your checklist. The company confirms completion; the coordinator approves completion. Check USTP PRISM for your official internship grade.</p></li></ol></section><div className="sw-two-col"><section className="sw-card"><h2>When something needs attention</h2><details><summary>My document is pending or rejected</summary><p>Read the review notes in Documents. Uncertain documents need human review. A new upload does not replace a current approved version until approved.</p></details><details><summary>A submission failed or the connection dropped</summary><p>Refresh the relevant record list before retrying. Your submission may have reached the server even when the browser could not confirm it.</p></details><details><summary>Who can help?</summary><p>Your assigned coordinator handles requirements, endorsement, attendance reviews and completion. The career center handles company partnerships. Contact the administrator for account access problems.</p></details></section><section className="sw-card"><h2>About AIMS</h2><p>The Academic Internship Management System connects students, coordinators, companies, the career center, dean and administrator throughout the internship process.</p><p>Your web and mobile accounts share the same backend records. Student pages show your own records; approval actions remain with the responsible stakeholder.</p><p>Document text extraction assists validation and classification. It does not verify the authenticity of signatures.</p><StudentLink to="settings">Privacy, active sessions & notifications</StudentLink></section></div></> }
+function StudentHelp() { return <><Heading title="Help & about AIMS" description="A guide to your internship journey at CITC, USTP Cagayan de Oro." /><section className="sw-card"><h2>Your journey, step by step</h2><ol className="sw-timeline"><li><strong>Prepare and apply</strong><p>Use your approved résumé to apply to a company.</p></li><li><strong>Get endorsed</strong><p>Your coordinator prepares and sends the signed Letter of Intent and Endorsement.</p></li><li><strong>Get accepted and deployed</strong><p>The company decides on your application. After acceptance, complete the pre-deployment checklist. Your coordinator authorizes deployment.</p></li><li><strong>Record your internship</strong><p>Clock in and out with photos, submit weekly journals and check review feedback. Time corrections go to the company, then coordinator.</p></li><li><strong>Complete and archive</strong><p>Request completion after satisfying your checklist. The company confirms completion; the coordinator approves completion. Check USTP PRISM for your official internship grade.</p></li></ol></section><div className="sw-two-col"><section className="sw-card"><h2>When something needs attention</h2><details><summary>My document is pending or rejected</summary><p>Read the review notes in Documents. Uncertain documents need human review. A new upload does not replace a current approved version until approved.</p></details><details><summary>A submission failed or the connection dropped</summary><p>Refresh the relevant record list before retrying. Your submission may have reached the server even when the browser could not confirm it.</p></details><details><summary>Who can help?</summary><p>Your assigned coordinator handles requirements, endorsement, attendance reviews and completion. The career center handles company partnerships. Contact the administrator for account access problems.</p></details></section><section className="sw-card"><h2>About AIMS</h2><p>The Academic Internship Management System connects students, coordinators, companies, the career center, dean and administrator throughout the internship process.</p><p>Your web and mobile accounts share the same backend records. Student pages show your own records; approval actions remain with the responsible stakeholder.</p><p>Document text extraction assists validation and classification. It does not verify the authenticity of signatures.</p><StudentLink to="settings">Privacy, active sessions & notifications</StudentLink></section></div></> }

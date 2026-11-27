@@ -9,8 +9,8 @@ import { AccountPage, AccountHero, Panel, SectionLabel, MenuRow, ui } from '../.
 const faqs = [
   {
     "id": "apply",
-    "question": "How do I apply and submit the endorsement?",
-    "answer": "Get orientation and current-term COR approved first. Use your current approved resume/CV and application letter when applying. Upload the school-issued endorsement through the steps in your application. It must be approved before your coordinator forwards the application to the company."
+    "question": "How do I apply to a company?",
+    "answer": "Apply with your current approved résumé. Your coordinator prepares, collects signatures for, and sends the combined Letter of Intent and Endorsement."
   },
   {
     "id": "deploy",

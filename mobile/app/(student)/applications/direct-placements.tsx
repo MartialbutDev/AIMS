@@ -14,6 +14,8 @@ function label(p: DirectPlacement) {
   if (!p.coordinator_ready) return 'Coordinator assignment needs review'
   if (!p.partnership_ready) return 'Pending partnership review'
   if (p.student_decision !== 'acknowledged') return 'Your acknowledgement is needed'
+  if (p.combined_letter_required && (!p.application_status || ['pending', 'reviewing'].includes(p.application_status))) return 'Coordinator preparing the placement letter'
+  if (p.application_status === 'accepted' && p.acceptance_letter && p.acceptance_letter.status !== 'verified') return 'Accepted · Acceptance Letter required'
   if (p.application_status === 'accepted') return 'Complete pre-deployment requirements'
   return 'Awaiting company decision'
 }

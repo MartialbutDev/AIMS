@@ -440,7 +440,7 @@ def validate_resume(text: str) -> Dict[str, Any]:
 
 
 # ============================================================
-# APPLICATION LETTER
+# LETTER OF INTENT
 # ============================================================
 
 APPLICATION_LETTER_KEYWORDS = {
@@ -458,6 +458,7 @@ APPLICATION_LETTER_KEYWORDS = {
         "APPLICATION",
         "APPLYING FOR",
         "EXPRESS MY INTEREST",
+        "EXPRESS MY INTENT",
         "SEEKING",
     ],
     "internship": [
@@ -501,7 +502,7 @@ def validate_application_letter(
 
     return _validate_sections(
         text=text,
-        label="Application Letter",
+        label="Letter of Intent",
         sections=APPLICATION_LETTER_KEYWORDS,
         required={
             "greeting",

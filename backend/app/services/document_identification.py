@@ -8,7 +8,7 @@ from app.utils.official_document_evidence import OFFICIAL_TYPES, official_eviden
 # Whole title lines only: references to other forms in prose are not titles.
 TITLES = {
     'resume': r'(?:(?:RESUME|RÉSUMÉ)(?: / CURRICULUM VITAE)?|CURRICULUM VITAE|CV)',
-    'application_letter': r'(?:APPLICATION LETTER|LETTER OF APPLICATION|APPLICATION FOR (?:AN? )?(?:INTERNSHIP|OJT|ON[- ]THE[- ]JOB TRAINING)(?: POSITION)?)',
+    'application_letter': r'(?:(?:INTERNSHIP )?LETTER OF INTENT(?: FOR (?:AN? )?INTERNSHIP)?|APPLICATION LETTER|LETTER OF APPLICATION|APPLICATION FOR (?:AN? )?(?:INTERNSHIP|OJT|ON[- ]THE[- ]JOB TRAINING)(?: POSITION)?)',
     'endorsement_letter': r'(?:ENDORSEMENT LETTER|LETTER OF ENDORSEMENT|ENDORSEMENT FOR (?:INTERNSHIP|OJT))',
     'acceptance_letter': r'(?:ACCEPTANCE LETTER|LETTER OF ACCEPTANCE|INTERNSHIP ACCEPTANCE)',
     'medical_certificate': r'(?:MEDICAL CERTIFICATE|CERTIFICATE OF MEDICAL FITNESS|MEDICAL CLEARANCE)',
@@ -29,7 +29,7 @@ GENERIC_TYPES = {'requirements', 'document', 'user_id'}
 TITLE_ALIASES = {
     'cor': ('CERTIFICATE OF REGISTRATION', 'STUDENT ACTUAL LOAD', 'REGISTRATION FORM'),
     'resume': ('RESUME', 'RÉSUMÉ', 'CURRICULUM VITAE', 'RESUME / CURRICULUM VITAE', 'CV'),
-    'application_letter': ('APPLICATION LETTER', 'LETTER OF APPLICATION'),
+    'application_letter': ('LETTER OF INTENT', 'APPLICATION LETTER', 'LETTER OF APPLICATION'),
     'endorsement_letter': ('ENDORSEMENT LETTER', 'LETTER OF ENDORSEMENT'),
     'acceptance_letter': ('ACCEPTANCE LETTER', 'LETTER OF ACCEPTANCE'),
     'medical_certificate': ('MEDICAL CERTIFICATE', 'MEDICAL CLEARANCE'),

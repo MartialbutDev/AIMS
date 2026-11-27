@@ -22,7 +22,7 @@ def body_candidates(text: str) -> set[str]:
     prose = ' '.join(text.lower().split())
     request = re.search(
         r"\bi (?:am (?:writing to apply|applying|seeking)|would like to apply|wish to apply|"
-        r"am writing to express my interest)\b[^.!?]{0,110}\b"
+        r"am writing to express my (?:interest|intent))\b[^.!?]{0,110}\b"
         r"(?:internship|ojt|practicum|on[- ]the[- ]job training|intern position)\b", prose)
     letter = re.search(r"^\s*(?:dear\s+\S|to whom it may concern|sincerely\b|respectfully\b|best regards\b)", text, re.I | re.M)
     if request and letter:

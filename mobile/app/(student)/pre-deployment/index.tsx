@@ -69,7 +69,7 @@ export default function PreDeploymentScreen() {
   const canUpload = deployment?.status === "PRE_DEPLOYMENT";
   const ready = checklist?.ready_for_deployment === true;
   const message = !deployment
-    ? "Your checklist opens after company acceptance."
+    ? "Check Applications for your placement status and any Acceptance Letter requirements."
     : deployment.status === "DEPLOYED"
       ? "Deployment approved. You can record attendance and journals."
       : deployment.status === "COMPLETED"

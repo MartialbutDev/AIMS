@@ -154,7 +154,7 @@ def propose(payload: Proposal, db: Session = Depends(get_db), actor: User = Depe
         academic_year=year,semester=semester,company_id=company.id if company else None,company_name=company.name if company else payload.company_name,
         contact_person=payload.contact_person,contact_email=str(payload.contact_email) if payload.contact_email else None,
         position=payload.position,reason=payload.reason,status='pending',partnership_status='cleared' if ready else 'pending',
-        partnership_basis=service.basis(company) if ready else None,student_decision='pending',created_at=service.utcnow())
+        partnership_basis=service.basis(company) if ready else None,student_decision='pending',combined_letter_required=True,created_at=service.utcnow())
     try:
         db.add(placement);db.flush()
         service.event(db,placement,actor.id,'proposed',{'reason':payload.reason,'company_name':placement.company_name,
@@ -205,7 +205,8 @@ def release_to_company(placement_id: str, db: Session = Depends(get_db), actor: 
     from app.services.company_intake import require_placement_moa
     if placement.company_id:
         require_placement_moa(db, placement.company_id)
-    require_endorsement(db, placement.student_id, placement.academic_year, placement.semester)
+    if not placement.combined_letter_required:
+        require_endorsement(db, placement.student_id, placement.academic_year, placement.semester)
     service.release_application(db, placement, actor.id)
     if not placement.application_id:
         raise HTTPException(409, 'Student acknowledgement, partnership clearance and coordinator assignment must be ready before forwarding')

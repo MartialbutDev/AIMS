@@ -1,5 +1,7 @@
 import api from './api'
 export interface DirectPlacement {
+  combined_letter_required?: boolean;
+  acceptance_letter?: { status: string } | null;
   id: string; company_name: string; company_id: string | null; position: string; reason: string; status: string;
   partnership_ready: boolean; partnership_status: string; partnership_notes: string | null;
   student_decision: string; application_status: string | null; coordinator_ready: boolean;

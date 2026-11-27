@@ -1,3 +1,5 @@
+import type { InternshipStartSchedule } from "../components/InternshipStartPanel"
+import type { AcceptanceLetterState } from './acceptanceLetterService'
 import { readStoredSession } from "./sessionStorage"
 import type { AttendanceReviewFields } from '../components/AttendanceEvidence'
 import { ApiResponseError, apiRequest, apiRequestBlob } from './apiClient'
@@ -69,10 +71,10 @@ export interface StudentDocument {
   version_status?: string; version_label?: string; is_current_approved?: boolean; current_approved_id?: string
 }
 export interface Company { intake?: import('./companyIntakeService').IntakeSummary; id: string; name: string; industry?: string; description?: string; address?: string; contact_email?: string; contact_phone?: string; is_active: boolean; is_moa_signed: boolean; moa_effective_at?: string; moa_expires_at?: string }
-export interface Application { id: string; company_id: string; company_name?: string; position: string; status: string; applied_date: string; academic_year: string; semester: string; feedback?: string; cover_letter?: string }
-export interface Journey { stage: string; application_status: string; academic_year: string; semester: string; is_current_term: boolean; endorsement: { ready: boolean; status: string; review_notes?: string }; deployment_status?: string }
+export interface Application { id: string; company_id: string; company_name?: string; position: string; status: string; applied_date: string; academic_year: string; semester: string; feedback?: string; cover_letter?: string; signed_placement_letter_available?: boolean; acceptance_letter_status?: AcceptanceLetterState['status'] | null; resume_id?: string | null; application_letter_id?: string | null }
+export interface Journey { stage: string; application_status: string; academic_year: string; semester: string; is_current_term: boolean; endorsement: { ready: boolean; status: string; combined?: boolean; review_notes?: string }; acceptance_letter?: AcceptanceLetterState | null; start_schedule?: InternshipStartSchedule | null; deployment_status?: string }
 export interface OnboardingSubmission { id: string; document_kind?: string; original_filename: string; review_status: string; review_notes?: string; student_feedback?: StudentFeedback }
-export interface Onboarding { eligible: boolean; onboarding_approved?: boolean; development_onboarding_bypass?: boolean; next_step: string; orientation: OnboardingSubmission | null; cor: OnboardingSubmission | null; coordinator_assignment: { status: string; coordinator_name?: string } }
+export interface Onboarding { onboarding_required?: boolean; eligible: boolean; onboarding_approved?: boolean; development_onboarding_bypass?: boolean; next_step: string; orientation: OnboardingSubmission | null; cor: OnboardingSubmission | null; coordinator_assignment: { status: string; coordinator_name?: string } }
 export interface Eligibility { allowed: boolean; reason: string | null; academic_year: string; semester: string }
 export interface ChecklistItem { document_type: string; label: string; required: boolean; document_id?: string; status: string }
 export interface Deployment { id: string; application_id: string; company_id: string; company_name?: string; academic_year: string; semester: string; status: string; confirmed_at?: string; deployment_date?: string; checklist?: { items: ChecklistItem[]; ready_for_deployment: boolean } }

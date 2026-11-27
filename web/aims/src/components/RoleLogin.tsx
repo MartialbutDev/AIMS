@@ -52,7 +52,7 @@ export function RoleLogin({ role, isSigningIn, reauthenticate, onBack, onLogin }
             {error && <p className="citc-login-error" role="alert">{error}</p>}
             <button className="citc-sign-in" type="submit" disabled={isSigningIn}><span>{isSigningIn ? 'Signing in…' : `Sign in as ${roleLabels[role]}`}</span><Icon name="arrow" size={19} /></button>
           </form>
-          <p className="citc-account-note">{role === 'student' ? <>New to AIMS? <a href="/student-signup">Create your student account</a>. Already using mobile? Sign in with the same account.</> : 'Use the account assigned to your role. For account access assistance, contact your AIMS administrator.'}</p>
+          <p className="citc-account-note">{role === 'student' ? <>Use your coordinator-issued account. For your first sign-in, enter your student ID in both fields.</> : 'Use the account assigned to your role. For account access assistance, contact your AIMS administrator.'}</p>
         </div>
         <footer className="citc-auth-footer"><span>© {new Date().getFullYear()} USTP · CITC</span><span>Academic Internship Management System</span></footer>
       </section>

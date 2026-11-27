@@ -1,6 +1,8 @@
 import { apiRequest } from './apiClient'
 export interface DirectPlacement {
   endorsement: { ready: boolean; status: string; document_id: string | null; message: string };
+  combined_letter_required?: boolean;
+  acceptance_letter?: { status: string } | null;
   id: string; student_id: string; student_name: string; student_number: string | null; coordinator_id: string;
   academic_year: string; semester: string; company_id: string | null; company_name: string;
   contact_person: string | null; contact_email: string | null; position: string; reason: string;

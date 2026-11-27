@@ -95,8 +95,16 @@ def hour_target(db=None, academic_year=None, semester=None, student_id=None):
                 return {'required_hours':snapshot['required_hours'],'program_code':snapshot.get('program_code'),'hours_status':'configured','hours_notice':None}
     code=None
     if db is not None and student_id:
+        from app.models.coordinator_assignment import CoordinatorStudentAssignment
         from app.models.student_onboarding import StudentOnboardingSubmission as Submission
-        if inspect(db.connection()).has_table(Submission.__tablename__):
+        assignment = db.query(CoordinatorStudentAssignment).filter_by(
+            student_id=student_id, academic_year=policy['academic_year'], semester=policy['semester']
+        ).first()
+        roster_program = assignment.roster_program if assignment else None
+        if roster_program:
+            code = detect_program(roster_program, programs)
+        # Older student records can still use their previously verified program.
+        if not roster_program and inspect(db.connection()).has_table(Submission.__tablename__):
             candidates=[]
             for row in db.query(Submission).filter_by(student_id=student_id,document_kind='cor',review_status='verified'):
                 details=(row.validation_result or {}).get('details') or {}
@@ -110,7 +118,7 @@ def hour_target(db=None, academic_year=None, semester=None, student_id=None):
     program=next((p for p in programs if p['code']==code),None)
     target=program.get('required_hours') if program else None
     return {'required_hours':target,'program_code':code,'hours_status':'configured' if target is not None else 'not_configured' if program else 'program_unverified',
-            'program_notice':None if program else 'Ask your coordinator to review the program on your approved COR for this term.',
+            'program_notice':None if program else 'Ask your coordinator to confirm your program for this term.',
             'hours_notice':None if target is not None else 'Required hours awaiting configuration'}
 
 

@@ -77,7 +77,7 @@ function RootLayoutNav() {
           options={{ headerShown: false }}
         />
 
-        {/* Mandatory student onboarding */}
+        {/* Redirect for older onboarding links */}
         <Stack.Screen
           name="onboarding/index"
           options={{

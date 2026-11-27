@@ -29,31 +29,27 @@ interface DocumentType {
   label: string;
 }
 
-const DOCUMENT_TYPES: DocumentType[] = [
-  // ── Application docs ──
-  { value: "resume", label: "Resume/CV" },
-  { value: "application_letter", label: "Application Letter" },
-
-  // ── Pre-deployment / CHED-required ──
+const APPLICATION_TYPES: DocumentType[] = [{ value: "resume", label: "Resume/CV" }];
+const PRE_DEPLOYMENT_TYPES: DocumentType[] = [
   { value: "waiver", label: "Waiver / Consent" },
   { value: "medical_certificate", label: "Medical Certificate" },
   { value: "internship_plan", label: "Internship Plan" },
   { value: "insurance", label: "Insurance" },
-
-  // ── Post-selection ──
-  { value: "endorsement_letter", label: "Endorsement Letter" },
-  { value: "acceptance_letter", label: "Acceptance Letter" },
   { value: "internship_contract", label: "Internship Contract" },
-  { value: "certificate_of_completion", label: "Certificate of Completion" },
-
-  // ── Misc ──
-  { value: "requirements", label: "Other" },
 ];
+const OTHER_TYPES: DocumentType[] = [{ value: "requirements", label: "Other" }];
 
 export default function UploadDocumentScreen() {
   const { colors, isDark } = useTheme();
   const { type, applicationId } = useLocalSearchParams<{ type?: string; applicationId?: string }>();
-  const presetType = typeof type === 'string' && DOCUMENT_TYPES.some(item => item.value === type) ? type : '';
+  const legacyEndorsement = type === 'endorsement_letter' && Boolean(applicationId);
+  const documentGroups = [
+    { label: 'Application', items: legacyEndorsement ? [...APPLICATION_TYPES, { value: 'endorsement_letter', label: 'Endorsement Letter (earlier application)' }] : APPLICATION_TYPES },
+    { label: 'Pre-deployment', items: PRE_DEPLOYMENT_TYPES },
+    { label: 'Other documents', items: OTHER_TYPES },
+  ];
+  const documentTypes = documentGroups.flatMap(group => group.items);
+  const presetType = typeof type === 'string' && documentTypes.some(item => item.value === type) ? type : '';
 
   const {
     selectedFile,
@@ -85,7 +81,7 @@ export default function UploadDocumentScreen() {
   const [suggestion, setSuggestion] = useState<{ fileUri: string; type: string | null; message: string } | null>(null);
   const [identifyAttempt, setIdentifyAttempt] = useState(0);
   const currentSuggestion = suggestion?.fileUri === selectedFile?.uri ? suggestion : null;
-  const suggestedType = DOCUMENT_TYPES.find((type) => type.value === currentSuggestion?.type);
+  const suggestedType = documentTypes.find((type) => type.value === currentSuggestion?.type);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -330,7 +326,7 @@ export default function UploadDocumentScreen() {
 
   const DocumentTypeSelector = () => (
     <View style={styles.typeSelector}>
-      {DOCUMENT_TYPES.map((type) => (
+      {documentGroups.map(group => <View key={group.label} style={{ gap: 8 }}><Text style={{ color: colors.textPrimary, fontWeight: "700" }}>{group.label}</Text>{group.items.map((type) => (
         <TouchableOpacity
           key={type.value}
           style={[
@@ -359,7 +355,7 @@ export default function UploadDocumentScreen() {
           </Text>
           {suggestedType?.value === type.value && <Text style={{ color: selectedType === type.value ? colors.onAccent : colors.textPrimary, fontSize: 10, marginTop: 3 }}>Suggested</Text>}
         </TouchableOpacity>
-      ))}
+      ))}</View>)}
     </View>
   );
 
@@ -538,7 +534,7 @@ export default function UploadDocumentScreen() {
             {!suggestedType && <TouchableOpacity accessibilityRole="button" disabled={locked} onPress={() => setIdentifyAttempt((value) => value + 1)} style={{ alignSelf: "flex-start", paddingVertical: 10 }}><Text style={{ color: colors.accent, fontWeight: "600" }}>Check again</Text></TouchableOpacity>}
           </>}
         </View>}
-        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showTypes, disabled: locked }} disabled={locked} onPress={() => setShowTypes(value => !value)} style={{ minHeight: 48, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{DOCUMENT_TYPES.find(item => item.value === selectedType)?.label || 'Choose document type'} · Change</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showTypes, disabled: locked }} disabled={locked} onPress={() => setShowTypes(value => !value)} style={{ minHeight: 48, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{documentTypes.find(item => item.value === selectedType)?.label || 'Choose document type'} · Change</Text></TouchableOpacity>
         {showTypes && <DocumentTypeSelector />}
         </View>
 

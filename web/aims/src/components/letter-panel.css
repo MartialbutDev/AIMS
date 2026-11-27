@@ -1,0 +1,120 @@
+.letter-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block: 12px;
+  padding: clamp(12px, 2vw, 18px);
+  color: #141637;
+  background: #f7f8fc;
+  border: 1px solid #dce0eb;
+  border-top: 3px solid #151734;
+  border-radius: 12px;
+}
+
+.letter-panel .letter-panel__heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.letter-panel__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  color: #191b3d;
+  background: #eaecf5;
+  border-radius: 9px;
+}
+
+.letter-panel .letter-panel__heading h3 {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.letter-panel .letter-panel__badge {
+  padding: 4px 9px;
+  color: #3f4961;
+  background: #e9ecf3;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.letter-panel__badge[data-status="pending"] { color: #654607; background: #fff0cc; }
+.letter-panel__badge[data-status="verified"] { color: #175c43; background: #e1f2e9; }
+.letter-panel__badge[data-status="rejected"] { color: #872c36; background: #fbe8ea; }
+
+.letter-panel .letter-panel__support {
+  margin: 0;
+  color: #505b73;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.letter-panel .letter-panel__button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: #171938;
+  background: #fff;
+  border: 1px solid #cbd2e2;
+  border-radius: 8px;
+  font-size: .8125rem;
+  font-weight: 700;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.letter-panel .letter-panel__button:hover:not(:disabled) { background: #edeffa; }
+.letter-panel .letter-panel__button--primary { color: #161630; background: #ffd050; border-color: #b98213; }
+.letter-panel .letter-panel__button--primary:hover:not(:disabled) { background: #ffda72; }
+.letter-panel .letter-panel__button--return { color: #872c36; border-color: #dbacb3; }
+.letter-panel .letter-panel__button:disabled { opacity: .62; cursor: not-allowed; }
+.letter-panel :is(button, input, textarea):focus-visible { outline: 2px solid #465784; outline-offset: 2px; }
+.letter-panel__format { padding: 2px 5px; border-radius: 4px; background: #eef0f6; font-size: .6875rem; }
+
+.letter-panel .letter-panel__steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.letter-panel__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px;
+  color: #505b73;
+  background: #fff;
+  border: 1px solid #dce0eb;
+  border-radius: 8px;
+  font-size: .75rem;
+}
+
+.letter-panel__steps li[aria-current="step"] { border-color: #b98213; background: #fff6dd; color: #654607; }
+.letter-panel__steps li[data-recorded="true"] { color: #175c43; background: #f1f8f4; }
+.letter-panel__steps li svg { flex-shrink: 0; }
+.letter-panel__steps li strong { display: block; margin-bottom: 3px; }
+.letter-panel .letter-panel__form { display: grid; min-width: 0; gap: 9px; margin: 0; }
+.letter-panel__form label { display: grid; min-width: 0; gap: 5px; font-size: .8125rem; font-weight: 600; }
+.letter-panel__form :is(input[type="file"], textarea) { box-sizing: border-box; display: block; width: 100%; min-width: 0; padding: 8px; color: #141637; background: #fff; border: 1px solid #cbd2e2; border-radius: 8px; }
+.letter-panel__form input::file-selector-button { margin-right: 8px; padding: 6px 8px; border: 0; border-radius: 5px; background: #eaecf5; color: #171938; font-weight: 600; }
+.letter-panel__form textarea { min-height: 80px; resize: vertical; }
+.letter-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.letter-panel__feedback { padding: 10px 12px; background: #fff7e5; border-inline-start: 3px solid #b98213; border-radius: 6px; overflow-wrap: anywhere; }
+.letter-panel .letter-panel__feedback p { margin: 4px 0 0; white-space: pre-wrap; }
+.letter-panel .letter-panel__error { margin: 0; color: #872c36; overflow-wrap: anywhere; }

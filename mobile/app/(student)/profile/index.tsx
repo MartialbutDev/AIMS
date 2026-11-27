@@ -479,7 +479,7 @@ export default function ProfileScreen() {
       : "Not assigned";
 
     const description = pending
-      ? "Your onboarding documents are verified. Your coordinator assignment is pending."
+      ? "Your coordinator assignment is pending."
       : "Your coordinator will be assigned after your Orientation Certificate and COR are verified and a matching Dean designation is available.";
 
     return (

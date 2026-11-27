@@ -91,6 +91,8 @@ class CoordinatorStudentAssignment(Base):
         index=True,
     )
 
+    roster_program = Column(String(100), nullable=True)
+
     created_at = Column(
         DateTime,
         server_default=func.now(),

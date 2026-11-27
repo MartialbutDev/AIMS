@@ -1,7 +1,7 @@
 # backend/app/schemas/application.py
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional
-from datetime import datetime
+from typing import Literal, Optional
+from datetime import date, datetime
 from enum import Enum
 
 
@@ -44,6 +44,21 @@ class DocumentSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AcceptanceLetterSummary(BaseModel):
+    status: Literal["missing", "pending", "verified", "rejected"] = "missing"
+    submission_id: Optional[str] = None
+    review_notes: Optional[str] = None
+
+
+class StartScheduleInput(BaseModel):
+    start_date: date
+    reporting_instructions: str = Field(default="", max_length=500)
+
+
+class StartScheduleSummary(StartScheduleInput):
+    updated_at: datetime
+
+
 class ApplicationResponse(BaseModel):
     id: str
     student_id: str
@@ -60,6 +75,10 @@ class ApplicationResponse(BaseModel):
     resume: Optional[DocumentSummary] = None
     application_letter: Optional[DocumentSummary] = None
 
+    acceptance_letter_status: Optional[str] = None
+    acceptance_letter: Optional[AcceptanceLetterSummary] = None
+    start_schedule: Optional[StartScheduleSummary] = None
+    signed_placement_letter_available: bool = False
     status: ApplicationStatus
     applied_date: datetime
     updated_date: Optional[datetime] = None

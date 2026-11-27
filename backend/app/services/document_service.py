@@ -202,7 +202,7 @@ class DocumentService:
 
     _TYPE_LABELS = {
         DocumentType.RESUME: "Resume/CV",
-        DocumentType.APPLICATION_LETTER: "Application Letter",
+        DocumentType.APPLICATION_LETTER: "Letter of Intent",
         DocumentType.WAIVER: "Waiver / Consent",
         DocumentType.MEDICAL_CERTIFICATE: "Medical Certificate",
         DocumentType.INTERNSHIP_PLAN: "Internship Plan",

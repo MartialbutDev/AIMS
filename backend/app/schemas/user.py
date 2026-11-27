@@ -109,7 +109,7 @@ class AdminUserCreate(BaseModel):
     ) -> UserRole:
         if value == UserRole.STUDENT:
             raise ValueError(
-                "Students must register through the student signup flow"
+                "Coordinators create student accounts through roster import"
             )
 
         return value

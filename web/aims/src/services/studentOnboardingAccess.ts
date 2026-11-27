@@ -3,6 +3,7 @@ export function isApprovedStudentOnboarding(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const status = value as Record<string, unknown>
   if (status.eligible !== true) return false
+  if (status.onboarding_required === false) return true
   if (status.onboarding_approved !== undefined) {
     if (status.onboarding_approved !== true) return false
   } else if (status.development_onboarding_bypass === true) {

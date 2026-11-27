@@ -656,7 +656,7 @@ export function UsersPage({
             email,first_name,last_name,role,password
           </code>
           {' '}(optional: <code>phone</code>).
-          Student accounts must use student signup.
+          Coordinators import student rosters.
           Passwords are hashed by the backend;
           use HTTPS in production.
         </p>

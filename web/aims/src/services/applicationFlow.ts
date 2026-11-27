@@ -1,12 +1,16 @@
 export const applicationSteps = ['Prepare documents', 'Submit application', 'Upload endorsement', 'Track review', 'Complete pre-deployment', 'Await deployment approval'] as const;
 export function applicationStep(stage: string) {
   const states: Record<string, { index: number; message: string; action: string; kind: string }> = {
-    prepare: { index: 0, message: 'Select your current approved resume and application letter.', action: 'Continue', kind: 'prepare' },
+    prepare: { index: 0, message: 'Select your current approved résumé.', action: 'Continue', kind: 'prepare' },
     submit: { index: 1, message: 'Check your company and attachments before submitting.', action: 'Submit application', kind: 'submit' },
+    coordinator_letter: { index: 2, message: 'Your coordinator is preparing the Letter of Intent & Endorsement for this company.', action: 'Refresh status', kind: 'refresh' },
     upload_endorsement: { index: 2, message: 'Upload your school-issued endorsement letter before forwarding.', action: 'Upload endorsement', kind: 'endorsement' },
     endorsement_review: { index: 2, message: 'Your endorsement letter is awaiting approval.', action: 'Refresh status', kind: 'refresh' },
     coordinator_review: { index: 3, message: 'Your coordinator is reviewing your application.', action: 'Refresh status', kind: 'refresh' },
     company_review: { index: 3, message: 'Your application is awaiting the company’s decision.', action: 'Refresh status', kind: 'refresh' },
+    upload_acceptance: { index: 3, message: 'The company accepted you. Upload its Acceptance Letter to open pre-deployment.', action: 'Upload acceptance letter', kind: 'acceptance' },
+    acceptance_review: { index: 3, message: 'Your coordinator is reviewing the company Acceptance Letter.', action: 'Refresh status', kind: 'refresh' },
+    replace_acceptance: { index: 3, message: 'Your company acceptance stands. Check the feedback and upload a corrected letter.', action: 'Upload replacement', kind: 'acceptance' },
     pre_deployment: { index: 4, message: 'Complete these requirements before deployment.', action: 'View checklist', kind: 'checklist' },
     deployment_approval: { index: 5, message: 'Your requirements are approved. Await coordinator approval.', action: 'View checklist', kind: 'checklist' },
     deployed: { index: 6, message: 'Deployment approved. You can now record attendance.', action: 'Open attendance', kind: 'attendance' },

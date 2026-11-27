@@ -1,6 +1,6 @@
 export interface RequirementTerm { academic_year: string; semester: string }
 interface Submission { id?: string; document_kind?: string; review_status: string }
-interface Onboarding { eligible: boolean; onboarding_approved?: boolean; development_onboarding_bypass?: boolean; orientation: Submission | null; cor: Submission | null }
+interface Onboarding { onboarding_required?: boolean; eligible: boolean; onboarding_approved?: boolean; development_onboarding_bypass?: boolean; orientation: Submission | null; cor: Submission | null }
 interface Document extends Partial<RequirementTerm> { id?: string; type: string; verification_status: string; version_status?: string; is_current_approved?: boolean; created_at?: string }
 interface Application extends RequirementTerm { id: string; status: string; applied_date: string }
 interface ChecklistItem { document_type: string; label: string; required: boolean; status: string }
@@ -11,7 +11,7 @@ interface Completion extends RequirementTerm {
 }
 export interface RequirementInput {
   onboarding: Onboarding; term?: RequirementTerm; documents?: Document[]; applications?: Application[]; deployment?: Deployment | null;
-  applicationJourney?: { is_current_term: boolean; endorsement: { ready: boolean; status: string } } | null;
+  applicationJourney?: { stage?: string; is_current_term: boolean; endorsement: { ready: boolean; status: string; combined?: boolean } } | null;
   completion?: Completion | null; placements?: (RequirementTerm & { status: string })[]
 }
 export type RequirementStatus = 'Missing' | 'Pending review' | 'Approved' | 'Rejected' | 'Not started' | 'Needs attention' | 'Provided' | 'Upcoming'
@@ -31,6 +31,7 @@ export function approvedInternship(input: RequirementInput) {
 }
 const status = (value?: string): RequirementStatus => ['verified', 'approved'].includes(value || '') ? 'Approved' : ['rejected', 'approval_revoked'].includes(value || '') ? 'Rejected' : value && value !== 'missing' ? 'Pending review' : 'Missing'
 export function approvedOnboarding(value: Onboarding) {
+  if (value.onboarding_required === false) return value.eligible === true
   return value.eligible === true && value.onboarding_approved !== false && !(value.onboarding_approved === undefined && value.development_onboarding_bypass) && (['orientation', 'cor'] as const).every(kind => {
     const submission = value[kind]; return !!submission?.id && submission.document_kind === kind && submission.review_status === 'verified'
   })
@@ -78,6 +79,11 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
       action: { label: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'Review completion' : 'View attendance', path: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'completion' : 'attendance' } }
   }
   const application = selectApplication(input)
+  const applicationStage = input.applicationJourney?.stage
+  if (application && ['upload_acceptance', 'acceptance_review', 'replace_acceptance'].includes(applicationStage || '')) {
+    return { title: 'Company Acceptance Letter', note: applicationStage === 'acceptance_review' ? 'Your coordinator is reviewing the letter.' : 'Upload the company-issued letter to open pre-deployment.', rows: [],
+      action: { label: 'View acceptance letter', path: 'applications', applicationId: application.id } }
+  }
   if (deploymentStatus === 'pre_deployment' || application?.status === 'accepted') {
     const items = deployment?.checklist?.items
     if (!items) return { title: 'Pre-deployment requirements', note: 'Your deployment checklist is being prepared.', rows: [], action: { label: 'View checklist', path: 'pre-deployment' } }
@@ -89,13 +95,15 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
   if (application) {
     const journey = input.applicationJourney
     if (!journey?.is_current_term) throw new Error('Application status unavailable.')
+    if (journey.endorsement.combined) return { title: 'Placement letter', note: 'Your coordinator prepares and sends the signed Letter of Intent & Endorsement.', rows: [],
+      action: { label: 'View application', path: 'applications', applicationId: application.id } }
     const row: RequirementRow = { key: 'endorsement_letter', label: 'School-issued endorsement letter', status: journey.endorsement.ready ? 'Approved' : status(journey.endorsement.status) }
     const missing = ['Missing', 'Rejected'].includes(row.status)
     return { title: row.status === 'Approved' ? 'Application review' : 'Prepare your endorsement letter', note: row.status === 'Approved' ? 'Track your coordinator and company reviews.' : 'It must be approved before forwarding to the company.', rows: [row],
       action: missing ? { label: 'Upload endorsement', path: 'documents', type: 'endorsement_letter' } : { label: 'View application', path: 'applications', applicationId: application.id } }
   }
   if (input.placements?.some(row => sameTerm(row, input.term) && ['pending', 'released'].includes(row.status))) return { title: 'Review your school-arranged placement', note: 'Follow the requirements listed in your placement.', rows: [], action: { label: 'View placement', path: 'direct-placements' } }
-  const rows = [documentRow('resume', 'Resume / CV'), documentRow('application_letter', 'Application letter')]
+  const rows = [documentRow('resume', 'Resume / CV')]
   const missing = rows.find(row => ['Missing', 'Rejected'].includes(row.status))
   const approved = rows.every(row => row.status === 'Approved')
   return { title: 'Prepare your application documents', note: approved ? 'Your documents are ready. Choose a company.' : 'Upload these documents and wait for approval.', rows,
@@ -128,7 +136,7 @@ export async function loadRequirementInput(get: <T>(path: string) => Promise<T>)
   if (!validDeployment) {
     input.applications = await list<Application>('/applications/')
     const application = selectApplication(input)
-    if (application && application.status !== 'accepted') input.applicationJourney = await get<RequirementInput['applicationJourney']>(`/applications/${encodeURIComponent(application.id)}/journey`)
+    if (application) input.applicationJourney = await get<RequirementInput['applicationJourney']>(`/applications/${encodeURIComponent(application.id)}/journey`)
     if (!application) input.placements = await list<RequirementTerm & { status: string }>('/direct-placements')
   }
   return input

@@ -1,29 +1,12 @@
-from app.services.student_document_feedback import FILE_FORMATS, FILE_UNREADABLE, UNCONFIRMED, feedback, onboarding_reason
-from app.services.academic_requirements import rules as academic_rules, required_hours as academic_hours
-from app.services.academic_requirements import guard_cor_approval
+"""Student assignment status and review of historical onboarding submissions."""
 
-"""AIMS onboarding with OCR validation and coordinator matching.
-
-OCR content matches do not independently authenticate university
-documents. Coordinator assignment requires a administrator-approved designation.
-"""
-
-import asyncio
-import uuid
 
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    File,
-    HTTPException,
-    UploadFile,
-)
+from fastapi import APIRouter, Depends, HTTPException
 
 from fastapi.responses import FileResponse
-from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, aliased
@@ -47,34 +30,21 @@ from app.models.student_onboarding import (
 
 from app.models.user import User, UserRole
 
+from app.services.academic_requirements import guard_cor_approval
+from app.services.student_document_feedback import feedback, onboarding_reason
 from app.services.coordinator_auto_assignment import (
     try_assign_coordinator,
 )
 
-from app.services.cor_faculty_extraction import (
-    extract_cor_course_layout,
-)
 
-from app.core.file_storage import staged_file, stored_file
-from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
-from app.services.ocr_service import (
-    DocumentLimitError,
-    OCRService,
-    check_image_limits,
-    open_readable_pdf,
-)
+from app.core.file_storage import stored_file
 from app.services.onboarding_eligibility import (
     CURRENT_COR_REQUIRED,
     cor_matches_term,
     onboarding_blocker,
     onboarding_submission_blocker,
 )
-from app.services.document_identification import inspect_upload
 
-from app.services.onboarding_validation import (
-    validate_cor,
-    validate_orientation,
-)
 
 
 router = APIRouter(
@@ -83,23 +53,6 @@ router = APIRouter(
 )
 
 ASSET_ROOT = Path(settings.ASSET_DIR).resolve()
-PRIVATE_DIR = ASSET_ROOT / "onboarding"
-
-
-ALLOWED_EXTENSIONS = {
-    ".pdf": "application/pdf",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-}
-
-TEST_DOCUMENT_MARKERS = (
-    "SYNTHETIC DOCUMENT",
-    "NOT ISSUED BY USTP",
-    "NOT AN AUTHENTIC",
-    "TEST FIXTURE",
-    "SIMULATED PARTICIPATION",
-)
 
 
 class ReviewRequest(BaseModel):
@@ -364,133 +317,6 @@ def _status(
     }
 
 
-async def _save_private_upload(
-    file: UploadFile,
-) -> tuple[Path, str]:
-
-    extension = Path(
-        file.filename or ""
-    ).suffix.lower()
-
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            400,
-            FILE_FORMATS,
-        )
-
-    path = PRIVATE_DIR / (
-        f"{uuid.uuid4().hex}{extension}"
-    )
-
-    size = 0
-    first_bytes = b""
-
-    try:
-        with staged_file(path) as output:
-            while True:
-                chunk = await file.read(
-                    1024 * 1024
-                )
-
-                if not chunk:
-                    break
-
-                if not first_bytes:
-                    first_bytes = chunk[:16]
-
-                size += len(chunk)
-
-                if size > MAX_UPLOAD_BYTES:
-                    raise HTTPException(
-                        413,
-                        UPLOAD_SIZE_MESSAGE,
-                    )
-
-                output.write(chunk)
-
-        if size == 0:
-            raise HTTPException(
-                400,
-                "Uploaded file is empty",
-            )
-
-        if extension == ".pdf":
-            valid_signature = (
-                first_bytes.startswith(b"%PDF-")
-            )
-
-        elif extension == ".png":
-            valid_signature = (
-                first_bytes.startswith(
-                    b"\x89PNG\r\n\x1a\n"
-                )
-            )
-
-        else:
-            valid_signature = (
-                first_bytes.startswith(b"\xff\xd8\xff")
-            )
-
-        if not valid_signature:
-            raise HTTPException(
-                400,
-                FILE_UNREADABLE,
-            )
-
-        if extension == ".pdf":
-            with open_readable_pdf(path):
-                pass  # Validate the file before recording the onboarding submission.
-
-        else:
-            try:
-                with Image.open(path) as image:
-                    check_image_limits(image)
-                    image.verify()
-
-            except Image.DecompressionBombError as exc:
-                raise DocumentLimitError(413, "Image exceeds the allowed dimensions.") from exc
-
-            except (
-                UnidentifiedImageError,
-                OSError,
-                ValueError,
-            ) as exc:
-                raise HTTPException(
-                    400,
-                    FILE_UNREADABLE,
-                ) from exc
-
-        return path, ALLOWED_EXTENSIONS[extension]
-
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise
-
-    finally:
-        await file.close()
-
-
-def _extract_text(path: Path, media_type: str) -> str:
-    """Use the same per-page scanned-PDF fallback as internship uploads."""
-    return OCRService.extract_text(
-        str(path), "pdf" if media_type == "application/pdf" else "image"
-    )
-
-
-def _is_test_fixture(
-    extracted_text: str,
-) -> bool:
-
-    normalized = " ".join(
-        (extracted_text or "").upper().split()
-    )
-
-    return any(
-        marker in normalized
-        for marker in TEST_DOCUMENT_MARKERS
-    )
-
-
 @router.get("/me")
 def get_my_onboarding(
     db: Session = Depends(get_db),
@@ -498,255 +324,18 @@ def get_my_onboarding(
 ):
     _require_student(current_user)
 
-    return _status(
-        db,
-        current_user,
-    )
+    result = _status(db, current_user)
+    if result["coordinator_assignment"]["status"] == "not_eligible":
+        result["coordinator_assignment"] = {"status": "pending_assignment"}
+    return {**result, "eligible": True, "onboarding_required": False,
+            "next_step": "completed", "development_onboarding_bypass": False}
 
 
-async def _upload(
-    kind: str,
-    file: UploadFile,
-    db: Session,
-    student: User,
-) -> dict:
-
-    _require_student(student)
-
-    record = db.query(
-        StudentOnboarding
-    ).filter(
-        StudentOnboarding.student_id == student.id
-    ).first()
-
-    if (
-        kind == "cor"
-        and (
-            record is None
-            or record.orientation_submission_id is None
-        )
-    ):
-        raise HTTPException(
-            409,
-            "Upload the orientation certificate first",
-        )
-
-    existing_id = None
-
-    if record:
-        existing_id = (
-            record.orientation_submission_id
-            if kind == "orientation"
-            else record.cor_submission_id
-        )
-
-    previous = _submission(
-        db,
-        existing_id,
-    )
-
-    if (
-        previous
-        and previous.review_status != "rejected"
-        and (kind != "cor" or cor_matches_term(previous.validation_result, get_current_academic_term()))
-    ):
-        raise HTTPException(
-            409,
-            "Document already submitted; "
-            "contact your coordinator if a replacement is needed",
-        )
-
-    path, media_type = await _save_private_upload(
-        file
-    )
-
-    try:
-        inspection = await asyncio.to_thread(
-            inspect_upload, str(path),
-            'pdf' if media_type == 'application/pdf' else 'image', kind,
-        )
-        extracted = inspection['text']
-        ocr_error = inspection['ocr_error']
-        if inspection['identification']['status'] == 'mismatch':
-            reason = onboarding_reason(kind, term=get_current_academic_term(), mismatch=True)
-            raise HTTPException(422, f'Document rejected: {reason}')
-
-        if _is_test_fixture(extracted):
-            raise HTTPException(
-                422,
-                "This document is marked as a test fixture "
-                "or synthetic sample. It cannot be verified "
-                "as an official onboarding document.",
-            )
-
-        layout = {}
-
-        if (
-            kind == "cor"
-            and media_type == "application/pdf"
-            and not ocr_error
-        ):
-            try:
-                codes = academic_rules()["practicum_subject_codes"]
-
-                layout = await asyncio.to_thread(
-                    extract_cor_course_layout,
-                    path,
-                    codes,
-                )
-
-            except Exception:
-                # Missing faculty metadata must not
-                # automatically invalidate the COR.
-                layout = {}
-
-        validation = (
-            validate_orientation(
-                extracted,
-                student,
-            )
-            if kind == "orientation"
-            else validate_cor(
-                extracted,
-                student,
-                layout_details=layout,
-            )
-        )
-
-        validation['identification'] = inspection['identification']
-        validation['full_content_checked'] = inspection['full_content_checked']
-        if inspection['identification']['status'] in {'uncertain', 'ambiguous'} and validation.get('automatic_result') == 'matched':
-            validation['automatic_result'] = 'needs_review'
-            validation.setdefault('reasons', []).append(inspection['identification']['message'])
-
-        if ocr_error:
-            validation["automatic_result"] = (
-                "needs_review"
-            )
-
-            validation["ocr_warning"] = ocr_error
-
-        outcome = validation.get(
-            "automatic_result"
-        )
-
-        if kind == "cor":
-            guard_cor_approval(db)
-
-        if outcome == "mismatch":
-            reason = onboarding_reason(kind, validation=validation, term=get_current_academic_term()) or UNCONFIRMED
-            raise HTTPException(422, f'Document rejected: {reason}')
-
-        if outcome == "matched":
-            review_status = "verified"
-            reviewed_at = _utc_now_naive()
-
-            validation.update({
-                "verification_method": (
-                    "automated_ocr_content_check"
-                ),
-                "requires_manual_review": False,
-                "authenticity_confirmed": False,
-            })
-
-        else:
-            review_status = "pending_review"
-            reviewed_at = None
-
-            validation.update({
-                "verification_method": (
-                    "manual_review_required"
-                ),
-                "requires_manual_review": True,
-                "authenticity_confirmed": False,
-            })
-
-        if record is None:
-            record = StudentOnboarding(
-                student_id=student.id
-            )
-
-            db.add(record)
-
-        submission = StudentOnboardingSubmission(
-            student_id=student.id,
-            document_kind=kind,
-            original_filename=Path(
-                file.filename or "upload"
-            ).name[:255],
-            file_path=str(
-                path.relative_to(ASSET_ROOT)
-            ),
-            media_type=media_type,
-            extracted_text=extracted[:20000],
-            validation_result=validation,
-            review_status=review_status,
-            reviewed_at=reviewed_at,
-            reviewed_by=None,
-        )
-
-        db.add(submission)
-        db.flush()
-
-        if kind == "orientation":
-            record.orientation_submission_id = (
-                submission.id
-            )
-        else:
-            record.cor_submission_id = (
-                submission.id
-            )
-
-        db.flush()
-
-        # Attempt assignment only after both documents
-        # have been verified.
-        _maybe_assign(
-            db,
-            student,
-            record,
-        )
-
-        db.commit()
-
-        return _status(
-            db,
-            student,
-            record,
-        )
-
-    except Exception:
-        db.rollback()
-        path.unlink(missing_ok=True)
-        raise
-
-
-@router.post("/orientation")
-async def upload_orientation(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return await _upload(
-        "orientation",
-        file,
-        db,
-        current_user,
-    )
-
-
-@router.post("/cor")
-async def upload_cor(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return await _upload(
-        "cor",
-        file,
-        db,
-        current_user,
-    )
+@router.post("/orientation", deprecated=True)
+@router.post("/cor", deprecated=True)
+def onboarding_uploads_closed(current_user: User = Depends(get_current_user)):
+    _require_student(current_user)
+    raise HTTPException(410, "Orientation and COR uploads are no longer required. Contact your coordinator for help.")
 
 
 @router.get("/verification-queue")

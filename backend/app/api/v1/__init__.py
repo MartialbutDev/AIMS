@@ -41,6 +41,7 @@ from app.api.v1.endpoints import (
     onboarding,
     dean_coordinators,
     coordinator_reminders,
+    student_roster,
     company_monitoring,
     company_access,
 )
@@ -270,6 +271,7 @@ router.include_router(
 # Read-only host-company intern monitoring.
 router.include_router(company_monitoring.router, prefix="/company", tags=["Company monitoring"])
 
+router.include_router(student_roster.router, prefix="/coordinator/student-roster", tags=["Student roster"])
 router.include_router(coordinator_reminders.router, prefix="/coordinator", tags=["Coordinator reminders"])
 
 from app.api.v1.endpoints import push
@@ -278,7 +280,9 @@ router.include_router(push.router, prefix="/push", tags=["Device notifications"]
 from app.api.v1.endpoints import document_templates
 router.include_router(document_templates.router, prefix='/document-templates', tags=['Approved document templates'])
 
-from app.api.v1.endpoints import direct_placements
+from app.api.v1.endpoints import acceptance_letters, direct_placements, placement_letters
+router.include_router(acceptance_letters.router, prefix="/applications", tags=["Acceptance letters"])
+router.include_router(placement_letters.router, prefix="/applications", tags=["Placement letters"])
 router.include_router(direct_placements.router, prefix='/direct-placements', tags=['Direct company placements'])
 
 from app.api.v1.endpoints import notification_delivery

@@ -43,7 +43,7 @@ interface Document {
 
 const DOCUMENT_TYPES = [
   { value: "resume", label: "Resume/CV" },
-  { value: "application_letter", label: "Application Letter" },
+  { value: "application_letter", label: "Letter of Intent" },
   { value: "endorsement_letter", label: "Endorsement Letter" },
   { value: "acceptance_letter", label: "Acceptance Letter" },
   { value: "internship_contract", label: "Internship Contract" },
@@ -109,11 +109,7 @@ export default function NewApplicationScreen() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [selectedResume, setSelectedResume] = useState<Document | null>(null);
-  const [selectedAppLetter, setSelectedAppLetter] = useState<Document | null>(
-    null
-  );
   const [showResumeDropdown, setShowResumeDropdown] = useState(false);
-  const [showAppLetterDropdown, setShowAppLetterDropdown] = useState(false);
 
   // -------- fetch --------
 
@@ -136,7 +132,6 @@ export default function NewApplicationScreen() {
       const normalized = toArray<any>(response.data).map(normalizeDoc);
       setDocuments(normalized);
       setSelectedResume(current => current && normalized.some(doc => doc.id === current.id && doc.is_current_approved) ? current : null);
-      setSelectedAppLetter(current => current && normalized.some(doc => doc.id === current.id && doc.is_current_approved) ? current : null);
     } catch (error) {
       console.error("Error fetching documents:", error);
       Alert.alert(
@@ -435,8 +430,6 @@ export default function NewApplicationScreen() {
     if (!position.trim()) return Alert.alert("Error", "Please enter a position");
     if (!selectedResume)
       return Alert.alert("Error", "Please select a verified Resume/CV");
-    if (!selectedAppLetter)
-      return Alert.alert("Error", "Please select a verified Application Letter");
 
     submissionGuard.current = true;
     setLoading(true);
@@ -445,11 +438,10 @@ export default function NewApplicationScreen() {
         company_id: selectedCompany,
         position: position.trim(),
         resume_id: selectedResume.id,
-        application_letter_id: selectedAppLetter.id,
       });
 
       setReviewVisible(false);
-      Alert.alert("Application submitted", "Next, upload your school-issued endorsement letter.", [
+      Alert.alert("Application submitted", "Your coordinator will prepare the placement letter.", [
         { text: "Continue to application steps", onPress: () => router.replace({ pathname: '/(student)/applications/[id]', params: { id: response.data.id } }) },
         {
           text: "View Applications",
@@ -461,7 +453,6 @@ export default function NewApplicationScreen() {
       setSelectedCompany("");
       setPosition("");
       setSelectedResume(null);
-      setSelectedAppLetter(null);
     } catch (error: any) {
       if (!error.response || [408, 500, 502, 504].includes(error.response.status)) {
         Alert.alert("Submission unconfirmed", "Check Applications before submitting again.", [{ text: "Keep editing", style: "cancel" }, { text: "View applications", onPress: () => router.push("/(student)/applications") }]);
@@ -487,12 +478,11 @@ export default function NewApplicationScreen() {
     selectedCompanyData?.intake?.can_apply === true &&
     !!position.trim() &&
     !!selectedResume &&
-    !!selectedAppLetter &&
     !loading;
 
-  const disabledReason = checkingEligibility ? 'Checking eligibility…' : !eligibility?.allowed ? eligibility?.reason || 'Complete onboarding first.'
+  const disabledReason = checkingEligibility ? 'Checking eligibility…' : !eligibility?.allowed ? eligibility?.reason || 'Contact your coordinator for help.'
     : !selectedCompany ? 'Choose a company.' : !selectedCompanyData?.intake?.can_apply ? intakeLabel(selectedCompanyData?.intake)
-    : !selectedResume || !selectedAppLetter ? 'Select your current approved resume and application letter.' : !position.trim() ? 'Enter your internship position.' : '';
+    : !selectedResume ? 'Select your current approved résumé.' : !position.trim() ? 'Enter your internship position.' : '';
 
   // -------- render --------
 
@@ -562,9 +552,9 @@ export default function NewApplicationScreen() {
         ) : (
           <>
             <View style={{ padding: 16, borderRadius: 12, backgroundColor: colors.card, borderTopWidth: 3, borderColor: '#0B0B2F', marginBottom: 20 }}>
-              <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15, lineHeight: 23 }}>{selectedResume && selectedAppLetter ? 'Step 2 of 6 · Submit application' : 'Step 1 of 6 · Prepare documents'}</Text>
-              <Text style={{ color: colors.textSecondary, lineHeight: 21, marginTop: 8 }}>Select your current approved resume and application letter.</Text>
-              {!loadingDocs && (!documents.some(doc => doc.type === 'resume' && doc.is_current_approved) || !documents.some(doc => doc.type === 'application_letter' && doc.is_current_approved)) && <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/documents/upload')} style={{ minHeight: 44, justifyContent: 'center', marginTop: 6 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Upload missing documents</Text></TouchableOpacity>}
+              <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 15, lineHeight: 23 }}>{selectedResume ? 'Step 2 of 6 · Submit application' : 'Step 1 of 6 · Prepare documents'}</Text>
+              <Text style={{ color: colors.textSecondary, lineHeight: 21, marginTop: 8 }}>Select your current approved résumé.</Text>
+              {!loadingDocs && (!documents.some(doc => doc.type === 'resume' && doc.is_current_approved)) && <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/documents/upload')} style={{ minHeight: 44, justifyContent: 'center', marginTop: 6 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Upload missing documents</Text></TouchableOpacity>}
             </View>
             {/* -------- documents -------- */}
             <View style={styles.docSectionWrapper}>
@@ -582,7 +572,7 @@ export default function NewApplicationScreen() {
                   { color: colors.textTertiary },
                 ]}
               >
-                Select your current approved resume and application letter.
+                Select your current approved résumé.
               </Text>
 
               {loadingDocs ? (
@@ -606,14 +596,6 @@ export default function NewApplicationScreen() {
                     showResumeDropdown,
                     setShowResumeDropdown,
                     "resume"
-                  )}
-                  {renderDocumentDropdown(
-                    "Application Letter",
-                    selectedAppLetter,
-                    setSelectedAppLetter,
-                    showAppLetterDropdown,
-                    setShowAppLetterDropdown,
-                    "application_letter"
                   )}
                 </>
               )}
@@ -793,7 +775,6 @@ export default function NewApplicationScreen() {
             {[
               ['Company', selectedCompanyData?.name], ['Position', position],
               ['Resume / CV', selectedResume?.original_filename || selectedResume?.description || 'Approved resume'],
-              ['Application letter', selectedAppLetter?.original_filename || selectedAppLetter?.description || 'Approved application letter'],
             ].map(([label, value]) => <View key={label} style={{ gap: 6 }}><Text style={{ color: colors.textSecondary, fontSize: 12 }}>{label}</Text><Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 21, fontWeight: '600' }}>{value}</Text></View>)}
             <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>These files stay attached to this application.</Text>
             <TouchableOpacity accessibilityRole="button" disabled={loading || !canSubmit} onPress={handleSubmit} style={[{ minHeight: 48, backgroundColor: '#FFC629', borderRadius: 10, padding: 14, alignItems: 'center', opacity: loading || !canSubmit ? .6 : 1 }, isDark && { backgroundColor: Boolean(loading || !canSubmit) ? colors.surfaceTertiary : colors.accent }]}><Text style={[{ color: '#0B0B2F', fontWeight: '700' }, isDark && { color: (Boolean(loading || !canSubmit) ? colors.textSecondary : colors.onAccent) }]}>{loading ? 'Submitting…' : 'Submit application'}</Text></TouchableOpacity>

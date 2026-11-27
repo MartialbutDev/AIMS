@@ -11,10 +11,9 @@ import { finishWelcome } from '../services/welcome.service';
 const slides = [
   {
     title: 'Prepare & apply',
-    description: 'Start with your orientation and COR. Keep your documents together, then apply to a partner company.',
+    description: 'Prepare your résumé, then apply to a partner company.',
     icon: 'documents-outline',
     steps: [
-      { icon: 'school-outline', label: 'Orientation & COR' },
       { icon: 'document-text-outline', label: 'Required documents' },
       { icon: 'briefcase-outline', label: 'Internship applications' },
     ],
@@ -99,7 +98,7 @@ export default function WelcomeTour({ replaying = false, onClose }: { replaying?
           {busy ? <ActivityIndicator color={isDark ? (Boolean(busy) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} /> : <><Text style={[styles.nextText, isDark && { color: (Boolean(busy) ? colors.textSecondary : colors.onAccent) }]}>{last ? replaying ? 'Back to Help' : 'Get Started' : 'Next'}</Text><Ionicons name="arrow-forward" size={18} color={isDark ? (Boolean(busy) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} /></>}
         </TouchableOpacity>
       </View>
-      <Text style={[styles.footerNote, { color: colors.textSecondary }]}>{replaying ? 'Revisit this tour any time from Help & support.' : 'Next, sign in or create your student account.'}</Text>
+      <Text style={[styles.footerNote, { color: colors.textSecondary }]}>{replaying ? 'Revisit this tour any time from Help & support.' : 'Next, sign in with your student account.'}</Text>
     </View>
   </SafeAreaView>;
 }

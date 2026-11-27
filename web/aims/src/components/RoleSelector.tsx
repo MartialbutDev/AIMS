@@ -27,7 +27,7 @@ export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
               </button>
             ))}
           </div>
-          <p className="citc-student-note"><Icon name="users" size={18} /><span>Students can use <strong>web or mobile</strong> with the same account. <a href="/student-signup">Create a student account</a>.</span></p>
+          <p className="citc-student-note"><Icon name="users" size={18} /><span>Students can use <strong>web or mobile</strong> with the same account. Contact your coordinator for access.</span></p>
         </div>
         <footer className="citc-auth-footer"><span>© {new Date().getFullYear()} USTP · CITC</span><span>Academic Internship Management System</span></footer>
       </section>

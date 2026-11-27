@@ -283,9 +283,7 @@ export function CoordinatorManagement() {
 
           <p>
             Designate internship coordinators for each
-            academic year and semester. Eligible students
-            are matched using the practicum instructor
-            recorded in their verified COR.
+            academic year and semester. Designated coordinators can import their students.
           </p>
         </div>
 
@@ -567,12 +565,7 @@ export function CoordinatorManagement() {
           ================================================== */}
 
           <p className="dean-designations-hint">
-            Automatic matching requires both onboarding
-            documents to be verified. The practicum
-            instructor must match exactly one active
-            administrator-approved designation for the COR academic term.
-            Deactivation does not remove existing
-            student assignments.
+            Deactivation preserves existing student assignments.
           </p>
         </>
       )}

@@ -57,7 +57,6 @@ const HIDE_TAB_BAR_PREFIXES = [
 type AccessState =
   | "checking"
   | "unauthenticated"
-  | "onboarding"
   | "allowed"
   | "error";
 
@@ -105,9 +104,8 @@ export default function StudentLayout() {
         return;
       }
 
-      // Step 2: Check onboarding status on the backend.
-      const status =
-        await onboardingService.getStatus();
+      // Step 2: Verify the student session with the backend.
+      await onboardingService.getStatus();
 
       if (
         !focusedRef.current ||
@@ -116,12 +114,7 @@ export default function StudentLayout() {
         return;
       }
 
-      // Step 3: Allow access only if eligible.
-      if (status.eligible === true) {
-        setAccessState("allowed");
-      } else {
-        setAccessState("onboarding");
-      }
+      setAccessState("allowed");
     } catch (error: unknown) {
       if (
         !focusedRef.current ||
@@ -219,14 +212,6 @@ export default function StudentLayout() {
       <Redirect href="/(auth)/login" />
     );
   }
-
-  // ============================================================
-  // ONBOARDING INCOMPLETE
-  // ============================================================
-
-  if (accessState === "onboarding") {
-  return <Redirect href="/onboarding" />;
-}
 
   // ============================================================
   // NETWORK OR SERVER ERROR

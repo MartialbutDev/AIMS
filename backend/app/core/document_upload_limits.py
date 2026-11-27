@@ -8,6 +8,7 @@ MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024  # Multipart framing and form f
 UPLOAD_SIZE_MESSAGE = "This file exceeds the 10 MB upload limit. Choose a smaller copy."
 
 OCR_UPLOAD_PATHS = {
+    "/api/v1/coordinator/student-roster/preview",
     "/api/v1/documents/identify",
     "/api/v1/documents/upload",
     "/api/v1/onboarding/cor",
@@ -25,7 +26,8 @@ class DocumentUploadLimitMiddleware:
             return
         path = scope["path"].rstrip("/")
         intake = scope["method"] == "PUT" and bool(re.fullmatch(r"/api/v1/companies/[^/]+/intake", path))
-        if not intake and not (scope["method"] == "POST" and path in OCR_UPLOAD_PATHS):
+        signed_letter = bool(re.fullmatch(r"/api/v1/applications/[^/]+/(?:placement-letter/signed|acceptance-letter)", path))
+        if not intake and not (scope["method"] == "POST" and (path in OCR_UPLOAD_PATHS or signed_letter)):
             await self.app(scope, receive, send)
             return
         maximum = 5 * 1024 * 1024 + 64 * 1024 if intake else MAX_REQUEST_BYTES

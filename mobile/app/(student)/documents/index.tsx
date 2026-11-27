@@ -6,7 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { useState, useCallback } from "react";
 import {
   ActivityIndicator,
-  FlatList,
+  SectionList,
   Modal,
   Pressable,
   RefreshControl,
@@ -27,6 +27,13 @@ import { useAutoHideTab } from "../../../src/hooks/useAutoHideTab";
 import api from "../../../src/services/api";
 import { BASE_URL } from "../../../src/config/env";
 import { SkeletonDocumentList } from "../../../src/components/common/Skeleton";
+
+const documentGroups = [
+  { title: 'Application', types: ['resume'] },
+  { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Placement and completion records', types: ['application_letter', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
+] as const;
+const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
 
 interface Document {
   student_feedback?: StudentDocumentFeedback;
@@ -425,8 +432,22 @@ export default function DocumentsScreen() {
         </View>
       )}
 
-      <FlatList
-        data={filteredDocuments}
+      <SectionList
+        sections={[...documentGroups.map(group => group.title), 'Other documents'].map(title => ({
+          title, data: filteredDocuments.filter(document => groupFor(document.type) === title),
+        })).filter(section => section.data.length)}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginVertical: 10 }}>{section.title}</Text>}
+        ListHeaderComponent={<View style={{ gap: 8, marginBottom: 12 }}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/applications')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Application letters</Text>
+            <Text style={{ color: colors.textSecondary, marginTop: 4 }}>View your signed placement letter or check the Acceptance Letter.</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/completion')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Certificate of Completion</Text>
+            <Text style={{ color: colors.textSecondary, marginTop: 4 }}>View the certificate provided by your company.</Text>
+          </TouchableOpacity>
+        </View>}
         renderItem={renderDocument}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}

@@ -16,7 +16,6 @@ from app.models.internship_deployment import InternshipDeployment, DeploymentSta
 from app.models.notification import Notification, NotificationType
 from app.models.user import User, UserRole
 from app.services.endorsement_service import endorsement_state
-from app.services.onboarding_eligibility import require_approved_onboarding
 from app.services.partnership_service import moa_state
 
 ACTIVE = ('pending', 'released')
@@ -103,7 +102,8 @@ def release_application(db, placement, actor_id):
     if placement.application_id or placement.status not in ACTIVE: return
     if placement.student_decision != 'acknowledged' or not partnership_ready(db, placement): return
     from app.services.endorsement_service import endorsement_state
-    if not endorsement_state(db, placement.student_id, placement.academic_year, placement.semester)['ready']: return
+    combined = placement.combined_letter_required
+    if not combined and not endorsement_state(db, placement.student_id, placement.academic_year, placement.semester)['ready']: return
     if not assigned_coordinator_ready(db, placement):
         raise HTTPException(409, 'Coordinator assignment changed. Cancel and recreate this proposal under the current assignment.')
     existing = db.query(Application.id).filter(Application.student_id == placement.student_id,
@@ -114,15 +114,21 @@ def release_application(db, placement, actor_id):
         InternshipDeployment.status != DeploymentStatus.CANCELLED).first()
     if existing or deployment:
         raise HTTPException(409, 'Another active application or placement exists. Resolve it before releasing this proposal.')
-    require_approved_onboarding(db, placement.student_id, get_current_academic_term())
     from app.services.company_intake import require_capacity
     require_capacity(db, placement.company_id, placement.academic_year, placement.semester, new_application=True)
     application = Application(id=str(uuid.uuid4()), student_id=placement.student_id, company_id=placement.company_id,
         academic_year=placement.academic_year, semester=placement.semester, position=placement.position,
         cover_letter='SCHOOL-ARRANGED DIRECT PLACEMENT\n'+placement.reason,
-        status=ApplicationStatus.ENDORSED, endorsed_by=placement.coordinator_id, endorsed_at=utcnow(), applied_date=utcnow())
+        status=ApplicationStatus.PENDING if combined else ApplicationStatus.ENDORSED,
+        placement_letter={} if combined else None, endorsed_by=None if combined else placement.coordinator_id,
+        endorsed_at=None if combined else utcnow(), applied_date=utcnow())
     db.add(application); db.flush()
     placement.application_id, placement.status = application.id, 'released'
+    if combined:
+        event(db, placement, actor_id, 'ready_for_coordinator_letter', {'application_id': application.id})
+        notify_student(db, placement, 'Coordinator preparing placement letter',
+                       'Your coordinator will prepare the Letter of Intent and Endorsement for this company.')
+        return
     event(db, placement, actor_id, 'released_to_company', {'application_id': application.id})
     notify_student(db, placement, 'Direct placement sent to company', 'Your acknowledged placement has partnership clearance and is awaiting the company’s decision.')
 
@@ -154,11 +160,19 @@ def serialize(db, placement, actor, history=False):
     application = db.query(Application).filter(Application.id == placement.application_id).first() if placement.application_id else None
     deployment = db.query(InternshipDeployment).filter(InternshipDeployment.application_id == placement.application_id).first() if placement.application_id else None
     result = {key: getattr(placement, key) for key in ['id','student_id','coordinator_id','academic_year','semester','company_id','company_name','contact_person','contact_email','position','reason','status','partnership_status','partnership_notes','student_decision','application_id']}
+    if placement.combined_letter_required:
+        result['combined_letter_required'] = True
     result.update(student_name=f'{student.first_name} {student.last_name}', student_number=student.student_id,
         created_at=placement.created_at.replace(tzinfo=timezone.utc), application_status=application.status.value if application else None,
         partnership_ready=partnership_ready(db, placement), moa=moa_state(company),
         coordinator_ready=assigned_coordinator_ready(db, placement), deployment=None,
         endorsement=endorsement_state(db, placement.student_id, placement.academic_year, placement.semester))
+    if application:
+        from app.services.acceptance_letter import acceptance_state
+        result['acceptance_letter'] = acceptance_state(application)
+    if application and placement.combined_letter_required:
+        from app.services.placement_letter import letter_state
+        result['endorsement'] = letter_state(db, application)
     if deployment:
         result['deployment'] = {'id':deployment.id, 'status':deployment.status.value}
         if actor.role in (UserRole.COORDINATOR,UserRole.STUDENT):

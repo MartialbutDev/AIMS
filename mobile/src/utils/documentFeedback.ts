@@ -23,5 +23,6 @@ export function documentUploadError(message: string) {
 }
 
 export function documentTypeName(type: string) {
+  if (type === "application_letter") return "Letter of Intent";
   return type === "requirements" ? "Other" : type.replace(/_/g, " ");
 }

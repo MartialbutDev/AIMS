@@ -50,3 +50,4 @@ export function AccountMenu({ session, onLogout, notificationsOpen, onOpen }: { 
     </div>}
   </div>
 }
+

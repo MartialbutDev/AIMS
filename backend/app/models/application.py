@@ -4,6 +4,7 @@ from enum import Enum as PyEnum
 
 from sqlalchemy import (
     Column,
+    JSON,
     String,
     DateTime,
     Enum as SQLEnum,
@@ -81,6 +82,10 @@ class Application(Base):
         ForeignKey("documents.id", ondelete="SET NULL"),
         nullable=True,
     )
+
+    acceptance_letter = Column(JSON(none_as_null=True), nullable=True)
+    start_schedule = Column(JSON(none_as_null=True), nullable=True)
+    placement_letter = Column(JSON(none_as_null=True), nullable=True)
 
     # SQLAlchemy stores Enum member names by default.
     # PostgreSQL must include the new ENDORSED value.

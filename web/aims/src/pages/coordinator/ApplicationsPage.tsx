@@ -1,3 +1,6 @@
+import { InternshipStartPanel } from "../../components/InternshipStartPanel"
+import { AcceptanceLetterPanel } from '../../components/AcceptanceLetterPanel'
+import { PlacementLetter } from './PlacementLetter'
 import { AttendanceEvidence } from '../../components/AttendanceEvidence'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -97,7 +100,7 @@ export function ApplicationsPage() {
   }, [decision, preview, busy])
 
   const counts = useMemo(() => ({
-    applications: queue.applications.filter((item) => isPending(item.status, 'applications')).length,
+    applications: queue.applications.filter((item) => isPending(item.status, 'applications') || item.acceptance_letter?.status === 'pending').length,
     dtrs: queue.dtrs.filter((item) => isPending(item.status, 'dtrs')).length,
     journals: queue.journals.filter((item) => isPending(item.status, 'journals')).length,
   }), [queue])
@@ -107,7 +110,7 @@ export function ApplicationsPage() {
     return queue[tab].filter((item) => {
       const searchable = JSON.stringify(item).toLowerCase()
       if (query && !searchable.includes(query)) return false
-      const pending = isPending(item.status, tab)
+      const pending = isPending(item.status, tab) || ('acceptance_letter' in item && item.acceptance_letter?.status === 'pending')
       return filter === 'all' || (filter === 'pending' ? pending : !pending)
     })
   }, [queue, tab, filter, search])
@@ -225,14 +228,17 @@ export function ApplicationsPage() {
                   <div className="co-review-record-top"><strong>{item.student_name}</strong><Status value={item.status} /></div>
                   <p>{item.position} · {item.company_name || 'Company not specified'}</p>
                   <small>Applied {formatDate(item.applied_date)}</small>
-                  {['pending', 'reviewing'].includes(item.status) && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
+                  <InternshipStartPanel schedule={item.start_schedule} />
+                  {item.acceptance_letter && <AcceptanceLetterPanel key={item.acceptance_letter.submission_id || 'missing'} id={item.id} letter={item.acceptance_letter} role="coordinator" refresh={() => void refresh(false)} />}
+                  {item.endorsement.combined && <PlacementLetter readOnly={!isPending(item.status, 'applications')} id={item.id} state={item.endorsement} refresh={() => refresh(false)} />}
+                  {isPending(item.status, 'applications') && !item.endorsement.combined && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
                   {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
                 </div>
                 <div className="co-review-actions">
                   <button type="button" disabled={!!busy} onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}>{expandedId === item.id ? 'Less details' : 'Details'}</button>
                   {isPending(item.status, 'applications') && <>
                     {item.status === 'pending' && <button type="button" disabled={!!busy} onClick={() => requestDecision('applications', item, 'reviewing')}>Reviewing</button>}
-                    <button type="button" className="co-review-approve" disabled={!!busy || !item.endorsement.ready} onClick={() => requestDecision('applications', item, 'endorsed')}>Endorse and forward</button>
+                    <button type="button" className="co-review-approve" disabled={!!busy || !item.endorsement.ready} onClick={() => requestDecision('applications', item, 'endorsed')}>{item.endorsement.combined ? 'Record sent and forward' : 'Endorse and forward'}</button>
                     <button type="button" className="co-review-reject" disabled={!!busy} onClick={() => requestDecision('applications', item, 'rejected')}>Reject</button>
                   </>}
                 </div>
@@ -288,7 +294,7 @@ export function ApplicationsPage() {
           <span className="co-overline">CONFIRM REVIEW ACTION</span>
           <h2 id="co-review-confirm-title">{label(decision.status)} {decision.kind === 'applications' ? 'application' : decision.kind === 'dtrs' ? 'DTR' : 'journal'}?</h2>
           <p id="co-review-confirm-description">This will update the record for <strong>{decision.name}</strong> to <strong>{label(decision.status)}</strong>. Please verify the supporting records before continuing.</p>
-          {decision.status === 'endorsed' && <p>Confirm that the coordinator-reviewed endorsement letter identifies this student and the intended company. This forwards the application for the company’s decision; it does not authenticate signatures or approve deployment.</p>}
+          {decision.status === 'endorsed' && <p>Confirm the letter names the student and company. For a combined letter, confirm you sent the signed copy to the company before recording this action.</p>}
           <div className="co-review-confirm-actions">
             <button type="button" className="co-button co-button-outline" disabled={!!busy} onClick={() => setDecision(null)}>Cancel</button>
             <button type="button" className={`co-button ${decision.status === 'rejected' ? 'co-review-confirm-danger' : 'co-button-primary'}`} disabled={!!busy} onClick={() => void confirmDecision()}>{busy ? 'Saving…' : `Confirm ${label(decision.status)}`}</button>

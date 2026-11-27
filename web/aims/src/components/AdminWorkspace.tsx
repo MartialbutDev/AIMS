@@ -314,7 +314,7 @@ export function AdminWorkspace({
               </tbody>
             </table>
           </div>
-          <p className="csv-import-note">CSV headers: <code>email,first_name,last_name,role,password</code> (optional: <code>phone</code>). Student accounts must use student signup. Passwords are hashed by the backend; use HTTPS in production.</p>
+          <p className="csv-import-note">CSV headers: <code>email,first_name,last_name,role,password</code> (optional: <code>phone</code>). Coordinators import student rosters. Passwords are hashed by the backend; use HTTPS in production.</p>
         </div>
       </section>
     )
@@ -450,7 +450,7 @@ function DeveloperInfoWorkspace() {
       <div className="developer-grid">
         <article className="panel developer-card"><div className="panel-heading"><div><h2>Project map</h2><p>Where the main pieces live</p></div></div><div className="info-list">{infoRows.map(([label, value, href]) => <div className="info-row" key={label}><span>{label}</span>{href ? <a href={href} target="_blank" rel="noreferrer">{value} <Icon name="arrow" size={13} /></a> : <strong>{value}</strong>}</div>)}</div></article>
         <article className="panel developer-card"><div className="panel-heading"><div><h2>Backend quick start</h2><p>From the repository root in PowerShell</p></div></div><div className="code-snippet"><span>1</span><code>cd backend</code><span>2</span><code>python -m venv .venv</code><span>3</span><code>.\.venv\Scripts\Activate.ps1</code><span>4</span><code>pip install -r requirements.txt</code><span>5</span><code>$env:AIMS_ADMIN_PASSWORD = '&lt;strong-password&gt;'</code><span>6</span><code>python .\seed_admin.py</code><span>7</span><code>python -m uvicorn app.main:app --reload --port 8000</code></div><p className="developer-note">Configure DATABASE_URL before seeding or starting the API. The bootstrap administrator signs in as <code>admin</code>; never commit credentials.</p></article>
-        <article className="panel developer-card developer-card--wide"><div className="panel-heading"><div><h2>Current backend endpoints</h2><p>Defined in <code>backend/app/api/v1/endpoints</code></p></div></div><div className="endpoint-list">{endpointRows.map(([label, endpoint]) => <div className="endpoint-row" key={label}><span>{label}</span><code>{endpoint}</code></div>)}</div><p className="developer-note">Managed-user routes require an admin bearer token. CSV headers: <code>email,first_name,last_name,role,password</code> (optional: <code>phone</code>); accepted roles are coordinator, dean, career_center, hte_supervisor (or company), and admin. Student accounts are not imported and must use student signup.</p></article>
+        <article className="panel developer-card developer-card--wide"><div className="panel-heading"><div><h2>Current backend endpoints</h2><p>Defined in <code>backend/app/api/v1/endpoints</code></p></div></div><div className="endpoint-list">{endpointRows.map(([label, endpoint]) => <div className="endpoint-row" key={label}><span>{label}</span><code>{endpoint}</code></div>)}</div><p className="developer-note">Managed-user routes require an admin bearer token. CSV headers: <code>email,first_name,last_name,role,password</code> (optional: <code>phone</code>); accepted roles are coordinator, dean, career_center, hte_supervisor (or company), and admin. Coordinators import student rosters.</p></article>
       </div>
     </section>
   )

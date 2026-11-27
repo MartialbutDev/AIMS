@@ -33,7 +33,6 @@ from app.core.security import (
 from app.models.user import User, UserRole
 from app.services import auth_session_service, login_throttle
 from app.schemas.user import (
-    StudentCreate,
     UserCreate,
     UserResponse,
     LoginRequest,
@@ -231,68 +230,9 @@ def _authenticate(
     return user
 
 
-@router.post(
-    "/register/student",
-    response_model=UserResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def register_student(
-    user_data: StudentCreate,
-    db: Session = Depends(get_db),
-):
-    if not user_data.student_id or not user_data.student_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Student ID is required",
-        )
-
-    email = str(user_data.email).strip().lower()
-    student_id = user_data.student_id.strip()
-
-    if db.query(User).filter(
-        func.lower(User.email) == email
-    ).first():
-        raise HTTPException(
-            status_code=409,
-            detail="Email already registered",
-        )
-
-    if db.query(User).filter(
-        User.student_id == student_id
-    ).first():
-        raise HTTPException(
-            status_code=409,
-            detail="Student ID already registered",
-        )
-
-    user = User(
-        id=str(uuid.uuid4()),
-        email=email,
-        first_name=user_data.first_name.strip(),
-        middle_name=_clean_middle_name(user_data.middle_name),
-        last_name=user_data.last_name.strip(),
-        phone=user_data.phone,
-        student_id=student_id,
-        gender=user_data.gender,
-        hashed_password=get_password_hash(user_data.password),
-        role=UserRole.STUDENT,
-        is_active=True,
-        is_verified=False,
-    )
-
-    db.add(user)
-
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Email or student ID already registered",
-        ) from exc
-
-    db.refresh(user)
-    return user
+@router.post("/register/student", deprecated=True)
+def student_registration_closed():
+    raise HTTPException(410, "Contact your internship coordinator for a student account.")
 
 
 @router.post(

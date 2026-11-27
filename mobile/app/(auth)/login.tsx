@@ -135,23 +135,7 @@ export default function LoginScreen() {
       // MANDATORY STUDENT ONBOARDING
       // ========================================================
       //
-      // Do not redirect directly to the dashboard.
-      //
-      // The onboarding screen calls:
-      //
-      // GET /api/v1/onboarding/me
-      //
-      // If eligible = false:
-      //   Student remains in onboarding.
-      //
-      // If eligible = true:
-      //   Student is redirected to the dashboard.
-      //
-      // This also works for returning students whose
-      // documents have already been approved.
-      // ========================================================
-
-      router.replace("/onboarding");
+      router.replace("/(student)/dashboard");
       signedIn = true;
     } catch (error: any) {
 
@@ -188,9 +172,7 @@ export default function LoginScreen() {
     router.push("/(auth)/forgot-password");
   };
 
-  const handleSignUp = () => {
-    router.push("/(auth)/signup");
-  };
+
 
   // ============================================================
   // KEYBOARD ACTIONS
@@ -772,56 +754,8 @@ export default function LoginScreen() {
                   </TouchableOpacity>
 
                   {/* =========================================== */}
-                  {/* SIGN UP                                     */}
-                  {/* =========================================== */}
-
-                  <View
-                    style={
-                      styles.signUpContainer
-                    }
-                  >
-                    <Text
-                      style={[
-                        styles.signUpText,
-                        {
-                          color:
-                            colors.textSecondary,
-                        },
-                      ]}
-                    >
-                      Don&apos;t have an account?
-                    </Text>
-
-                    <TouchableOpacity
-                      onPress={
-                        handleSignUp
-                      }
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.signUpLink,
-                          {
-                            color: colors.accent,
-                          },
-                        ]}
-                      >
-                        {" "}
-                        Sign Up
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.signUpSubtext,
-                      {
-                        color:
-                          colors.textSecondary,
-                      },
-                    ]}
-                  >
-                    Create an account to get started.
+                  <Text style={[styles.signUpSubtext, { color: colors.textSecondary }]}>
+                    Use your coordinator-issued account. For your first sign-in, enter your student ID in both fields.
                   </Text>
                 </View>
               </View>

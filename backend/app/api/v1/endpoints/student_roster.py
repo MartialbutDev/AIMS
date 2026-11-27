@@ -1,0 +1,175 @@
+"""Current-term coordinator roster preview and atomic account creation."""
+import csv
+import io
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.assignment_access import get_current_academic_term, has_active_dean_designation
+from app.core.database import get_db
+from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
+from app.core.security import get_password_hash, require_role
+from app.models.coordinator_assignment import CoordinatorStudentAssignment
+from app.models.user import User, UserRole
+from app.services.ocr_service import OCRService
+
+router = APIRouter()
+COLUMNS = ("student_id", "full_name", "program", "semester", "email")
+HEADERS = {"studentid": "student_id", "studentidno": "student_id", "studentnumber": "student_id",
+           "fullname": "full_name", "program": "program", "semester": "semester", "email": "email"}
+MAX_ROWS = 100
+
+
+class StudentRow(BaseModel):
+    student_id: str = Field(pattern=r"^[0-9]{8,50}$")
+    full_name: str = Field(min_length=3, max_length=200)
+    program: str = Field(min_length=1, max_length=100)
+    semester: str = Field(pattern=r"^[12]$")
+    email: EmailStr
+
+
+class ImportRequest(BaseModel):
+    academic_year: str
+    semester: str
+    rows: list[StudentRow] = Field(min_length=1, max_length=MAX_ROWS)
+
+
+def roster_term(db=Depends(get_db), actor=Depends(require_role("coordinator"))):
+    year, semester = get_current_academic_term(db)
+    if actor.role != UserRole.COORDINATOR or not has_active_dean_designation(db, actor.id, year, semester):
+        raise HTTPException(403, "An active coordinator designation is required for this term.")
+    return year, semester, actor.id
+
+
+def header_key(value):
+    return HEADERS.get(re.sub(r"[^a-z0-9]", "", value.lower()))
+
+
+def normalize_semester(value):
+    match = re.fullmatch(r"(?:semester\s*)?(1(?:st)?|first|2(?:nd)?|second)(?:\s*sem(?:ester)?)?", value, re.I)
+    if match:
+        return "1" if match[1].lower() in {"1", "1st", "first"} else "2"
+    return value
+
+
+def parse_csv(text):
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    keys = [header_key(cell) for cell in next(reader, [])]
+    if len(keys) != len(COLUMNS) or set(keys) != set(COLUMNS):
+        raise HTTPException(422, "Use the five roster column headings shown on the import form.")
+    for cells in reader:
+        if not any(cell.strip() for cell in cells):
+            continue
+        if len(cells) != len(keys):
+            raise HTTPException(422, f"Check the columns on CSV line {reader.line_num}.")
+        yield dict(zip(keys, (cell.strip() for cell in cells)))
+
+
+def parse_pdf(text):
+    # Fixed column order. Never silently omit ambiguous or unrecognized data lines.
+    lines = [s.strip() for s in text.splitlines() if s.strip()]
+    for index, line in enumerate(lines, 1):
+        normalized = re.sub(r"[^a-z]", "", line.lower())
+        if normalized in {"studentidnofullnameprogramsemesteremail", "studentidfullnameprogramsemesteremail"}:
+            continue
+        cells = [v.strip() for v in re.split(r"\s*\|\s*|\s{2,}", line)]
+        if len(cells) != 5:
+            # Single-spaced scans can still be separated when the program is a code.
+            match = re.fullmatch(r"(\d+)\s+(.+?)\s+([A-Za-z]{2,12})\s+((?:Semester\s+)?[12](?:st|nd)?(?:\s+Semester)?)\s+(\S+@\S+)", line, re.I)
+            if not match:
+                raise HTTPException(422, f"Could not separate PDF line {index}. Use a clearer table or upload CSV.")
+            cells = match.groups()
+        yield dict(zip(COLUMNS, cells))
+
+
+@router.post("/preview")
+def preview(file: UploadFile, term=Depends(roster_term)):
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, UPLOAD_SIZE_MESSAGE)
+    extension = Path(file.filename or "").suffix.lower()
+    try:
+        if extension == ".csv":
+            parsed = parse_csv(content.decode("utf-8-sig"))
+        elif extension == ".pdf" and content.startswith(b"%PDF-"):
+            with TemporaryDirectory() as folder:
+                path = Path(folder) / "roster.pdf"
+                path.write_bytes(content)
+                parsed = parse_pdf(OCRService.extract_text_from_pdf(str(path)))
+        else:
+            raise HTTPException(422, "Choose a UTF-8 CSV or readable PDF roster.")
+        rows = []
+        for row in parsed:
+            if len(rows) >= MAX_ROWS:
+                raise HTTPException(422, "Import up to 100 students at a time.")
+            row["semester"] = normalize_semester(row["semester"])
+            rows.append(row)
+    except (UnicodeError, csv.Error) as exc:
+        raise HTTPException(422, "Check the CSV formatting and save it as UTF-8.") from exc
+    if not rows:
+        raise HTTPException(422, "No student rows found.")
+    return {"academic_year": term[0], "semester": term[1], "rows": rows}
+
+
+def split_name(full_name):
+    name = " ".join(full_name.split())
+    if "," in name:
+        last, first = (part.strip() for part in name.split(",", 1))
+    else:
+        first, _, last = name.rpartition(" ")
+    if not first or not last or max(len(first), len(last)) > 100:
+        raise ValueError
+    return first, last
+
+
+@router.post("/confirm")
+def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Depends(get_db)):
+    year, semester, coordinator_id = term
+    if (payload.academic_year, payload.semester) != (year, semester):
+        raise HTTPException(409, "The active term changed. Preview the roster again.")
+    seen_ids, seen_emails = set(), set()
+    created = skipped = 0
+    try:
+        for number, row in enumerate(payload.rows, 1):
+            email = str(row.email).lower()
+            if row.semester != semester or not row.program.strip():
+                raise HTTPException(422, f"Row {number}: check the program and active semester.")
+            if row.student_id in seen_ids or email in seen_emails:
+                raise HTTPException(422, f"Row {number}: duplicate student ID or email in roster.")
+            seen_ids.add(row.student_id)
+            seen_emails.add(email)
+            try:
+                first, last = split_name(row.full_name)
+            except ValueError:
+                raise HTTPException(422, f"Row {number}: enter the student's given name and surname.")
+            matches = db.query(User).filter(or_(User.student_id == row.student_id, func.lower(User.email) == email)).all()
+            if matches:
+                assignment = db.query(CoordinatorStudentAssignment).filter_by(student_id=matches[0].id,
+                    coordinator_id=coordinator_id, academic_year=year, semester=semester).first()
+                if (len(matches) == 1 and matches[0].role == UserRole.STUDENT and matches[0].student_id == row.student_id
+                        and matches[0].email.lower() == email and assignment):
+                    skipped += 1
+                    continue
+                raise HTTPException(409, f"Row {number}: existing account or assignment. Ask an administrator to review it.")
+            user = User(email=email, student_id=row.student_id, first_name=first, last_name=last,
+                        hashed_password=get_password_hash(row.student_id), role=UserRole.STUDENT,
+                        is_active=True, is_verified=False)
+            db.add(user)
+            db.flush()
+            db.add(CoordinatorStudentAssignment(student_id=user.id, coordinator_id=coordinator_id,
+                academic_year=year, semester=semester, roster_program=row.program.strip()))
+            created += 1
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "Account or assignment changed. Review the roster again.") from exc
+    except HTTPException:
+        db.rollback()
+        raise
+    return {"created": created, "skipped": skipped}

@@ -30,7 +30,8 @@ from app.models.journal import Journal, JournalStatus
 from app.models.user import User, UserRole
 from app.services.notification_service import NotificationService
 
-from app.services.endorsement_service import endorsement_state
+from app.services.acceptance_letter import acceptance_state
+from app.services.placement_letter import letter_state
 
 router = APIRouter()
 
@@ -814,7 +815,9 @@ async def get_review_queue(
                 "position": app.position,
                 "status": app.status.value,
                 "applied_date": app.applied_date,
-                "endorsement": endorsement_state(db, app.student_id, app.academic_year, app.semester),
+                "endorsement": letter_state(db, app),
+                "acceptance_letter": acceptance_state(app),
+                "start_schedule": {key: app.start_schedule[key] for key in ("start_date", "reporting_instructions")} if app.start_schedule else None,
             }
             for app, company_name in app_rows
         ],

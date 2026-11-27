@@ -1,9 +1,11 @@
+import { AcceptanceLetterPanel, type AcceptanceLetterState } from './AcceptanceLetterPanel'
 import { applicationSteps, applicationStep } from '../utils/applicationFlow'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native'
+import { Alert, ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native'
 import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import api from '../services/api'
+import { openPrivateFile } from '../services/privateFile.service'
 import { useTheme } from '../context/ThemeContext'
 
 interface Journey {
@@ -12,13 +14,15 @@ interface Journey {
   is_current_term: boolean
   academic_year: string
   semester: string
-  endorsement: { ready: boolean; status: string; document_id: string | null; review_notes: string | null }
+  endorsement: { sent_at?: string | null; combined?: boolean; ready: boolean; status: string; document_id: string | null; review_notes: string | null }
+  start_schedule?: { start_date: string; reporting_instructions: string } | null
+  acceptance_letter?: AcceptanceLetterState | null
   checklist: { ready_for_deployment: boolean } | null
 }
 const steps = applicationSteps
-const guidance = Object.fromEntries(['upload_endorsement','endorsement_review','coordinator_review','company_review','pre_deployment','deployment_approval','deployed','completed'].map(stage => {
+const guidance = Object.fromEntries(['coordinator_letter','upload_endorsement','endorsement_review','coordinator_review','company_review','upload_acceptance','acceptance_review','replace_acceptance','pre_deployment','deployment_approval','deployed','completed'].map(stage => {
   const state = applicationStep(stage)!
-  return [stage, { step: state.index, title: state.index < steps.length ? steps[state.index] : stage === 'completed' ? 'Internship completed' : 'Deployment approved', description: state.message }]
+  return [stage, { step: state.index, title: stage === 'coordinator_letter' ? 'Coordinator prepares the letter' : state.index < steps.length ? steps[state.index] : stage === 'completed' ? 'Internship completed' : 'Deployment approved', description: state.message }]
 }))
 
 export function ApplicationJourney({ applicationId }: { applicationId: string }) {
@@ -48,8 +52,9 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
   const completeColor = isDark ? '#6879B8' : '#0B0B2F'
   const gold = '#FFC629'
   const stateLabels: Record<string, string> = {
-    upload_endorsement: 'YOUR ACTION', endorsement_review: 'WITH YOUR COORDINATOR',
+    coordinator_letter: 'WITH YOUR COORDINATOR', upload_endorsement: 'YOUR ACTION', endorsement_review: 'WITH YOUR COORDINATOR',
     coordinator_review: 'WITH YOUR COORDINATOR', company_review: 'WITH THE COMPANY',
+    upload_acceptance: 'YOUR ACTION', acceptance_review: 'WITH YOUR COORDINATOR', replace_acceptance: 'YOUR ACTION',
     pre_deployment: 'YOUR ACTION', deployment_approval: 'WITH YOUR COORDINATOR',
     deployed: 'INTERNSHIP ACTIVE', completed: 'COMPLETED',
   }
@@ -103,17 +108,32 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
           <Ionicons name={closed ? 'close-circle-outline' : journey.stage === 'completed' ? 'checkmark-circle-outline' : primaryAction ? 'arrow-forward-circle-outline' : 'time-outline'} size={20} color={gold} />
           <Text style={[styles.actionLabel, { color: gold }]}>{closed ? 'APPLICATION CLOSED' : historical ? 'APPLICATION HISTORY' : stateLabels[journey.stage]}</Text>
         </View>
-        <Text style={[styles.actionTitle, compact && styles.compactTitle]}>{closed ? `Application ${journey.stage}` : historical ? 'Your previous application' : current?.title}</Text>
+        <Text style={[styles.actionTitle, compact && styles.compactTitle]}>{closed ? (journey.stage === 'rejected' ? 'Application declined' : `Application ${journey.stage}`) : historical ? 'Your previous application' : current?.title}</Text>
         <Text style={styles.actionDescription}>{closed ? 'Review the feedback below for the outcome of this application.' : historical ? `AY ${journey.academic_year} · Semester ${journey.semester}. Read-only record.` : current?.description}</Text>
         {journey.stage === 'pre_deployment' && !journey.checklist && <Text style={styles.actionDescription}>Your coordinator is preparing the deployment checklist. Contact them if it remains unavailable.</Text>}
         {primaryAction && <TouchableOpacity accessibilityRole="button" activeOpacity={0.8} onPress={primaryAction.onPress} style={[styles.primaryButton, { backgroundColor: gold }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}>
           <Text style={[styles.primaryButtonText, isDark && { color: (false ? colors.textSecondary : colors.onAccent) }]}>{primaryAction.label}</Text><Ionicons name="arrow-forward" size={18} color={isDark ? (false ? colors.textSecondary : colors.onAccent) : "#0B0B2F"} />
+        </TouchableOpacity>}
+        {journey.endorsement.sent_at && <TouchableOpacity accessibilityRole="button" style={styles.documentLink} onPress={() => {
+          void openPrivateFile(`/applications/${encodeURIComponent(applicationId)}/attachments/placement_letter`, 'document')
+            .catch(error => Alert.alert('Could not open letter', error instanceof Error ? error.message : 'Try again.'))
+        }}>
+          <Ionicons name="document-text-outline" size={18} color="#E8ECFF" /><Text style={styles.documentLinkText}>View signed placement letter</Text>
         </TouchableOpacity>}
         {documentId && !closed && <TouchableOpacity accessibilityRole="button" activeOpacity={0.7} style={styles.documentLink}
           onPress={() => router.push({ pathname: '/(student)/documents/[id]', params: { id: documentId } })}>
           <Ionicons name="document-text-outline" size={18} color="#E8ECFF" /><Text style={styles.documentLinkText}>View endorsement letter</Text><Ionicons name="chevron-forward" size={15} color="#E8ECFF" />
         </TouchableOpacity>}
       </View>
+
+      {journey.start_schedule && <View style={[styles.feedback, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+        <Text style={[styles.feedbackLabel, { color: colors.textPrimary }]}>Internship start schedule</Text>
+        <Text style={[styles.body, { color: colors.textPrimary }]}>
+          {new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(journey.start_schedule.start_date + 'T00:00:00Z'))}
+        </Text>
+        {!!journey.start_schedule.reporting_instructions && <Text style={[styles.body, { color: colors.textSecondary }]}>{journey.start_schedule.reporting_instructions}</Text>}
+      </View>}
+      {journey.acceptance_letter && <AcceptanceLetterPanel id={applicationId} letter={journey.acceptance_letter} readOnly={historical} refresh={() => setRevision(value => value + 1)} />}
 
       {journey.endorsement.review_notes && <View style={[styles.feedback, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
         <View style={styles.feedbackHeading}><Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.accent} /><Text style={[styles.feedbackLabel, { color: colors.textPrimary }]}>Endorsement feedback</Text></View>
@@ -122,7 +142,8 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
 
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showSteps }} onPress={() => setShowSteps(value => !value)} style={{ minHeight: 44, justifyContent: 'center', marginTop: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>{showSteps ? 'Hide steps' : 'All application steps'}</Text></TouchableOpacity>
       {showSteps && <View style={styles.timeline}>
-        {steps.map((title, index) => {
+        {steps.map((label, index) => {
+          const title = journey?.endorsement.combined && index === 2 ? "Coordinator prepares the letter" : label
           const done = index === 0 || (!closed && !!current && index < current.step)
           const active = !closed && current?.step === index
           return <View key={title} style={styles.stepRow} accessibilityLabel={`${title}, ${done ? 'completed' : active ? 'current step' : closed ? 'not reached' : 'upcoming'}`}>
