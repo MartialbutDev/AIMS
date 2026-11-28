@@ -139,6 +139,9 @@ class OnboardingWorkflowGateTests(unittest.TestCase):
         self.client.app.include_router(student_roster.router, prefix='/roster')
         self.f.as_user('c1', UserRole.COORDINATOR)
         roster = b'Student ID No.,Full name,Program,Semester,Email\n0099000011,New Fixture,BSIT,1,new-student@example.com'
+        mismatch = self.client.post('/roster/preview', files={'file': ('students.csv', roster.replace(b'BSIT', b'BSDS'))})
+        self.assertEqual(mismatch.status_code, 422, mismatch.text)
+        self.assertIn('BSIT', mismatch.json()['detail'])
         preview = self.client.post('/roster/preview', files={'file': ('students.csv', roster)})
         self.assertEqual(preview.status_code, 200, preview.text)
         batch = preview.json()

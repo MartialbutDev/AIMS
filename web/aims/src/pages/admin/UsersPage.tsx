@@ -31,6 +31,7 @@ import type {
 const adminRoleLabels: Record<AdminUserRole, string> = {
   student: 'Student',
   coordinator: roleLabels.coordinator,
+  department_head: roleLabels.department_head,
   dean: roleLabels.dean,
   career_center: roleLabels.career_center,
   company: 'Company supervisor',
@@ -580,7 +581,8 @@ export function UsersPage({
 
                     <td>
                       <span className="role-pill">
-                        {adminRoleLabels[user.role]}
+                        {user.isDepartmentHead ? 'Coordinator / Department Head' : user.isSigningDean ? 'Signing Dean' : adminRoleLabels[user.role]}
+                        {(user.role === 'coordinator' || user.role === 'department_head') && user.departmentProgram ? ' · ' + user.departmentProgram : ''}
                       </span>
                     </td>
 

@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timezone, timedelta
 from fastapi import HTTPException
 from sqlalchemy import inspect
-from app.core.assignment_access import get_current_academic_term
+from app.core.assignment_access import coordinator_student_ids, get_current_academic_term
 from app.core.designation_scope import dean_designation_scope
 from app.models.user import User, UserRole
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
@@ -36,7 +36,7 @@ def student_ids(db, actor, year, semester):
     if actor.role==UserRole.STUDENT: return {actor.id}
     if actor.role in (UserRole.COORDINATOR,UserRole.DEAN):
         query=term(db.query(Assignment.student_id),Assignment,year,semester)
-        if actor.role==UserRole.COORDINATOR: query=query.filter(Assignment.coordinator_id==actor.id)
+        if actor.role==UserRole.COORDINATOR: return coordinator_student_ids(db,actor,year,semester)
         else: query=query.filter(Assignment.coordinator_id.in_(dean_coordinator_ids(db,actor,year,semester)))
         return {id for (id,) in query}
     if actor.role==UserRole.HTE_SUPERVISOR:

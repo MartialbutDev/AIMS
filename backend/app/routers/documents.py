@@ -29,6 +29,7 @@ from app.core.security import (
     get_current_user,
 )
 from app.core.assignment_access import (
+    coordinator_student_ids,
     ensure_coordinator_student_access,
     get_current_academic_term,
 )
@@ -37,9 +38,6 @@ from app.models.application import Application
 from app.models.internship_deployment import InternshipDeployment, DeploymentStatus
 from app.models.document import Document, DocumentType
 from app.models.document_review import DocumentReview
-from app.models.coordinator_assignment import (
-    CoordinatorStudentAssignment,
-)
 from app.services.document_service import DocumentService
 from app.services.student_document_feedback import student_document_payload, student_upload_payload
 from app.core.file_storage import stored_file
@@ -266,18 +264,8 @@ def _coordinator_documents(
             User,
             User.id == Document.uploaded_by,
         )
-        .join(
-            CoordinatorStudentAssignment,
-            CoordinatorStudentAssignment.student_id
-            == Document.uploaded_by,
-        )
         .filter(
-            CoordinatorStudentAssignment.coordinator_id
-            == actor.id,
-            CoordinatorStudentAssignment.academic_year
-            == academic_year,
-            CoordinatorStudentAssignment.semester
-            == semester,
+            Document.uploaded_by.in_(coordinator_student_ids(db, actor, academic_year, semester)),
             Document.academic_year == academic_year,
             Document.semester == semester,
         )
@@ -483,19 +471,7 @@ async def get_review_queue(
     if role == "coordinator":
         academic_year, semester = get_current_academic_term()
 
-        student_ids = (
-            db.query(
-                CoordinatorStudentAssignment.student_id
-            )
-            .filter(
-                CoordinatorStudentAssignment.coordinator_id
-                == current_user.id,
-                CoordinatorStudentAssignment.academic_year
-                == academic_year,
-                CoordinatorStudentAssignment.semester
-                == semester,
-            )
-        )
+        student_ids = coordinator_student_ids(db, current_user, academic_year, semester)
 
         query = query.filter(
             Document.uploaded_by.in_(student_ids),

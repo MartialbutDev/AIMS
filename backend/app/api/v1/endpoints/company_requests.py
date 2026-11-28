@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.company import Company
 from app.models.company_request import CompanyRequest, utcnow
-from app.models.coordinator_assignment import CoordinatorStudentAssignment
+from app.core.assignment_access import coordinator_student_ids
 from app.models.user import User, UserRole
 from app.services import company_intake, company_requests as service
 from app.services.notification_scope import NotificationScope
@@ -98,8 +98,7 @@ def list_requests(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=
     if actor.role == UserRole.STUDENT:
         query = query.filter_by(student_id=actor.id)
     elif actor.role == UserRole.COORDINATOR:
-        assigned = db.query(CoordinatorStudentAssignment.student_id).filter_by(
-            coordinator_id=actor.id, academic_year=year, semester=semester)
+        assigned = coordinator_student_ids(db, actor, year, semester)
         query = query.filter(CompanyRequest.student_id.in_(assigned))
     total = query.count()
     rows = query.order_by(CompanyRequest.updated_at.desc(), CompanyRequest.id).offset(offset).limit(limit).all()

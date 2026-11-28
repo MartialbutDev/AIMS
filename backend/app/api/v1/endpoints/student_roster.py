@@ -11,13 +11,14 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.assignment_access import get_current_academic_term, has_active_dean_designation
+from app.core.assignment_access import COORDINATOR_PROGRAMS, get_current_academic_term, has_active_dean_designation
 from app.core.database import get_db
 from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
 from app.core.security import get_password_hash, require_role
 from app.models.coordinator_assignment import CoordinatorStudentAssignment
 from app.models.user import User, UserRole
 from app.services.ocr_service import OCRService
+from app.services.academic_requirements import PROGRAM_CATALOG, student_programs
 
 router = APIRouter()
 COLUMNS = ("student_id", "full_name", "program", "semester", "email")
@@ -44,11 +45,24 @@ def roster_term(db=Depends(get_db), actor=Depends(require_role("coordinator"))):
     year, semester = get_current_academic_term(db)
     if actor.role != UserRole.COORDINATOR or not has_active_dean_designation(db, actor.id, year, semester):
         raise HTTPException(403, "An active coordinator designation is required for this term.")
-    return year, semester, actor.id
+    if actor.department_program not in COORDINATOR_PROGRAMS:
+        raise HTTPException(403, "Ask Admin to assign your academic program before importing students.")
+    return year, semester, actor.id, actor.department_program
+
+
+def validate_program(value, expected, number):
+    entry = next(program for program in PROGRAM_CATALOG if program["code"] == expected)
+    allowed = {roster_key(label) for label in (entry["code"], entry["name"], *entry["aliases"])}
+    if roster_key(value or "") not in allowed:
+        raise HTTPException(422, f"Row {number}: enter a valid {expected} program. Your roster must contain only {expected} students.")
+
+
+def roster_key(value):
+    return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
 def header_key(value):
-    return HEADERS.get(re.sub(r"[^a-z0-9]", "", value.lower()))
+    return HEADERS.get(roster_key(value))
 
 
 def normalize_semester(value):
@@ -109,6 +123,7 @@ def preview(file: UploadFile, term=Depends(roster_term)):
             if len(rows) >= MAX_ROWS:
                 raise HTTPException(422, "Import up to 100 students at a time.")
             row["semester"] = normalize_semester(row["semester"])
+            validate_program(row["program"], term[3], len(rows) + 1)
             rows.append(row)
     except (UnicodeError, csv.Error) as exc:
         raise HTTPException(422, "Check the CSV formatting and save it as UTF-8.") from exc
@@ -130,7 +145,10 @@ def split_name(full_name):
 
 @router.post("/confirm")
 def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Depends(get_db)):
-    year, semester, coordinator_id = term
+    year, semester, coordinator_id, program = term
+    coordinator = db.query(User).filter_by(id=coordinator_id, role=UserRole.COORDINATOR, is_active=True).populate_existing().with_for_update().first()
+    if not coordinator or coordinator.department_program != program:
+        raise HTTPException(409, "Your coordinator program changed. Preview the roster again.")
     if (payload.academic_year, payload.semester) != (year, semester):
         raise HTTPException(409, "The active term changed. Preview the roster again.")
     seen_ids, seen_emails = set(), set()
@@ -138,8 +156,9 @@ def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Dep
     try:
         for number, row in enumerate(payload.rows, 1):
             email = str(row.email).lower()
-            if row.semester != semester or not row.program.strip():
-                raise HTTPException(422, f"Row {number}: check the program and active semester.")
+            validate_program(row.program, program, number)
+            if row.semester != semester:
+                raise HTTPException(422, f"Row {number}: check the active semester.")
             if row.student_id in seen_ids or email in seen_emails:
                 raise HTTPException(422, f"Row {number}: duplicate student ID or email in roster.")
             seen_ids.add(row.student_id)
@@ -154,6 +173,9 @@ def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Dep
                     coordinator_id=coordinator_id, academic_year=year, semester=semester).first()
                 if (len(matches) == 1 and matches[0].role == UserRole.STUDENT and matches[0].student_id == row.student_id
                         and matches[0].email.lower() == email and assignment):
+                    known = student_programs(db, (year, semester), [assignment], student_ids=[matches[0].id])
+                    if known.get(matches[0].id) != program:
+                        raise HTTPException(409, f"Row {number}: the existing assignment needs program review by Admin.")
                     skipped += 1
                     continue
                 raise HTTPException(409, f"Row {number}: existing account or assignment. Ask an administrator to review it.")
@@ -163,7 +185,7 @@ def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Dep
             db.add(user)
             db.flush()
             db.add(CoordinatorStudentAssignment(student_id=user.id, coordinator_id=coordinator_id,
-                academic_year=year, semester=semester, roster_program=row.program.strip()))
+                academic_year=year, semester=semester, roster_program=program))
             created += 1
         db.commit()
     except IntegrityError as exc:

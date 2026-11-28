@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, DateTime, Enum
+from sqlalchemy import Column, String, Boolean, DateTime, Enum, Index, false, text
 from sqlalchemy.sql import func
 import enum
 import uuid
@@ -10,6 +10,7 @@ from app.core.database import Base
 class UserRole(str, enum.Enum):
     STUDENT = "student"
     COORDINATOR = "coordinator"
+    DEPARTMENT_HEAD = "department_head"
     DEAN = "dean"
     CAREER_CENTER = "career_center"
     HTE_SUPERVISOR = "hte_supervisor"
@@ -18,6 +19,17 @@ class UserRole(str, enum.Enum):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index("uq_active_department_head_program", "department_program", unique=True,
+              postgresql_where=text("is_active AND is_department_head AND department_program IS NOT NULL"),
+              sqlite_where=text("is_active AND is_department_head AND department_program IS NOT NULL")),
+        Index("uq_active_signing_dean", "is_signing_dean", unique=True,
+              postgresql_where=text("is_active AND is_signing_dean"),
+              sqlite_where=text("is_active AND is_signing_dean")),
+    )
+    is_department_head = Column(Boolean, nullable=False, default=False, server_default=false())
+    is_signing_dean = Column(Boolean, nullable=False, default=False, server_default=false())
+    department_program = Column(String(5), nullable=True)
 
     id = Column(
         String(36),

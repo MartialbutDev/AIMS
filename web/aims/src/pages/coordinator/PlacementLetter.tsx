@@ -1,6 +1,7 @@
 import { Icon } from '../../components/Icons'
 import '../../components/letter-panel.css'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiRequest, apiRequestBlob } from '../../services/apiClient'
 
 export interface PlacementLetterState {
@@ -9,15 +10,17 @@ export interface PlacementLetterState {
   generated_at?: string | null
   signatures?: Record<string, { at: string }>
   sent_at?: string | null
+  faculty_letter_id?: string | null
 }
 
 const signers = [['coordinator', 'Coordinator'], ['department_head', 'Department Head'], ['dean', 'Dean']] as const
 
-export function PlacementLetter({ id, state, refresh, readOnly }: {
+export function PlacementLetter({ id, state, refresh, readOnly, draftDestination }: {
   id: string
   state: PlacementLetterState
   refresh: () => Promise<void>
   readOnly?: boolean
+  draftDestination?: string
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,12 +62,16 @@ export function PlacementLetter({ id, state, refresh, readOnly }: {
       <h3>Letter of Intent &amp; Endorsement</h3>
       <span className="letter-panel__badge" data-status={state.ready || state.sent_at ? 'verified' : state.generated_at ? 'pending' : 'missing'}>{statusLabel}</span>
     </header>
-    {readOnly ? <>
+    {state.faculty_letter_id ? <Link className="letter-panel__button" to={'/coordinator/documents-to-sign?letter=' + encodeURIComponent(state.faculty_letter_id)}>View signature timeline <Icon name="arrow" size={16} /></Link>
+      : readOnly ? <>
       {state.sent_at && <p className="letter-panel__support">Sent on {new Date(state.sent_at).toLocaleDateString()}</p>}
-    </> : !state.generated_at ?
-      <button className="letter-panel__button letter-panel__button--primary" type="button" disabled={busy} onClick={() => void save('generate')}><Icon name="file" size={16} />Generate letter</button>
-      : <>
-      <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void download('word-template')}><Icon name="download" size={16} />Download fillable Word template <span className="letter-panel__format">DOCX</span></button>
+    </> : !state.generated_at ? (
+      draftDestination ? <Link className="letter-panel__button" to={draftDestination}>Open company letters <Icon name="arrow" size={16} /></Link>
+        : <button className="letter-panel__button letter-panel__button--primary" type="button" disabled={busy} onClick={() => void save('generate')}><Icon name="file" size={16} />Prepare individual letter</button>
+    ) : <>
+      {draftDestination
+        ? <Link className="letter-panel__button" to={draftDestination}>Open company letters <Icon name="arrow" size={16} /></Link>
+        : <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void download('word-template')}><Icon name="download" size={16} />Download individual Word letter <span className="letter-panel__format">DOCX</span></button>}
       <p className="letter-panel__support">Print the letter and record each paper signature in order.</p>
       <ol className="letter-panel__steps" aria-label="Paper signatures">{signers.map(([signer, label]) => {
         const recorded = Boolean(state.signatures?.[signer])
@@ -83,7 +90,7 @@ export function PlacementLetter({ id, state, refresh, readOnly }: {
         </form>}
       {state.ready && <p className="letter-panel__support">Send the signed copy to the company, then select Record sent and forward.</p>}
     </>}
-    {state.ready && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void download('signed')}><Icon name="download" size={16} />Download signed PDF</button>}
+    {state.ready && !state.faculty_letter_id && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void download('signed')}><Icon name="download" size={16} />Download signed PDF</button>}
     {busy && <span className="letter-panel__support" role="status">Working…</span>}
     {error && <p className="letter-panel__error" role="alert">{error}</p>}
   </section>

@@ -43,6 +43,7 @@ from app.core.security import get_current_user
 from app.core.config import settings
 
 from app.core.assignment_access import (
+    coordinator_student_ids,
     ensure_coordinator_student_access,
     get_current_academic_term,
 )
@@ -328,6 +329,7 @@ def _coordinator_documents(
             CoordinatorStudentAssignment.semester
             == semester,
 
+            Document.uploaded_by.in_(coordinator_student_ids(db, actor, academic_year, semester)),
             Document.academic_year
             == academic_year,
 

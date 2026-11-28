@@ -1,0 +1,11 @@
+.department-overview .workspace-page-heading { margin: 0; }
+.department-controls label { display: grid; gap: .35rem; font-weight: 650; }
+.department-controls select { max-width: 100%; min-height: 42px; font: inherit; border: 1px solid #aab4ca; border-radius: 8px; padding: .45rem .65rem; color: #161936; background: white; }
+.department-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; margin: 0; }
+.department-counts div { padding: .95rem; border: 1px solid #dce1ec; border-top: 3px solid #0b0b2f; border-radius: 12px; background: white; }
+.department-counts dt { color: #48546d; }
+.department-counts dd { margin: .5rem 0 0; font-size: 1.65rem; font-weight: 750; }
+.department-table { overflow-x: auto; }
+.department-table table { width: 100%; border-collapse: collapse; text-align: start; }
+.department-table :is(th,td) { min-width: 6rem; padding: .75rem; text-align: start; border-bottom: 1px solid #dce1ec; }
+.department-table thead { background: #f5f6fa; }

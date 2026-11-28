@@ -59,6 +59,9 @@ class EvaluationInput(BaseModel):
     )
 
 
+from app.core.assignment_access import coordinator_assignment_keys, coordinator_student_ids, matching_assignments
+
+
 def _current_term() -> tuple[str, str]:
     from app.core.assignment_access import get_current_academic_term
     return get_current_academic_term()
@@ -95,7 +98,7 @@ def require_assigned_student(
         raise HTTPException(403, "Coordinator role required")
 
     year, semester = _current_term()
-    assignment = db.query(CoordinatorStudentAssignment.id).filter(
+    assignment = db.query(CoordinatorStudentAssignment).filter(
         CoordinatorStudentAssignment.coordinator_id == actor.id,
         CoordinatorStudentAssignment.student_id == student_id,
         CoordinatorStudentAssignment.academic_year == year,
@@ -109,6 +112,8 @@ def require_assigned_student(
         if historical and mode == "write":
             raise HTTPException(403, "Historical assignments are read-only")
         raise HTTPException(404, "No current-term assignment for this student")
+    if not matching_assignments(db, actor, (year, semester), [assignment]):
+        raise HTTPException(404, "No matching program assignment for this student")
     if mode == "write" and not _has_active_designation(db, actor):
         raise HTTPException(403, "Active administrator-approved designation required for this term")
     return student
@@ -257,14 +262,7 @@ async def list_students(
 
     if current_user.role != UserRole.ADMIN:
         year, semester = _current_term()
-        query = query.join(
-            CoordinatorStudentAssignment,
-            CoordinatorStudentAssignment.student_id == User.id,
-        ).filter(
-            CoordinatorStudentAssignment.coordinator_id == current_user.id,
-            CoordinatorStudentAssignment.academic_year == year,
-            CoordinatorStudentAssignment.semester == semester,
-        )
+        query = query.filter(User.id.in_(coordinator_student_ids(db, current_user, year, semester)))
 
     if search and search.strip():
         term = f"%{search.strip()}%"
@@ -423,6 +421,9 @@ async def list_historical_students(
         )
         .all()
     )
+    visible = coordinator_assignment_keys(db, current_user)
+    rows = [(assignment, student) for assignment, student in rows
+            if (student.id, assignment.academic_year, assignment.semester) in visible]
     return {"items": [
         {
             "assignment_id": assignment.id,
@@ -717,11 +718,7 @@ def _visible_student_ids(db: Session, actor: User) -> list[str]:
         if not _has_active_designation(db, actor):
             return []
         year, semester = _current_term()
-        rows = db.query(CoordinatorStudentAssignment.student_id).filter(
-            CoordinatorStudentAssignment.coordinator_id == actor.id,
-            CoordinatorStudentAssignment.academic_year == year,
-            CoordinatorStudentAssignment.semester == semester,
-        ).all()
+        return list(coordinator_student_ids(db, actor, year, semester))
     return [row[0] for row in rows]
 
 
@@ -812,6 +809,7 @@ async def get_review_queue(
                     app.student_id, "Student"
                 ),
                 "company_name": company_name,
+                "company_id": app.company_id,
                 "position": app.position,
                 "status": app.status.value,
                 "applied_date": app.applied_date,

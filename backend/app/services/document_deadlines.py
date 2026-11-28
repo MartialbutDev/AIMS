@@ -14,6 +14,7 @@ from app.models.notification import Notification, NotificationType
 from app.models.notification_settings import NotificationSettings
 from app.models.user import User, UserRole
 from app.services.acceptance_letter import acceptance_state
+from app.services.academic_requirements import student_programs
 from app.services.document_version_service import effective_documents
 
 DOCUMENTS = {
@@ -91,8 +92,17 @@ def actionable_documents(db, student_id, year, semester):
 def effective_rows(db, assignments, deadlines, year, semester):
     """Return effective deadlines and document states for the selected assignments."""
     scoped = {(row.coordinator_id, row.student_id, row.document_type): row for row in deadlines}
-    if not scoped:
+    if not scoped or not assignments:
         return {}
+    programs = student_programs(db, (year, semester), assignments,
+        student_ids={row.student_id for row in assignments})
+    coordinator_programs = dict(db.query(User.id, User.department_program).filter(
+        User.id.in_({row.coordinator_id for row in assignments}),
+        User.role == UserRole.COORDINATOR, User.is_active.is_(True),
+        User.department_program.isnot(None),
+    ))
+    assignments = [row for row in assignments
+        if programs.get(row.student_id) and programs[row.student_id] == coordinator_programs.get(row.coordinator_id)]
     kinds = {key[2] for key in scoped}
     statuses = document_statuses(db, {row.student_id for row in assignments}, kinds, year, semester)
     result = defaultdict(list)

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { roleLabels, type UserSession } from '../types/auth'
+import { roleLabels, rolePaths, type UserSession } from '../types/auth'
 import { Icon } from './Icons'
 import { AccountAvatar } from './AccountAvatar'
 import './account-menu.css'
@@ -12,7 +12,7 @@ export function AccountMenu({ session, onLogout, notificationsOpen, onOpen }: { 
   const identity = `${session.accessToken}:${location.key}`
   if (notificationsOpen && openedAt !== null) setOpenedAt(null)
   const open = openedAt === identity && !notificationsOpen
-  const base = `/${session.role === 'career_center' ? 'career-center' : session.role}`
+  const base = `/${rolePaths[session.role]}`
   const close = () => setOpenedAt(null)
 
   useEffect(() => {

@@ -71,16 +71,19 @@ def available_terms(db, actor):
             'items': [reporting.term_metadata(*term) for term in sorted(terms, reverse=True)]}
 
 
-def snapshot(db, actor, year, semester):
+def snapshot(db, actor, year, semester, *, assignments=None, additional_student_ids=()):
     clock = _now()
-    coordinator_ids = reporting.dean_coordinator_ids(db, actor, year, semester)
+    coordinator_ids = (reporting.dean_coordinator_ids(db, actor, year, semester) if assignments is None
+                       else {row.coordinator_id for row in assignments})
     coordinators = db.query(User).filter(User.id.in_(coordinator_ids), User.role == UserRole.COORDINATOR).order_by(User.last_name, User.first_name, User.id).all()
     coordinator_ids = {c.id for c in coordinators}
-    assignments = reporting.term(db.query(Assignment), Assignment, year, semester).filter(Assignment.coordinator_id.in_(coordinator_ids)).all()
+    if assignments is None:
+        assignments = reporting.term(db.query(Assignment), Assignment, year, semester).filter(Assignment.coordinator_id.in_(coordinator_ids)).all()
     owners = defaultdict(set)
     for row in assignments:
-        owners[row.student_id].add(row.coordinator_id)
-    students = db.query(User).filter(User.id.in_(owners), User.role == UserRole.STUDENT).order_by(User.last_name, User.first_name, User.id).all()
+        if row.coordinator_id in coordinator_ids:
+            owners[row.student_id].add(row.coordinator_id)
+    students = db.query(User).filter(User.id.in_(set(owners) | set(additional_student_ids)), User.role == UserRole.STUDENT).order_by(User.last_name, User.first_name, User.id).all()
     ids = {s.id for s in students}
     genders = {key: 0 for key in ('male', 'female', 'other', 'prefer_not_to_say', 'not_provided')}
     for student in students:
@@ -122,7 +125,8 @@ def snapshot(db, actor, year, semester):
     rows = []
     workloads = {c.id: {'coordinator_id': c.id, 'coordinator_name': names[c.id], 'assigned_students': 0,
         'active_interns': 0, 'document_reviews': 0, 'dtr_reviews': 0, 'journal_reviews': 0,
-        'completion_reviews': 0, 'total_reviews': 0} for c in coordinators}
+        'completion_reviews': 0, 'total_reviews': 0, 'awaiting_placement': 0, 'awaiting_deployment': 0,
+        'approved_completion': 0} for c in coordinators}
     for student in students:
         sid = student.id
         deps = by_student[sid]
@@ -163,6 +167,9 @@ def snapshot(db, actor, year, semester):
             work = workloads[cid]
             work['assigned_students'] += 1
             work['active_interns'] += int(active)
+            work['awaiting_placement'] += int(stage == 'awaiting_placement')
+            work['awaiting_deployment'] += int(stage == 'awaiting_deployment')
+            work['approved_completion'] += int(approved)
             for kind in ('documents', 'dtr', 'journals'):
                 work[{'documents': 'document_reviews', 'dtr': 'dtr_reviews', 'journals': 'journal_reviews'}[kind]] += counts[kind]
             work['completion_reviews'] += completion_review

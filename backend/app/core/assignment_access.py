@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
+from app.services.academic_requirements import PROGRAM_CATALOG, student_programs
 from app.models.coordinator_assignment import (
     CoordinatorStudentAssignment,
 )
@@ -19,6 +19,52 @@ from app.models.user import User, UserRole
 
 
 AccessMode = Literal["read", "write"]
+COORDINATOR_PROGRAMS = frozenset(program["code"] for program in PROGRAM_CATALOG)
+
+
+def matching_assignments(db, actor, term, assignments):
+    program = actor.department_program
+    if program not in COORDINATOR_PROGRAMS:
+        return []
+    if not assignments:
+        return []
+    ids = {row.student_id for row in assignments}
+    codes = student_programs(db, term, assignments, student_ids=ids)
+    return [row for row in assignments if codes.get(row.student_id) == program]
+
+
+def coordinator_assignment_keys(db, actor):
+    groups = {}
+    for row in db.query(CoordinatorStudentAssignment).filter_by(coordinator_id=actor.id):
+        groups.setdefault((row.academic_year, row.semester), []).append(row)
+    return {(row.student_id, *term) for term, rows in groups.items()
+            for row in matching_assignments(db, actor, term, rows)}
+
+
+def student_coordinator_ids(db, student_id, year, semester):
+    rows = db.query(CoordinatorStudentAssignment, User).join(
+        User, User.id == CoordinatorStudentAssignment.coordinator_id,
+    ).filter(
+        CoordinatorStudentAssignment.student_id == student_id,
+        CoordinatorStudentAssignment.academic_year == year,
+        CoordinatorStudentAssignment.semester == semester,
+        User.role == UserRole.COORDINATOR,
+        User.is_active.is_(True),
+    ).all()
+    if not rows:
+        return set()
+    programs = student_programs(db, (year, semester), [row for row, _ in rows], student_ids={student_id})
+    program = programs.get(student_id)
+    return {actor.id for _, actor in rows if program and actor.department_program == program}
+
+
+def coordinator_student_ids(db, actor, year, semester):
+    if actor.department_program not in COORDINATOR_PROGRAMS:
+        return set()
+    assignments = db.query(CoordinatorStudentAssignment).filter_by(
+        coordinator_id=actor.id, academic_year=year, semester=semester,
+    ).all()
+    return {row.student_id for row in matching_assignments(db, actor, (year, semester), assignments)}
 
 
 def get_current_academic_term(db=None) -> tuple[str, str]:
@@ -119,7 +165,7 @@ def get_coordinator_student_assignment(
         .first()
     )
 
-    if assignment is None:
+    if assignment is None or not matching_assignments(db, actor, (academic_year, semester), [assignment]):
         raise HTTPException(
             status_code=404,
             detail="Assignment not found",

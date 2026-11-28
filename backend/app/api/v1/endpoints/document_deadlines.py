@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.core.assignment_access import get_current_academic_term, has_active_dean_designation
+from app.core.assignment_access import coordinator_student_ids, get_current_academic_term, has_active_dean_designation
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.coordinator_assignment import CoordinatorStudentAssignment
@@ -48,6 +48,7 @@ def coordinator_term(db, actor):
 def coordinator_assignments(db, actor, year, semester):
     return service.active_assignments(db, year, semester).filter(
         CoordinatorStudentAssignment.coordinator_id == actor.id,
+        CoordinatorStudentAssignment.student_id.in_(coordinator_student_ids(db, actor, year, semester)),
     )
 
 

@@ -15,20 +15,11 @@ import { RoleDashboardPage } from './pages/RoleDashboardPage'
 import { readAdminLandingPage } from './pages/admin/SettingsPage'
 import { useAuthSession } from './hooks/useAuthSession'
 
-import type { UserRole, UserSession } from './types/auth'
+import { rolePaths as ROLE_PATHS, type UserRole, type UserSession } from './types/auth'
 
 import './App.css'
 import { StudentAccess } from './pages/student/StudentAccess'
 import { EmailActionPage } from './pages/shared/EmailActionPage'
-
-const ROLE_PATHS: Record<UserRole, string> = {
-  student: 'student',
-  admin: 'admin',
-  coordinator: 'coordinator',
-  dean: 'dean',
-  career_center: 'career-center',
-  company: 'company',
-}
 
 const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
   student: ['dashboard', 'onboarding', 'companies', 'applications', 'direct-placements', 'documents', 'forms', 'pre-deployment', 'attendance', 'journals', 'reports', 'completion', 'profile', 'settings', 'help-center'],
@@ -53,6 +44,9 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
     'completion',
     'students',
     'historical-students',
+    'department-overview',
+    'documents-to-sign',
+    'companies',
     'document-templates',
     'applications',
     'document-verification',
@@ -62,9 +56,12 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
     'direct-placements',
   ],
 
+  department_head: ['department-overview', 'documents-to-sign', 'notifications', 'settings', 'help-center'],
+
   dean: [
     'dashboard',
     'moa-partners',
+    'documents-to-sign',
     'completion',
     'notifications',
     'settings',
@@ -104,6 +101,7 @@ function getRoleFromPath(value?: string): UserRole | null {
 }
 
 function getDashboardPath(role: UserRole): string {
+  if (role === 'department_head') return '/department-head/department-overview'
   return role === 'admin'
     ? `/${ROLE_PATHS[role]}/${readAdminLandingPage()}`
     : `/${ROLE_PATHS[role]}/dashboard`

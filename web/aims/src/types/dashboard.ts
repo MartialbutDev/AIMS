@@ -43,6 +43,7 @@ export interface DashboardData {
 export type AdminUserRole =
   | 'student'
   | 'coordinator'
+  | 'department_head'
   | 'dean'
   | 'career_center'
   | 'company'
@@ -56,6 +57,9 @@ export interface AdminUser {
   lastName: string
   email: string
   role: AdminUserRole
+  isDepartmentHead?: boolean
+  departmentProgram?: string | null
+  isSigningDean?: boolean
   isActive: boolean
 }
 
@@ -64,7 +68,8 @@ export interface CreateAdminUserInput {
   lastName: string
   email: string
   password: string
-  role: Exclude<AdminUserRole, 'student'>
+  role: Exclude<AdminUserRole, 'student'> | 'coordinator_department_head'
+  departmentProgram?: string
 }
 
 export type UserNotificationType =

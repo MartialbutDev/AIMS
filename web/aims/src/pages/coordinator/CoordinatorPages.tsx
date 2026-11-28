@@ -10,9 +10,11 @@ import {
   HelpCenterPage,
 } from '../shared/UtilityPages'
 
+import { DepartmentOverviewPage } from './DepartmentOverviewPage'
 import { CoordinatorDashboardPage } from './CoordinatorDashboardPage'
 import { StudentsPage } from './StudentsPage'
 import { HistoricalStudentsPage } from './HistoricalStudentsPage'
+import { CoordinatorCompaniesPage } from './CoordinatorCompaniesPage'
 import { ApplicationsPage } from './ApplicationsPage'
 import { InternshipDocumentReviewPage } from './InternshipDocumentReviewPage'
 import { NotificationsPage } from './NotificationsPage'
@@ -33,6 +35,9 @@ export function CoordinatorPages({
   onNavigate,
 }: CoordinatorPagesProps) {
   switch (section) {
+    case 'department-overview':
+      return <DepartmentOverviewPage />
+
     case 'completion':
       return <CompletionPage role="coordinator" />
 
@@ -60,6 +65,9 @@ export function CoordinatorPages({
           onNavigate={onNavigate}
         />
       )
+
+    case 'companies':
+      return <CoordinatorCompaniesPage />
 
     case 'applications':
       return <ApplicationsPage />

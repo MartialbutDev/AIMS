@@ -1,4 +1,4 @@
-from app.services.academic_requirements import rules as academic_rules, required_hours as academic_hours
+from app.services.academic_requirements import rules as academic_rules, required_hours as academic_hours, student_programs
 """Current-term recipient relationships for internship workflow alerts."""
 from collections import defaultdict
 from app.core.config import settings
@@ -38,9 +38,14 @@ class NotificationScope:
             elif d.assigned_by_dean_id in self.roles['dean']:
                 oversight[d.coordinator_id].add(d.assigned_by_dean_id)
         self.designations = by_coordinator
-        for a in db.query(CoordinatorStudentAssignment).filter_by(academic_year=year, semester=semester):
+        assignments = db.query(CoordinatorStudentAssignment).filter_by(academic_year=year, semester=semester).all()
+        programs = student_programs(db, self.term, assignments, student_ids={row.student_id for row in assignments})
+        for a in assignments:
             if by_coordinator[a.coordinator_id]:
-                self.coordinators[a.student_id].add(a.coordinator_id)
+                coordinator = self.users.get(a.coordinator_id)
+                program = programs.get(a.student_id)
+                if coordinator and coordinator.role == UserRole.COORDINATOR and program and program == coordinator.department_program:
+                    self.coordinators[a.student_id].add(a.coordinator_id)
                 self.deans[a.student_id].update(oversight[a.coordinator_id])
         for a in db.query(HTESupervisorCompany).filter_by(is_active=True):
             self.supervisors[a.company_id].add(a.supervisor_id)
@@ -58,7 +63,7 @@ class NotificationScope:
 
 
 
-WEB_ROOT = {'hte_supervisor': 'company', 'career_center': 'career-center'}
+WEB_ROOT = {'hte_supervisor': 'company', 'career_center': 'career-center', 'department_head': 'department-head'}
 
 
 def destinations(role, kind, source='workflow'):
@@ -72,6 +77,8 @@ def destinations(role, kind, source='workflow'):
         return {'route': '/onboarding' if source == 'onboarding' else f'/(student)/{route}'}
     root = WEB_ROOT.get(role, role)
     page = 'notifications'
+    if source == 'faculty_letter' and role in {'coordinator', 'department_head', 'dean'}:
+        return {'web_path': f'/{root}/documents-to-sign'}
     if source == 'completion': return {'web_path': f'/{root}/completion'}
     if source == 'direct_placement' and role in {'coordinator', 'dean', 'career_center'}: page = 'direct-placements'
     elif source == 'document_template' and role == 'coordinator': page = 'document-templates'

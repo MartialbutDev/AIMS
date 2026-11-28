@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy import inspect
 from app.core.designation_scope import dean_designation_scope
-from app.core.assignment_access import get_current_academic_term, get_coordinator_student_assignment, has_active_dean_designation
+from app.core.assignment_access import get_current_academic_term, get_coordinator_student_assignment, has_active_dean_designation, matching_assignments
 from app.models.application import Application, ApplicationStatus
 from app.models.company import Company
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
@@ -59,6 +59,7 @@ def assigned_coordinator_ready(db, placement):
         Assignment.academic_year == placement.academic_year, Assignment.semester == placement.semester).first()
     coordinator = db.query(User).filter(User.id == placement.coordinator_id, User.role == UserRole.COORDINATOR, User.is_active.is_(True)).first()
     return bool(assignment and assignment.coordinator_id == placement.coordinator_id and coordinator and
+                matching_assignments(db, coordinator, (placement.academic_year, placement.semester), [assignment]) and
                 has_active_dean_designation(db, placement.coordinator_id, placement.academic_year, placement.semester))
 
 

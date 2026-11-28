@@ -37,7 +37,7 @@ class TermManagementTests(unittest.TestCase):
         self.client.close()
         for p in reversed(self.patches):p.stop()
         self.f.tearDown()
-    def payload(self,**changes):return dict(coordinator_id='c1',student_id='s3',academic_year='2026-2027',semester='1',**changes)
+    def payload(self,**changes):return dict(coordinator_id='c1',student_id='s3',academic_year='2026-2027',semester='1',confirmed_program='BSIT',**changes)
     def assign(self,payload=None):return self.client.post('/users/coordinator-assignments',json=payload or self.payload())
     def history(self,student='s3'):
         self.db.add(Assignment(id='past-'+student,coordinator_id='c1',student_id=student,academic_year='2025-2026',semester='2'));self.db.commit()
@@ -89,7 +89,7 @@ class TermManagementTests(unittest.TestCase):
         self.assertEqual(current.notes,'Revised notes')
     def test_assessments_in_two_semesters_are_independent(self):
         self.assertEqual(self.assess().status_code,200)
-        self.db.add(Assignment(id='next',coordinator_id='c1',student_id='s1',academic_year='2026-2027',semester='2'))
+        self.db.add(Assignment(id='next',coordinator_id='c1',student_id='s1',academic_year='2026-2027',semester='2',roster_program='BSIT'))
         self.db.add(Designation(id='next-des',coordinator_id='c1',assigned_by_dean_id='admin',academic_year='2026-2027',semester='2',is_active=True));self.db.commit()
         with patch.object(settings,'CURRENT_SEMESTER','2'):
             self.assertEqual(self.assess('2','Second-term review').status_code,200)

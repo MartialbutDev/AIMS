@@ -5,8 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.assignment_access import get_current_academic_term, ensure_coordinator_student_access
-from app.models.coordinator_assignment import CoordinatorStudentAssignment
+from app.core.assignment_access import coordinator_assignment_keys, get_current_academic_term, ensure_coordinator_student_access
 from app.models.user import User, UserRole
 from app.models.dtr import DTR
 from app.services.excel_service import ExcelExportService
@@ -31,8 +30,8 @@ def export_terms(student_id: str | None = None, db: Session = Depends(get_db),
     target = export_student(current_user, student_id)
     current = get_current_academic_term(db)
     if current_user.role == UserRole.COORDINATOR:
-        rows = db.query(CoordinatorStudentAssignment.academic_year, CoordinatorStudentAssignment.semester).filter_by(
-            coordinator_id=current_user.id, student_id=target).distinct().all()
+        rows = [(year, semester) for user_id, year, semester in coordinator_assignment_keys(db, current_user)
+                if user_id == target]
         if not rows:
             raise HTTPException(404, 'Assignment not found')
     else:

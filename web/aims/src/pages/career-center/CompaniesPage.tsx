@@ -975,6 +975,7 @@ export function CompaniesPage({
 
                       <FormField
                         label="USTP Coverage"
+                        placeholder="e.g. CITC, BSIT, BSCS"
                         value={form.ustp_coverage}
                         onChange={(value) => updateForm('ustp_coverage', value)}
                         maxLength={255}

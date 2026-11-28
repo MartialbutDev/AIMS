@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 
-import type { UserSession } from '../../types/auth'
+import { rolePaths, type UserSession } from '../../types/auth'
 import { Icon } from '../../components/Icons'
 
 
@@ -13,10 +13,8 @@ export function HelpCenterPage({
 }) {
   const navigate = useNavigate()
 
-  const workspace =
-    session.role === 'career_center'
-      ? 'career-center'
-      : session.role
+  const workspace = rolePaths[session.role]
+  const home = session.role === 'department_head' ? 'department-overview' : 'dashboard'
 
   return (
     <section className="workspace-page">
@@ -54,7 +52,7 @@ export function HelpCenterPage({
         <button
           type="button"
           className="outline-button"
-          onClick={() => navigate(`/${workspace}/dashboard`)}
+          onClick={() => navigate(`/${workspace}/${home}`)}
         >
           <Icon name="arrow" size={16} /> Return to dashboard
         </button>

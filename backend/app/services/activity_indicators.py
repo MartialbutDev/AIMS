@@ -2,7 +2,7 @@
 import json
 from collections import defaultdict
 from sqlalchemy import inspect
-from app.core.assignment_access import get_current_academic_term
+from app.core.assignment_access import coordinator_student_ids, get_current_academic_term
 from app.core.designation_scope import dean_designation_scope
 from app.models.user import User, UserRole
 from app.models.notification import Notification
@@ -35,7 +35,7 @@ def summary(db, actor):
     if role == 'student':
         student_ids = {actor.id}
     elif role == 'coordinator':
-        student_ids = {a.student_id for a in assignments.filter_by(coordinator_id=actor.id)}
+        student_ids = coordinator_student_ids(db, actor, year, semester)
     elif role == 'dean':
         designations = db.query(Designation.coordinator_id).filter(Designation.academic_year == year,
             Designation.semester == semester, Designation.is_active.is_(True), dean_designation_scope(actor.id))

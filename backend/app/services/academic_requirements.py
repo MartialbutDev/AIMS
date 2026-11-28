@@ -67,6 +67,40 @@ def detect_program(text_value, programs):
     return next(iter(matches)) if len(matches)==1 else None
 
 
+def student_programs(db, term, assignments, *, student_ids=None, programs=None):
+    """Resolve roster programs and term-verified COR records in one batch."""
+    from app.models.student_onboarding import StudentOnboardingSubmission as Submission
+
+    catalog = PROGRAM_CATALOG if programs is None else programs
+    codes = {entry["code"] for entry in catalog}
+    roster = {row.student_id: row.roster_program for row in assignments if row.roster_program}
+    result = {sid: detect_program(value, catalog) for sid, value in roster.items()}
+    if not inspect(db.connection()).has_table(Submission.__tablename__):
+        return result
+    query = db.query(Submission.student_id, Submission.validation_result, Submission.extracted_text).filter_by(
+        document_kind="cor", review_status="verified",
+    )
+    if student_ids is not None:
+        query = query.filter(Submission.student_id.in_(set(student_ids) - roster.keys()))
+    candidates = {}
+    for sid, validation, extraction in query:
+        if sid in roster:
+            continue
+        details = (validation or {}).get("details") or {}
+        observed_term = (
+            str(details.get("expected_academic_year") or details.get("detected_academic_year") or ""),
+            str(details.get("expected_semester") or details.get("detected_semester") or ""),
+        )
+        if observed_term != term:
+            continue
+        code = details.get("detected_program_code")
+        if code not in codes:
+            code = detect_program(extraction or "", catalog)
+        candidates.setdefault(sid, set()).add(code)
+    result.update((sid, next(iter(matches))) for sid, matches in candidates.items() if len(matches) == 1)
+    return result
+
+
 def hour_target(db=None, academic_year=None, semester=None, student_id=None):
     if db is None:
         policy=rules(None,academic_year,semester)
@@ -96,25 +130,13 @@ def hour_target(db=None, academic_year=None, semester=None, student_id=None):
     code=None
     if db is not None and student_id:
         from app.models.coordinator_assignment import CoordinatorStudentAssignment
-        from app.models.student_onboarding import StudentOnboardingSubmission as Submission
+
+        term = (policy["academic_year"], policy["semester"])
         assignment = db.query(CoordinatorStudentAssignment).filter_by(
-            student_id=student_id, academic_year=policy['academic_year'], semester=policy['semester']
+            student_id=student_id, academic_year=term[0], semester=term[1],
         ).first()
-        roster_program = assignment.roster_program if assignment else None
-        if roster_program:
-            code = detect_program(roster_program, programs)
-        # Older student records can still use their previously verified program.
-        if not roster_program and inspect(db.connection()).has_table(Submission.__tablename__):
-            candidates=[]
-            for row in db.query(Submission).filter_by(student_id=student_id,document_kind='cor',review_status='verified'):
-                details=(row.validation_result or {}).get('details') or {}
-                term=(str(details.get('expected_academic_year') or details.get('detected_academic_year') or ''),str(details.get('expected_semester') or details.get('detected_semester') or ''))
-                if term!=(policy['academic_year'],policy['semester']): continue
-                detected=details.get('detected_program_code')
-                if detected not in {p['code'] for p in programs}: detected=detect_program(row.extracted_text or '',programs)
-                candidates.append(detected)
-            # Ambiguous or unclassified approved COR evidence never inherits another program's hours.
-            if candidates and None not in candidates and len(set(candidates))==1: code=candidates[0]
+        code = student_programs(db, term, [assignment] if assignment else [], student_ids=[student_id],
+                                programs=programs).get(student_id)
     program=next((p for p in programs if p['code']==code),None)
     target=program.get('required_hours') if program else None
     return {'required_hours':target,'program_code':code,'hours_status':'configured' if target is not None else 'not_configured' if program else 'program_unverified',

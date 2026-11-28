@@ -30,6 +30,13 @@ export function AssignmentsPage() {
 
   const [coordinatorId, setCoordinatorId] = useState('')
   const [studentId, setStudentId] = useState('')
+  const [confirmProgram, setConfirmProgram] = useState(false)
+
+  const coordinatorProgram = data?.coordinators.find(coordinator => coordinator.id === coordinatorId)?.program
+  const eligibleStudents = coordinatorProgram && data
+    ? [...data.unassigned_students, ...data.program_review].filter(student => !student.program || student.program === coordinatorProgram)
+    : []
+  const selectedStudent = eligibleStudents.find(student => student.id === studentId)
 
   const [error, setError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
@@ -53,13 +60,8 @@ export function AssignmentsPage() {
         : result.coordinators.find(coordinator => coordinator.can_assign)?.id ?? ''
     )
 
-    setStudentId((current) =>
-      result.unassigned_students.some(
-        (student) => student.id === current
-      )
-        ? current
-        : result.unassigned_students[0]?.id ?? ''
-    )
+    setStudentId('')
+    setConfirmProgram(false)
   }
 
   // ========================================
@@ -86,9 +88,7 @@ export function AssignmentsPage() {
 
         setData(result)
         setCoordinatorId(result.coordinators.find(coordinator => coordinator.can_assign)?.id ?? '')
-        setStudentId(
-          result.unassigned_students[0]?.id ?? ''
-        )
+
       } catch (loadError) {
         if (!isCurrent) return
 
@@ -119,7 +119,7 @@ export function AssignmentsPage() {
     event.preventDefault()
 
     if (isSaving || removingStudentId) return
-    if (!coordinatorId || !studentId || !data) return
+    if (!coordinatorId || !selectedStudent || !data || (!selectedStudent.program && !confirmProgram)) return
 
     setError('')
     setSuccessMessage('')
@@ -130,10 +130,12 @@ export function AssignmentsPage() {
         coordinatorId,
         studentId,
         data.academic_year,
-        data.semester
+        data.semester,
+        selectedStudent.program ? undefined : coordinatorProgram ?? undefined,
+        data.program_review.find(student => student.id === selectedStudent.id)?.previous_coordinator_id,
       )
 
-      setSuccessMessage('Student assigned successfully.')
+      setSuccessMessage('Student assignment saved.')
 
       try {
         await refreshAssignments()
@@ -294,9 +296,11 @@ export function AssignmentsPage() {
               <select
                 required
                 value={coordinatorId}
-                onChange={(event) =>
+                onChange={(event) => {
                   setCoordinatorId(event.target.value)
-                }
+                  setStudentId('')
+                  setConfirmProgram(false)
+                }}
                 disabled={
                   isSaving ||
                   Boolean(removingStudentId) ||
@@ -309,7 +313,8 @@ export function AssignmentsPage() {
                     value={coordinator.id}
                     disabled={!coordinator.can_assign}
                   >
-                    {coordinator.name}{!coordinator.can_assign ? ' — designate for this term first' : ''}
+                    {coordinator.name} · {coordinator.program ?? 'Set program in User Management'}
+                    {coordinator.program && !coordinator.can_assign ? ' · Designate for this term' : ''}
                   </option>
                 ))}
               </select>
@@ -318,35 +323,43 @@ export function AssignmentsPage() {
             {/* UNASSIGNED STUDENTS */}
 
             <label>
-              Unassigned Student
+              Student
 
               <select
                 required
                 value={studentId}
-                onChange={(event) =>
+                onChange={(event) => {
                   setStudentId(event.target.value)
-                }
+                  setConfirmProgram(false)
+                }}
                 disabled={
                   isSaving ||
                   Boolean(removingStudentId) ||
-                  data.unassigned_students.length === 0
+                  eligibleStudents.length === 0
                 }
               >
-                {data.unassigned_students.map((student) => (
+                <option value="">{eligibleStudents.length ? 'Select a student' : 'No students available for this program'}</option>
+                {eligibleStudents.map((student) => (
                   <option
                     key={student.id}
                     value={student.id}
                   >
                     {student.name}
-                    {student.student_id
-                      ? ` Â· ${student.student_id}`
-                      : ''}
+                    {student.student_id ? ` · ${student.student_id}` : ''}
+                    {'previous_coordinator_id' in student ? ' · Program review' : ''}
+                    {!student.program ? ' · Confirm program' : ''}
                   </option>
                 ))}
               </select>
             </label>
 
-            {/* ASSIGN BUTTON */}
+            {selectedStudent && !selectedStudent.program && (
+              <label className="assignment-program-confirmation">
+                <input type="checkbox" checked={confirmProgram} disabled={isSaving}
+                  onChange={(event) => setConfirmProgram(event.target.checked)} />
+                I verified that this student is enrolled in {coordinatorProgram}.
+              </label>
+            )}
 
             <button
               type="submit"
@@ -355,12 +368,15 @@ export function AssignmentsPage() {
                 isSaving ||
                 Boolean(removingStudentId) ||
                 !coordinatorId ||
-                !studentId
+                !selectedStudent ||
+                (!selectedStudent.program && !confirmProgram)
               }
             >
               {isSaving
                 ? 'Assigning...'
-                : 'Assign Student'}
+                : selectedStudent && 'previous_coordinator_id' in selectedStudent
+                  ? 'Save assignment'
+                  : 'Assign student'}
             </button>
 
             {/* EMPTY STATES */}
@@ -380,7 +396,25 @@ export function AssignmentsPage() {
               )}
           </form>
 
-          {/* COORDINATOR ROSTERS */}
+          {data.program_review.length > 0 && (
+            <section className="panel assignment-coordinator-card">
+              <div className="panel-heading">
+                <div>
+                  <h2>Assignments needing program review</h2>
+                  <p>Use the form above to confirm the program or assign a matching coordinator.</p>
+                </div>
+              </div>
+              <ul className="assignment-student-list">
+                {data.program_review.map(student => (
+                  <li key={student.id}>
+                    <span><strong>{student.name}</strong>
+                      <small>{student.program ?? 'Program unknown'} · {student.previous_coordinator_name}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <div className="assignment-coordinator-grid">
             {data.coordinators.map((coordinator) => (
@@ -391,6 +425,7 @@ export function AssignmentsPage() {
                 <div className="panel-heading">
                   <div>
                     <h2>{coordinator.name}</h2>
+                    <p>{coordinator.program ?? 'Program not set'}</p>
 
                     <p>
                       {coordinator.students.length}

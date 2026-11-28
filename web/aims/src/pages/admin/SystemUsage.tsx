@@ -13,7 +13,7 @@ interface UsageStatistics extends UsageCount {
   roles: (UsageCount & { role: string })[]
 }
 const roleNames: Record<string, string> = {
-  student: 'Students', coordinator: 'Coordinators', dean: 'Deans',
+  student: 'Students', coordinator: 'Coordinators', department_head: 'Department Heads', dean: 'Deans',
   career_center: 'Career Center', hte_supervisor: 'Company supervisors', admin: 'Administrators',
 }
 

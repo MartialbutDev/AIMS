@@ -36,7 +36,8 @@ class AdminDesignationTests(unittest.TestCase):
                            ('career', UserRole.CAREER_CENTER)]:
             id = str(uuid.uuid4()); self.ids[name] = id
             self.db.add(User(id=id, first_name=name, last_name='Fixture', email=name+'@example.invalid',
-                             role=role, hashed_password='fixture', is_active=True))
+                             role=role, hashed_password='fixture', is_active=True,
+                             department_program='BSIT' if role == UserRole.COORDINATOR else None))
         self.db.commit()
         self.actor = self.db.get(User, self.ids['admin'])
         self.app = FastAPI()
@@ -105,7 +106,7 @@ class AdminDesignationTests(unittest.TestCase):
                 original_filename='fixture.pdf', file_path='fixture.pdf', media_type='application/pdf',
                 review_status='verified', validation_result={'details': {
                     'detected_faculty': faculty_name, 'detected_academic_year': '2026-2027',
-                    'detected_semester': '2', 'matched_subject_code': 'IT421'}}))
+                    'detected_semester': '2', 'matched_subject_code': 'IT421', 'detected_program_code': 'BSIT'}}))
         self.db.flush()
         self.db.add(StudentOnboarding(id='onboarding', student_id=self.ids['student'],
                     orientation_submission_id='orientation', cor_submission_id='cor'))

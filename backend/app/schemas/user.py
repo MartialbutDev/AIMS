@@ -100,6 +100,8 @@ class AdminUserCreate(BaseModel):
     )
 
     role: UserRole
+    is_department_head: bool = False
+    department_program: Literal["BSIT", "BSCS", "BSTCM", "BSDS"] | None = None
 
     @field_validator("role")
     @classmethod
@@ -158,7 +160,11 @@ class AdminUserUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=20)
     is_active: bool | None = None
 
-    @field_validator("first_name", "last_name", "email", "is_active")
+    is_department_head: bool | None = None
+    is_signing_dean: bool | None = None
+    department_program: Literal["BSIT", "BSCS", "BSTCM", "BSDS"] | None = None
+
+    @field_validator("first_name", "last_name", "email", "is_active", "is_department_head", "is_signing_dean")
     @classmethod
     def required_when_supplied(cls, value):
         if value is None:
@@ -181,6 +187,9 @@ class UserResponse(UserBase):
     role: UserRole
     is_active: bool
     is_verified: bool
+    is_department_head: bool = False
+    is_signing_dean: bool = False
+    department_program: str | None = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

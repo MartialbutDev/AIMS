@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { AdminUser } from '../../types/dashboard'
 import type { UpdateAdminUserInput } from '../../services/adminService'
 import './user-management.css'
+import { DepartmentProgramField } from './DepartmentProgramField'
 
 interface Props {
   user: AdminUser
@@ -22,6 +23,9 @@ export function ManageUserDialog({ user, mode, ownAccount, busy, error, onClose,
   const [email, setEmail] = useState(user.email)
   const [phone, setPhone] = useState(user.phone ?? '')
   const [active, setActive] = useState(user.isActive)
+  const [departmentHead, setDepartmentHead] = useState(Boolean(user.isDepartmentHead))
+  const [departmentProgram, setDepartmentProgram] = useState(user.departmentProgram || '')
+  const [signingDean, setSigningDean] = useState(Boolean(user.isSigningDean))
   const [confirmation, setConfirmation] = useState('')
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -31,7 +35,10 @@ export function ManageUserDialog({ user, mode, ownAccount, busy, error, onClose,
       if (confirmation.trim().toLowerCase() === user.email.toLowerCase()) await onDelete()
     } else {
       if (!firstName.trim() || !lastName.trim()) return
-      await onSave({ firstName: firstName.trim(), middleName: middleName.trim() || null, lastName: lastName.trim(), email: email.trim(), phone: phone.trim() || null, isActive: active })
+      await onSave({ firstName: firstName.trim(), middleName: middleName.trim() || null, lastName: lastName.trim(), email: email.trim(), phone: phone.trim() || null, isActive: active,
+        isDepartmentHead: user.role === 'coordinator' ? departmentHead : undefined,
+        departmentProgram: (user.role === 'coordinator' || user.role === 'department_head') ? departmentProgram || null : undefined,
+        isSigningDean: user.role === 'dean' ? signingDean : undefined })
     }
   }
   return <dialog ref={dialog} className="manage-user-dialog" aria-labelledby="manage-user-title" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
@@ -39,13 +46,28 @@ export function ManageUserDialog({ user, mode, ownAccount, busy, error, onClose,
     <div className="manage-user-identity"><span>{user.firstName.charAt(0)}{user.lastName.charAt(0)}</span><div><strong>{user.firstName} {user.lastName}</strong><small>{user.email}</small></div></div>
     <form onSubmit={event => void submit(event)} aria-busy={busy}>
       {mode === 'edit' ? <>
-        <p>Update personal details and account access. Roles and student IDs remain tied to the original account.</p>
+        <p>Update personal details and account access.</p>
         <fieldset disabled={busy}><div className="manage-user-grid">
           <label>First name<input autoFocus required maxLength={100} value={firstName} onChange={event => setFirstName(event.target.value)} /></label>
           <label>Last name<input required maxLength={100} value={lastName} onChange={event => setLastName(event.target.value)} /></label>
           <label>Middle name <small>(optional)</small><input maxLength={100} value={middleName} onChange={event => setMiddleName(event.target.value)} /></label>
           <label>Phone <small>(optional)</small><input type="tel" maxLength={20} value={phone} onChange={event => setPhone(event.target.value)} /></label>
           <label className="manage-user-wide">Email address<input type="email" required maxLength={255} readOnly={ownAccount} value={email} onChange={event => setEmail(event.target.value)} />{ownAccount && <small>Your signed-in email cannot be changed here.</small>}</label>
+          {user.role === 'coordinator' && <label className="manage-user-wide">Coordinator role
+            <select value={departmentHead ? 'head' : 'coordinator'} onChange={event => setDepartmentHead(event.target.value === 'head')}>
+              <option value="coordinator">Coordinator</option>
+              <option value="head">Coordinator / Department Head</option>
+            </select>
+          </label>}
+          {(user.role === 'coordinator' || user.role === 'department_head') && <DepartmentProgramField value={departmentProgram}
+            onChange={setDepartmentProgram} required={user.role === 'department_head' || (departmentHead && active)} />}
+          {user.role === 'dean' && <label className="manage-user-wide">Letter signing
+            <select value={signingDean ? 'signing' : 'standard'} onChange={event => setSigningDean(event.target.value === 'signing')}>
+              <option value="standard">Dean</option>
+              <option value="signing">Signing Dean</option>
+            </select>
+            <small>Choose a signing Dean when multiple Dean accounts are active.</small>
+          </label>}
           <label className="manage-user-wide">Account status<select disabled={ownAccount} value={active ? 'active' : 'inactive'} onChange={event => setActive(event.target.value === 'active')}><option value="active">Active — can sign in</option><option value="inactive">Inactive — access disabled</option></select>{ownAccount && <small>You cannot deactivate your own administrator account.</small>}</label>
         </div></fieldset>
         {!active && <p className="manage-user-warning">Saving as Inactive ends existing sign-ins and blocks access. Internship records and account history are preserved.</p>}

@@ -9,10 +9,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import HTTPException
-from sqlalchemy import inspect, or_
+from sqlalchemy import inspect, or_, tuple_
 from app.core.config import settings
 from app.services.reporting_scope import valid_approved_record
-from app.core.assignment_access import get_current_academic_term, get_coordinator_student_assignment
+from app.core.assignment_access import coordinator_assignment_keys, get_current_academic_term, get_coordinator_student_assignment
 from app.core.designation_scope import dean_designation_scope
 from app.models.user import User, UserRole
 from app.models.company import Company
@@ -45,10 +45,12 @@ def scoped(db, actor):
         companies = db.query(CompanyAccess.company_id).filter(CompanyAccess.supervisor_id == actor.id, CompanyAccess.is_active.is_(True))
         return query.filter(Deployment.company_id.in_(companies))
     if actor.role in (UserRole.ADMIN, UserRole.CAREER_CENTER): return query
-    if actor.role in (UserRole.COORDINATOR, UserRole.DEAN):
+    if actor.role == UserRole.COORDINATOR:
+        keys = coordinator_assignment_keys(db, actor)
+        return query.filter(tuple_(Deployment.student_id, Deployment.academic_year, Deployment.semester).in_(keys))
+    if actor.role == UserRole.DEAN:
         query = query.join(Assignment, (Assignment.student_id == Deployment.student_id) &
             (Assignment.academic_year == Deployment.academic_year) & (Assignment.semester == Deployment.semester))
-        if actor.role == UserRole.COORDINATOR: return query.filter(Assignment.coordinator_id == actor.id)
         return query.join(Designation, (Designation.coordinator_id == Assignment.coordinator_id) &
             (Designation.academic_year == Deployment.academic_year) & (Designation.semester == Deployment.semester)).filter(
                 Designation.is_active.is_(True), dean_designation_scope(actor.id))
@@ -143,8 +145,7 @@ def event(db, obj, case, actor, action, reason='', details=None):
     from app.services.notification_scope import NotificationScope
     from app.services.workflow_notifications import enqueue
     scope = NotificationScope(db)
-    coordinators = {a.coordinator_id for a in db.query(Assignment).filter_by(student_id=obj.student_id,
-        academic_year=obj.academic_year, semester=obj.semester)}
+    coordinators = scope.coordinators[obj.student_id] if scope.term == (obj.academic_year, obj.semester) else set()
     supervisors = {a.supervisor_id for a in db.query(CompanyAccess).filter_by(company_id=obj.company_id,is_active=True)}
     recipients = {obj.student_id} | coordinators
     if action in {'requested','company_confirmed','returned','completed','reopened'}: recipients |= supervisors

@@ -14,6 +14,7 @@ from app.models.dean_coordinator_designation import (
     DeanCoordinatorDesignation,
 )
 from app.models.user import User, UserRole
+from app.services.academic_requirements import PROGRAM_CATALOG, detect_program
 
 
 def _name_key(value: str) -> str:
@@ -120,10 +121,14 @@ def try_assign_coordinator(
         .all()
     )
 
+    program = cor_details.get("detected_program_code") or detect_program(str(cor_details.get("detected_program") or ""), PROGRAM_CATALOG)
+    if program not in {item["code"] for item in PROGRAM_CATALOG}:
+        return {"status": "pending_assignment", "reason": "The student's academic program could not be confirmed."}
+
     matches = [
         (designation, coordinator)
         for designation, coordinator in rows
-        if _coordinator_names_match(
+        if coordinator.department_program == program and _coordinator_names_match(
             faculty,
             coordinator,
             designation.cor_faculty_names,
@@ -147,6 +152,7 @@ def try_assign_coordinator(
             coordinator_id=coordinator.id,
             academic_year=year,
             semester=semester,
+            roster_program=program,
         )
     )
 

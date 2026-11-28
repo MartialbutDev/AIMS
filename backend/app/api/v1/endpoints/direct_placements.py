@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.assignment_access import coordinator_student_ids
 from app.core.designation_scope import dean_designation_scope
 from app.core.assignment_access import get_current_academic_term
 from app.models.user import User, UserRole
@@ -71,7 +72,7 @@ def scoped_query(db, actor):
         return query
     students = db.query(Assignment.student_id).filter(Assignment.academic_year == year, Assignment.semester == semester)
     if actor.role == UserRole.COORDINATOR:
-        students = students.filter(Assignment.coordinator_id == actor.id)
+        students = coordinator_student_ids(db, actor, year, semester)
     elif actor.role == UserRole.DEAN:
         students = students.join(Designation, Designation.coordinator_id == Assignment.coordinator_id).filter(
             Designation.academic_year == year, Designation.semester == semester, Designation.is_active.is_(True),
@@ -110,7 +111,8 @@ def options(student_search: str = Query('', max_length=100), company_search: str
     if actor.role != UserRole.CAREER_CENTER:
         query = db.query(User).join(Assignment, Assignment.student_id == User.id).filter(User.role == UserRole.STUDENT,
             User.is_active.is_(True), Assignment.academic_year == year, Assignment.semester == semester)
-        if actor.role == UserRole.COORDINATOR: query = query.filter(Assignment.coordinator_id == actor.id)
+        if actor.role == UserRole.COORDINATOR:
+            query = query.filter(User.id.in_(coordinator_student_ids(db, actor, year, semester)))
         else: query = query.join(Designation, Designation.coordinator_id == Assignment.coordinator_id).filter(
             Designation.academic_year == year, Designation.semester == semester, Designation.is_active.is_(True), dean_designation_scope(actor.id))
         if student_search.strip():

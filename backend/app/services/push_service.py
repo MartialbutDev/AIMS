@@ -159,6 +159,8 @@ def phone_preview(notification):
         return REMINDER_PREVIEWS[kind]
     if source == 'onboarding':
         return onboarding_message(data.get('document_kind'), status)
+    if source == 'application' and data.get('action') == 'coordinator_removed':
+        return ('Internship application removed', 'Open Applications to view the update from your coordinator.')
     if source == 'company_request' and status in company_requests.MESSAGES:
         return company_requests.MESSAGES[status]
     if source == 'deployment' and status == 'deployed':

@@ -205,6 +205,7 @@ export interface CoordinatorReviewApplication {
   id: string
   student_id: string
   student_name: string
+  company_id?: string
   company_name: string | null
   position: string
   status: string

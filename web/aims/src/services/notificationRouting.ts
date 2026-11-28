@@ -6,6 +6,9 @@ export function notificationDestination(data: Record<string, unknown> | null | u
     company: ['notifications', 'applications', 'interns'], admin: ['notifications', 'document-verification', 'assignments', 'coordinators'],
   }
   if (data?.source === 'completion' && ['student','coordinator','company','dean','admin','career-center'].includes(root)) return `/${root}/completion`
+  if (data?.source === 'faculty_letter' && ['coordinator', 'department-head', 'dean'].includes(root) && typeof data.letter_id === 'string') {
+    return '/' + root + '/documents-to-sign?letter=' + encodeURIComponent(data.letter_id)
+  }
   if (data?.source === 'company_request') {
     const page = ({ student: 'companies', 'career-center': 'companies', coordinator: 'applications' } as Record<string, string>)[root]
     if (page) return '/' + root + '/' + page + '#company-requests'

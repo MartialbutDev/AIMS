@@ -15,6 +15,7 @@ import type {
 const adminRoleLabels: Record<AdminUserRole, string> = {
   student: 'Student',
   coordinator: roleLabels.coordinator,
+  department_head: roleLabels.department_head,
   dean: roleLabels.dean,
   career_center: roleLabels.career_center,
   company: 'Company supervisor',

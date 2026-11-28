@@ -1,6 +1,7 @@
 export const roles = [
   'student',
   'coordinator',
+  'department_head',
   'dean',
   'career_center',
   'company',
@@ -8,6 +9,16 @@ export const roles = [
 ] as const
 
 export type UserRole = (typeof roles)[number]
+
+export const rolePaths: Record<UserRole, string> = {
+  student: 'student',
+  admin: 'admin',
+  coordinator: 'coordinator',
+  department_head: 'department-head',
+  dean: 'dean',
+  career_center: 'career-center',
+  company: 'company',
+}
 
 export interface UserSession {
   name: string
@@ -28,6 +39,7 @@ export function formatAccountName(user: {
 export const roleLabels: Record<UserRole, string> = {
   student: 'Student',
   coordinator: 'Coordinator',
+  department_head: 'Department Head',
   dean: 'Dean',
   career_center: 'Career Center',
   company: 'Company',
@@ -37,6 +49,7 @@ export const roleLabels: Record<UserRole, string> = {
 export const roleDescriptions: Record<UserRole, string> = {
   student: 'Your applications, requirements and internship progress, together.',
   coordinator: 'Manage student placements, applications, and partner companies.',
+  department_head: 'Review internship progress and sign letters for your program.',
   dean: 'Review department performance and keep academic programs on track.',
   career_center: 'Connect students with opportunities and employer events.',
   company: 'Manage internship openings and review student applicants.',

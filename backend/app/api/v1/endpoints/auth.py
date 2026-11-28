@@ -276,6 +276,8 @@ async def register_web_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("admin")),
 ):
+    if user_data.role == UserRole.DEPARTMENT_HEAD:
+        raise HTTPException(422, "Add a Department Head with a program in User Management.")
     if user_data.role in (None, UserRole.STUDENT):
         raise HTTPException(
             status_code=400,

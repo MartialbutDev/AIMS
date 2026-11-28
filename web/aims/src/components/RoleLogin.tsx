@@ -37,7 +37,7 @@ export function RoleLogin({ role, isSigningIn, reauthenticate, onBack, onLogin }
         <header className="citc-workspace-top"><span>CITC INTERNSHIP PORTAL</span><span className="citc-access-label"><span />Authorized access</span></header>
         <div className="citc-workspace-content citc-login-content">
           <button className="citc-back" type="button" onClick={onBack} disabled={isSigningIn}><Icon name="arrow" size={17} />Change role</button>
-          <div className="citc-login-role"><Icon name={role === 'admin' ? 'settings' : role === 'dean' ? 'chart' : role === 'company' || role === 'career_center' ? 'briefcase' : 'users'} size={25} /></div>
+          <div className="citc-login-role"><Icon name={role === 'admin' ? 'settings' : (role === 'dean' || role === 'department_head') ? 'chart' : role === 'company' || role === 'career_center' ? 'briefcase' : 'users'} size={25} /></div>
           <p className="citc-overline">{roleLabels[role]} sign-in</p>
           <h1 id="login-heading">Welcome back<span>.</span></h1>
           <p className="citc-intro">{roleDescriptions[role]}</p>

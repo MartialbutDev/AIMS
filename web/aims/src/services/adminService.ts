@@ -9,6 +9,7 @@ import type {
 
 const backendRoleByFrontendRole = {
   coordinator: 'coordinator',
+  department_head: 'department_head',
   dean: 'dean',
   career_center: 'career_center',
   company: 'hte_supervisor',
@@ -24,6 +25,9 @@ interface BackendUser {
   phone?: string | null
   role: string
   is_active: boolean
+  is_department_head?: boolean
+  department_program?: string | null
+  is_signing_dean?: boolean
 }
 
 interface BackendUsersImportResponse {
@@ -35,6 +39,7 @@ function toAdminUser(user: BackendUser): AdminUser {
   const roleByBackendRole: Record<string, AdminUserRole> = {
     student: 'student',
     coordinator: 'coordinator',
+    department_head: 'department_head',
     dean: 'dean',
     career_center: 'career_center',
     hte_supervisor: 'company',
@@ -51,6 +56,9 @@ function toAdminUser(user: BackendUser): AdminUser {
     email: user.email,
     role,
     isActive: user.is_active,
+    isDepartmentHead: user.is_department_head === true,
+    departmentProgram: user.department_program || null,
+    isSigningDean: user.is_signing_dean === true,
   }
 }
 
@@ -71,7 +79,9 @@ export async function createAdminUser(input: CreateAdminUserInput): Promise<Admi
       last_name: input.lastName,
       email: input.email,
       password: input.password,
-      role: backendRoleByFrontendRole[input.role],
+      role: input.role === 'coordinator_department_head' ? 'coordinator' : backendRoleByFrontendRole[input.role],
+      is_department_head: input.role === 'coordinator_department_head',
+      department_program: input.departmentProgram,
     }),
   })
   return toAdminUser(user)
@@ -115,6 +125,7 @@ export interface AdminUserFilters {
 const searchableRoleLabels: Record<AdminUserRole, string> = {
   student: 'Student',
   coordinator: 'Coordinator',
+  department_head: 'Department Head',
   dean: 'Dean',
   career_center: 'Career Center',
   company: 'Company Supervisor',
@@ -125,10 +136,11 @@ const searchableRoleLabels: Record<AdminUserRole, string> = {
 const roleOrder: Record<AdminUserRole, number> = {
   student: 0,
   coordinator: 1,
-  dean: 2,
-  career_center: 3,
-  company: 4,
-  admin: 5,
+  department_head: 2,
+  dean: 3,
+  career_center: 4,
+  company: 5,
+  admin: 6,
 }
 
 export function filterAndSortAdminUsers(
@@ -150,6 +162,9 @@ export function filterAndSortAdminUsers(
         fullName(user),
         user.email,
         searchableRoleLabels[user.role],
+        user.isDepartmentHead ? 'Department Head' : '',
+        user.departmentProgram || '',
+        user.isSigningDean ? 'Signing Dean' : '',
         user.role,
       ].join(' ').toLocaleLowerCase()
       return searchableText.includes(term)
@@ -185,10 +200,13 @@ export interface UpdateAdminUserInput {
   email: string
   phone: string | null
   isActive: boolean
+  isDepartmentHead?: boolean
+  departmentProgram?: string | null
+  isSigningDean?: boolean
 }
 export async function updateAdminUser(id: string, input: UpdateAdminUserInput): Promise<AdminUser> {
   return toAdminUser(await apiRequest<BackendUser>(`/api/v1/users/${encodeURIComponent(id)}`, {
-    method: 'PUT', body: JSON.stringify({ first_name: input.firstName, middle_name: input.middleName, last_name: input.lastName, email: input.email, phone: input.phone, is_active: input.isActive }),
+    method: 'PUT', body: JSON.stringify({ first_name: input.firstName, middle_name: input.middleName, last_name: input.lastName, email: input.email, phone: input.phone, is_active: input.isActive, is_department_head: input.isDepartmentHead, department_program: input.departmentProgram, is_signing_dean: input.isSigningDean }),
   }))
 }
 export async function deleteAdminUser(id: string): Promise<void> {

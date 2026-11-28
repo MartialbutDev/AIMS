@@ -1,5 +1,7 @@
 import { AccountMenu } from './AccountMenu'
 import { activityCategoriesForSection } from '../services/activitySections'
+import { apiRequest } from '../services/apiClient'
+import { FacultyLettersPage } from '../pages/shared/FacultyLettersPage'
 import { ActivityProvider, ActivityBadges, PageActivity } from './ActivityIndicators'
 import { DTRCorrectionsPage } from '../pages/shared/DTRCorrectionsPage'
 import { NotificationCenter } from './NotificationCenter'
@@ -16,7 +18,9 @@ import { Icon } from './Icons'
 
 import { SidebarAccount } from './SidebarAccount'
 
-import type { UserRole, UserSession } from '../types/auth'
+import { rolePaths as WORKSPACE_SLUGS, type UserSession } from '../types/auth'
+import { DepartmentOverviewPage } from '../pages/coordinator/DepartmentOverviewPage'
+import { HelpCenterPage } from '../pages/shared/UtilityPages'
 import type { DashboardData } from '../types/dashboard'
 
 import { AdminPages } from '../pages/admin/AdminPages'
@@ -27,7 +31,7 @@ import { CompanyPages } from '../pages/company/CompanyPages'
 
 interface DashboardLayoutProps {
   session: UserSession
-  data: DashboardData
+  data: DashboardData | null
   onLogout: () => void
 }
 
@@ -39,7 +43,6 @@ const NAV_BY_ROLE = {
     { label: 'Company access', slug: 'company-access', icon: 'building' },
     { label: 'Activity history', slug: 'activity-history', icon: 'clock' },
     { label: 'Coordinator designations', slug: 'coordinators', icon: 'badge' },
-    { label: 'Onboarding review', slug: 'document-verification', icon: 'clipboard' },
     { label: 'Assignments', slug: 'assignments', icon: 'route' },
     { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
     { label: 'Announcements', slug: 'announcements', icon: 'bell' },
@@ -56,9 +59,15 @@ const NAV_BY_ROLE = {
       icon: 'clock',
     },
     { label: 'Applications', slug: 'applications', icon: 'briefcase' },
+    { label: 'Companies', slug: 'companies', icon: 'building' },
     { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
     { label: 'Direct placements', slug: 'direct-placements', icon: 'route' },
     { label: 'DTR corrections', slug: 'dtr-corrections', icon: 'clock-edit' },
+  ],
+
+  department_head: [
+    { label: 'Department Overview', slug: 'department-overview', icon: 'grid' },
+    { label: 'Documents to Sign', slug: 'documents-to-sign', icon: 'file' },
   ],
 
   dean: [
@@ -84,15 +93,6 @@ const NAV_BY_ROLE = {
     { label: 'DTR corrections', slug: 'dtr-corrections', icon: 'clock-edit' },
   ],
 } as const
-
-const WORKSPACE_SLUGS: Record<UserRole, string> = {
-  student: 'student',
-  admin: 'admin',
-  coordinator: 'coordinator',
-  dean: 'dean',
-  career_center: 'career-center',
-  company: 'company',
-}
 
 export function DashboardLayout(props: DashboardLayoutProps) {
   return <ActivityProvider key={props.session.accessToken} session={props.session}><DashboardWorkspace {...props} /></ActivityProvider>
@@ -137,7 +137,25 @@ function DashboardWorkspace({
 
   useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
 
-  const navItems = NAV_BY_ROLE[session.role]
+  const [signingAccess, setSigningAccess] = useState<{ allowed: boolean; department_program: string | null } | null>(null)
+  useEffect(() => {
+    if (session.role !== 'coordinator' && session.role !== 'dean') return
+    const controller = new AbortController()
+    const load = () => {
+      apiRequest<{ allowed: boolean; department_program: string | null }>('/api/v1/faculty-letters/access', { signal: controller.signal })
+        .then(result => setSigningAccess(result)).catch(() => {})
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => { controller.abort(); window.removeEventListener('focus', load) }
+  }, [session.accessToken, session.role])
+  const navItems = [
+    ...NAV_BY_ROLE[session.role],
+    ...(signingAccess?.department_program && session.role === 'coordinator'
+      ? [{ label: 'Department Overview', slug: 'department-overview', icon: 'grid' } as const] : []),
+    ...(signingAccess?.allowed && (session.role === 'coordinator' || session.role === 'dean')
+      ? [{ label: 'Documents to Sign', slug: 'documents-to-sign', icon: 'file' } as const] : []),
+  ]
 
   const sectionLabels: Record<string, string> = {
     dashboard: 'Dashboard',
@@ -150,12 +168,14 @@ function DashboardWorkspace({
     'direct-placements': session.role === 'career_center' ? 'Partnership review' : 'Direct placements',
     'document-templates': 'Approved forms',
     companies: 'Companies',
+    'department-overview': 'Department Overview',
+    'documents-to-sign': 'Documents to Sign',
     'moa-partners': 'MOA partners',
     applications: 'Applications',
     notifications: 'Notifications',
     announcements: 'Announcements',
     'developer-info': 'Developer info',
-    'document-verification': session.role === 'admin' ? 'Onboarding review' : 'Document review',
+    'document-verification': session.role === 'admin' ? 'Legacy onboarding review' : 'Document review',
     coordinators: 'Coordinator designations',
     completion: 'Completion & archive',
     interns: 'Intern monitoring',
@@ -185,13 +205,16 @@ function DashboardWorkspace({
   useEffect(() => {
     if (section === 'notifications') {
       setNotificationsOpen(true)
-      navigate(`/${WORKSPACE_SLUGS[session.role]}/dashboard`, { replace: true })
+      const landing = session.role === 'department_head' ? 'department-overview' : 'dashboard'
+      navigate(`/${WORKSPACE_SLUGS[session.role]}/${landing}`, { replace: true })
     }
   }, [section, navigate, session.role])
 
   let content
 
-  switch (session.role) {
+  if (session.role === 'department_head') {
+    content = section === 'help-center' ? <HelpCenterPage session={session} /> : <DepartmentOverviewPage />
+  } else if (data) switch (session.role) {
     case 'admin':
       content = (
         <AdminPages
@@ -370,7 +393,7 @@ function DashboardWorkspace({
           <strong className="topbar-page-title">{activeNav}</strong>
 
           <div className="topbar-actions">
-            {data.academic_year && data.semester && (
+            {data?.academic_year && data.semester && (
               <span className="workspace-term">
                 <span>{session.role === 'dean' ? 'Current ' : ''}AY {data.academic_year}</span>
                 <span className="workspace-term-divider" aria-hidden="true"> · </span>
@@ -384,7 +407,7 @@ function DashboardWorkspace({
 
         <div className="dashboard-content">
           <PageActivity section={section} />
-          {section === 'dtr-corrections' ? <DTRCorrectionsPage role={session.role} /> : section === 'settings' ? <WorkspaceSettings key={session.accessToken} session={session} onLogout={onLogout} adminOptions={session.role === 'admin' ? content : undefined} /> : content}
+          {section === 'documents-to-sign' && (session.role === 'coordinator' || session.role === 'department_head' || session.role === 'dean') ? <FacultyLettersPage /> : section === 'dtr-corrections' ? <DTRCorrectionsPage role={session.role} /> : section === 'settings' ? <WorkspaceSettings key={session.accessToken} session={session} onLogout={onLogout} adminOptions={session.role === 'admin' ? content : undefined} /> : content}
         </div>
       </main>
     </div>

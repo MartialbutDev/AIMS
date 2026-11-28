@@ -16,7 +16,7 @@ from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAG
 from app.core.file_storage import staged_file, storage_root, stored_file
 from app.core.security import get_current_user
 from app.models.application import ApplicationStatus
-from app.models.coordinator_assignment import CoordinatorStudentAssignment
+from app.core.assignment_access import student_coordinator_ids
 from app.models.hte_supervisor_company import HTESupervisorCompany
 from app.models.user import User, UserRole
 from app.services.acceptance_letter import acceptance_state
@@ -84,10 +84,8 @@ def upload(application_id: str, file: UploadFile, db: Session = Depends(get_db),
             "submitted_at": datetime.now(timezone.utc).isoformat(), "history": history,
             "submitted_by": actor.id, "submitted_by_role": actor.role.value,
         }
-        assignments = db.query(CoordinatorStudentAssignment.coordinator_id).filter_by(
-            student_id=application.student_id, academic_year=application.academic_year, semester=application.semester
-        )
-        enqueue(db, (row[0] for row in assignments), "application", "Acceptance Letter ready for review",
+        coordinators = student_coordinator_ids(db, application.student_id, application.academic_year, application.semester)
+        enqueue(db, coordinators, "application", "Acceptance Letter ready for review",
                 "A company Acceptance Letter was uploaded. Open Applications to review it.",
                 {"source": "application", "application_id": application.id})
         if actor.role == UserRole.HTE_SUPERVISOR:

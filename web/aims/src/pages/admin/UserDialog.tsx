@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import { DepartmentProgramField } from './DepartmentProgramField'
 import { roleLabels } from '../../types/auth'
 
 import type {
-  AdminUserRole,
   CreateAdminUserInput,
 } from '../../types/dashboard'
 
-type CreatableRole = Exclude<AdminUserRole, 'student'>
+type CreatableRole = CreateAdminUserInput['role']
 
 interface AdminUserDialogProps {
   isSaving: boolean
@@ -22,6 +22,14 @@ const availableRoles: {
   {
     value: 'coordinator',
     label: roleLabels.coordinator,
+  },
+  {
+    value: 'coordinator_department_head',
+    label: 'Coordinator / Department Head',
+  },
+  {
+    value: 'department_head',
+    label: roleLabels.department_head,
   },
   {
     value: 'dean',
@@ -52,6 +60,8 @@ export function AdminUserDialog({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<CreatableRole>('coordinator')
+  const [departmentProgram, setDepartmentProgram] = useState('')
+  const usesProgram = role === 'coordinator' || role === 'coordinator_department_head' || role === 'department_head'
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -64,6 +74,7 @@ export function AdminUserDialog({
       email: email.trim(),
       password,
       role,
+      departmentProgram: usesProgram ? departmentProgram || undefined : undefined,
     })
   }
 
@@ -190,6 +201,9 @@ export function AdminUserDialog({
               ))}
             </select>
           </label>
+
+          {usesProgram && <DepartmentProgramField value={departmentProgram} onChange={setDepartmentProgram}
+            disabled={isSaving} required={role !== 'coordinator'} />}
 
           {error && (
             <p className="form-error" role="alert">

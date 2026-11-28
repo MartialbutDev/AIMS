@@ -11,10 +11,9 @@ from app.core.security import get_current_user
 from app.models.dtr import DTR, DTRStatus
 from app.models.internship_deployment import InternshipDeployment, DeploymentStatus
 from app.models.hte_supervisor_company import HTESupervisorCompany
-from app.core.assignment_access import ensure_coordinator_student_access
+from app.core.assignment_access import ensure_coordinator_student_access, student_coordinator_ids
 from app.models.internship_completion import InternshipCompletionCase
 from app.services.workflow_notifications import enqueue
-from app.models.coordinator_assignment import CoordinatorStudentAssignment
 
 router = APIRouter(prefix="/dtr-corrections", tags=["DTR corrections"])
 
@@ -53,9 +52,9 @@ def payload(row):
 
 def recipients(db, row):
     dep = db.get(InternshipDeployment,row.deployment_id)
-    coordinators = db.query(CoordinatorStudentAssignment).filter_by(student_id=dep.student_id,academic_year=dep.academic_year,semester=dep.semester).all()
+    coordinators = student_coordinator_ids(db, dep.student_id, dep.academic_year, dep.semester)
     supervisors = db.query(HTESupervisorCompany).filter_by(company_id=dep.company_id,is_active=True).all()
-    return {row.student_id} | {c.coordinator_id for c in coordinators} | {s.supervisor_id for s in supervisors}
+    return {row.student_id} | coordinators | {s.supervisor_id for s in supervisors}
 
 @router.get("")
 def listing(db=Depends(get_db), user=Depends(get_current_user)):

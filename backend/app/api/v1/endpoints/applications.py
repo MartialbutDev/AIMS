@@ -56,8 +56,10 @@ def _to_response(
     *,
     deployment: InternshipDeployment | None = None,
     include_return_reason: bool = False,
+    student_view: bool = False,
 ) -> ApplicationResponse:
     letter = acceptance_state(application)
+    placement = application.placement_letter or {}
     schedule = start_schedule_for(application, deployment)
     if schedule and not include_return_reason:
         schedule = {key: val for key, val in schedule.items() if key != "return_reason"}
@@ -66,7 +68,7 @@ def _to_response(
     ).model_copy(
         update={"start_schedule": StartScheduleSummary.model_validate(schedule) if schedule else None,
                 "acceptance_letter_status": letter["status"] if letter else None,
-                "signed_placement_letter_available": bool((application.placement_letter or {}).get("sent_at")),
+                "signed_placement_letter_available": bool(placement.get("sent_at") and not (student_view and placement.get("group_roster"))),
                 "student_email": application.student.email if application.student else None, "company_name": company_name, "student_name": f"{application.student.first_name} {application.student.last_name}" if application.student else None}
     )
 
@@ -439,6 +441,7 @@ async def get_my_applications(
             _to_response(
                 application,
                 companies.get(application.company_id),
+                student_view=True,
             )
             for application in items
         ],
@@ -625,7 +628,8 @@ async def get_application(
 
     deployment = db.query(InternshipDeployment).filter_by(application_id=application.id).first()
     return _to_response(application, _get_company_name(db, application.company_id), deployment=deployment,
-                        include_return_reason=current_user.role in (UserRole.COORDINATOR, UserRole.HTE_SUPERVISOR))
+                        include_return_reason=current_user.role in (UserRole.COORDINATOR, UserRole.HTE_SUPERVISOR),
+                        student_view=current_user.role == UserRole.STUDENT)
 
 
 # ============================================================
@@ -891,7 +895,7 @@ async def get_application_attachment(application_id: str, kind: str, db: Session
     if kind == "placement_letter":
         from app.core.file_storage import stored_file
         letter = application.placement_letter or {}
-        if not letter.get("sent_at") or not letter.get("signed_file"):
+        if not letter.get("sent_at") or not letter.get("signed_file") or (own_attachment and letter.get("group_roster")):
             raise HTTPException(404, "Attachment not found")
         return FileResponse(stored_file(letter["signed_file"], "uploads/placement_letters"),
                             filename="signed-letter-of-intent-and-endorsement.pdf", media_type="application/pdf",

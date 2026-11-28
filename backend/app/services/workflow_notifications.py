@@ -49,6 +49,7 @@ def capture(db, flush_context, instances):
         sid = getattr(obj, 'student_id', None)
         staff = scope.coordinators[sid]
         student_name = ' '.join([scope.users[sid].first_name, scope.users[sid].last_name]) if sid in scope.users else 'A student'
+        if getattr(obj, '_coordinator_company_removal', False): continue
         if name in {'Application', 'DTR', 'Journal'}:
             if not changed('status') and not (name == 'Journal' and changed('feedback')): continue
             status = value(obj.status) or ('pending' if name != 'Journal' else 'draft')

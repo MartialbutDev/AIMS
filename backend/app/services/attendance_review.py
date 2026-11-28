@@ -7,13 +7,12 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 from app.core.security import create_access_token, decode_token
-from app.core.assignment_access import get_current_academic_term, ensure_coordinator_student_access
+from app.core.assignment_access import get_current_academic_term, ensure_coordinator_student_access, student_coordinator_ids
 from app.models.dtr import DTR, DTRStatus
 from app.models.internship_deployment import InternshipDeployment, DeploymentStatus
 from app.models.hte_supervisor_company import HTESupervisorCompany
 from app.models.internship_completion import InternshipCompletionCase
 from app.services.workflow_notifications import enqueue
-from app.models.coordinator_assignment import CoordinatorStudentAssignment
 
 def now(): return datetime.now(timezone.utc).replace(tzinfo=None)
 def local_now(): return datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
@@ -61,7 +60,7 @@ def history(row,user,action,reason=''):
 
 def notify(db,row,title):
     ids={row.student_id}
-    ids.update(x.coordinator_id for x in db.query(CoordinatorStudentAssignment).filter_by(student_id=row.student_id,academic_year=row.academic_year,semester=row.semester))
+    ids.update(student_coordinator_ids(db, row.student_id, row.academic_year, row.semester))
     dep=deployment(db,row)
     ids.update(x.supervisor_id for x in db.query(HTESupervisorCompany).filter_by(company_id=dep.company_id,is_active=True))
     enqueue(db,ids,'dtr',title,'Open the attendance record to review the company decision and next step.',

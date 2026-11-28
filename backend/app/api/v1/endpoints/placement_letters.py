@@ -41,6 +41,8 @@ def coordinator_application(application_id, db, actor, *, write=False):
                                       semester=application.semester, mode="write" if write else "read")
     if application.placement_letter is None:
         raise HTTPException(404, "This placement uses the earlier endorsement process.")
+    if application.placement_letter.get("faculty_letter_id"):
+        raise HTTPException(409, "Manage this letter in Documents to Sign.")
     if write:
         _require_current_application(application)
         if application.status not in (ApplicationStatus.PENDING, ApplicationStatus.REVIEWING):
@@ -48,9 +50,7 @@ def coordinator_application(application_id, db, actor, *, write=False):
     return application
 
 
-@router.post("/{application_id}/placement-letter/generate")
-def generate(application_id: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
-    app = coordinator_application(application_id, db, actor, write=True)
+def prepare_letter(app, actor):
     letter = app.placement_letter
     if not letter.get("generated_at"):
         student = app.student
@@ -65,6 +65,14 @@ def generate(application_id: str, db: Session = Depends(get_db), actor: User = D
             "coordinator_name": " ".join(filter(None, (actor.first_name, getattr(actor, "middle_name", None), actor.last_name))),
             "coordinator_email": actor.email,
         }
+        return True
+    return False
+
+
+@router.post("/{application_id}/placement-letter/generate")
+def generate(application_id: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    app = coordinator_application(application_id, db, actor, write=True)
+    if prepare_letter(app, actor):
         db.commit()
     return letter_state(db, app)
 
@@ -172,7 +180,7 @@ def draft(application_id: str, db: Session = Depends(get_db), actor: User = Depe
                              "Cache-Control": "private, no-store"})
 
 
-def render_word_template(values):
+def render_word_template(values, students=(), *, dual=False):
     """Populate the Word controls while keeping them editable."""
     output = BytesIO()
     with ZipFile(WORD_TEMPLATE) as template, ZipFile(output, "w", ZIP_DEFLATED) as result:
@@ -182,12 +190,90 @@ def render_word_template(values):
                 document = parseString(content)
                 for control in document.getElementsByTagNameNS(WORD_NS, "sdt"):
                     tag = control.getElementsByTagNameNS(WORD_NS, "tag")[0].getAttributeNS(WORD_NS, "val")
+                    if dual and tag == "department_head":
+                        paragraph = control.parentNode
+                        paragraph.parentNode.removeChild(paragraph)
+                        continue
                     if tag in values:
                         target = control.getElementsByTagNameNS(WORD_NS, "t")[0]
                         target.replaceChild(document.createTextNode(values[tag]), target.firstChild)
+                    if dual and tag == "coordinator_name":
+                        label = control.parentNode.getElementsByTagNameNS(WORD_NS, "t")[-1]
+                        label.firstChild.data = "Department Head / Coordinator"
+                if students:
+                    populate_student_rows(document, students)
                 content = document.toxml(encoding="UTF-8")
             result.writestr(member, content)
     return output.getvalue()
+
+
+def populate_student_rows(document, students):
+    rows = document.getElementsByTagNameNS(WORD_NS, "tr")
+    header, template_row = rows[0], rows[1]
+    table = template_row.parentNode
+    headings = ("Student ID No.", "Student name", "Gender", "Email", "Phone number")
+    widths = (1450, 2350, 1050, 3200, 1670)
+    grid = table.getElementsByTagNameNS(WORD_NS, "tblGrid")[0]
+    for column in list(grid.getElementsByTagNameNS(WORD_NS, "gridCol")):
+        grid.removeChild(column)
+    for width in widths:
+        column = document.createElementNS(WORD_NS, "w:gridCol")
+        column.setAttributeNS(WORD_NS, "w:w", str(width))
+        grid.appendChild(column)
+    write_roster_cells(header, headings, widths)
+    header_properties = document.createElementNS(WORD_NS, "w:trPr")
+    header_properties.appendChild(document.createElementNS(WORD_NS, "w:tblHeader"))
+    header.insertBefore(header_properties, header.firstChild)
+    for student in students:
+        row = template_row.cloneNode(deep=True)
+        write_roster_cells(row, student, widths)
+        table.insertBefore(row, template_row)
+    table.removeChild(template_row)
+    if len(students) > 1:
+        replacements = {
+            "request an internship placement": "request internship placements",
+            "endorse the student below for the position of": "endorse the students below for",
+            "the student's program": "each student's program",
+            "If you accept the student, please issue a Company Acceptance Letter confirming the placement.":
+                "Please issue a Company Acceptance Letter for each student you accept.",
+        }
+        for node in document.getElementsByTagNameNS(WORD_NS, "t"):
+            if node.firstChild:
+                for original, revised in replacements.items():
+                    node.firstChild.data = node.firstChild.data.replace(original, revised)
+
+
+def write_roster_cells(row, values, widths):
+    cells = list(row.getElementsByTagNameNS(WORD_NS, "tc"))
+    template = cells[-1]
+    for _ in range(len(widths) - len(cells)):
+        cell = template.cloneNode(deep=True)
+        row.appendChild(cell)
+        cells.append(cell)
+    for cell, value, width in zip(cells, values, widths, strict=True):
+        cell.getElementsByTagNameNS(WORD_NS, "tcW")[0].setAttributeNS(WORD_NS, "w:w", str(width))
+        for control in cell.getElementsByTagNameNS(WORD_NS, "sdt"):
+            # Keep the roster as normal editable text across Word-compatible editors.
+            run = control.getElementsByTagNameNS(WORD_NS, "r")[0].cloneNode(deep=True)
+            control.parentNode.replaceChild(run, control)
+        run = cell.getElementsByTagNameNS(WORD_NS, "r")[0]
+        text = run.getElementsByTagNameNS(WORD_NS, "t")[0]
+        text.firstChild.data = value
+        properties = run.getElementsByTagNameNS(WORD_NS, "rPr")
+        if properties:
+            formatting = properties[0]
+        else:
+            formatting = row.ownerDocument.createElementNS(WORD_NS, "w:rPr")
+            run.insertBefore(formatting, run.firstChild)
+        size = row.ownerDocument.createElementNS(WORD_NS, "w:sz")
+        size.setAttributeNS(WORD_NS, "w:val", "19")
+        formatting.appendChild(size)
+
+
+def word_download(content, filename="letter-of-intent-and-endorsement.docx"):
+    return Response(content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                             "Cache-Control": "private, no-store"})
 
 
 @router.get("/{application_id}/placement-letter/word-template")
@@ -210,10 +296,7 @@ def word_template(application_id: str, db: Session = Depends(get_db), actor: Use
         "coordinator_name": letter.get("coordinator_name") or "[Internship Coordinator name]",
         "coordinator_email": letter.get("coordinator_email") or "[Coordinator email]",
     }
-    return Response(render_word_template(values),
-                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    headers={"Content-Disposition": 'attachment; filename="letter-of-intent-and-endorsement.docx"',
-                             "Cache-Control": "private, no-store"})
+    return word_download(render_word_template(values))
 
 
 @router.post("/{application_id}/placement-letter/signatures")
@@ -236,21 +319,7 @@ def upload_signed(application_id: str, file: UploadFile, db: Session = Depends(g
     letter = app.placement_letter
     if not all(signer in letter.get("signatures", {}) for signer in SIGNERS):
         raise HTTPException(409, "Record all three paper signatures before uploading.")
-    content = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, UPLOAD_SIZE_MESSAGE)
-    try:
-        if not content.startswith(b"%PDF-"):
-            raise ValueError
-        with pymupdf.open(stream=content, filetype="pdf") as pdf:
-            if pdf.needs_pass or not 1 <= pdf.page_count <= 6:
-                raise ValueError
-    except (ValueError, RuntimeError) as exc:
-        raise HTTPException(422, "Upload a readable, unlocked PDF scan of up to six pages.") from exc
-    relative = f"uploads/placement_letters/{uuid4().hex}.pdf"
-    path = storage_root() / relative
-    with staged_file(path) as output:
-        output.write(content)
+    relative, path = write_signed_pdf(read_signed_pdf(file))
     prior = letter.get("signed_file")
     previous = [*letter.get("previous_signed_files", []), prior] if prior else []
     app.placement_letter = {**letter, "signed_file": relative, "previous_signed_files": previous,
@@ -261,6 +330,29 @@ def upload_signed(application_id: str, file: UploadFile, db: Session = Depends(g
         path.unlink(missing_ok=True)
         raise
     return letter_state(db, app)
+
+
+def read_signed_pdf(file, *, max_pages=6):
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, UPLOAD_SIZE_MESSAGE)
+    try:
+        if not content.startswith(b"%PDF-"):
+            raise ValueError
+        with pymupdf.open(stream=content, filetype="pdf") as pdf:
+            if pdf.needs_pass or not 1 <= pdf.page_count <= max_pages:
+                raise ValueError
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(422, f"Upload a readable, unlocked PDF scan of up to {max_pages} pages.") from exc
+    return content
+
+
+def write_signed_pdf(content):
+    relative = f"uploads/placement_letters/{uuid4().hex}.pdf"
+    path = storage_root() / relative
+    with staged_file(path) as output:
+        output.write(content)
+    return relative, path
 
 
 @router.get("/{application_id}/placement-letter/signed")

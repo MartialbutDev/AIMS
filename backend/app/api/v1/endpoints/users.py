@@ -21,10 +21,12 @@ from app.models.password_reset import PasswordResetChallenge
 
 from app.core.avatar_images import MAX_AVATAR_BYTES, encode_avatar
 from app.core.database import get_db
-from app.core.assignment_access import get_current_academic_term
+from app.core.assignment_access import COORDINATOR_PROGRAMS, get_current_academic_term
+from app.services.academic_requirements import student_programs
 from app.core.security import get_current_user, get_password_hash, require_role
 from app.models.coordinator_assignment import CoordinatorStudentAssignment
 from app.models.dean_coordinator_designation import DeanCoordinatorDesignation
+from app.models.faculty_signing import FacultyLetter
 from app.models.user import User, UserRole
 from app.schemas.user import (
     AdminUserCreate,
@@ -46,6 +48,8 @@ class CoordinatorAssignmentInput(BaseModel):
     student_id: str = Field(min_length=1, max_length=36)
     academic_year: str = Field(pattern=r"^\d{4}-\d{4}$")
     semester: Literal["1", "2"]
+    confirmed_program: Literal["BSIT", "BSCS", "BSTCM", "BSDS"] | None = None
+    previous_coordinator_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 def _create_managed_user(user_data: AdminUserCreate) -> User:
@@ -59,7 +63,34 @@ def _create_managed_user(user_data: AdminUserCreate) -> User:
         role=UserRole(user_data.role.value),
         is_active=True,
         is_verified=True,
+        is_department_head=user_data.is_department_head or user_data.role == UserRole.DEPARTMENT_HEAD,
+        department_program=user_data.department_program,
     )
+
+
+def _validate_faculty_office(db, user, field, enabled, active, *, program=None, require_program=False):
+    roles, label = {
+        "is_department_head": ((UserRole.COORDINATOR, UserRole.DEPARTMENT_HEAD), "Department Head"),
+        "is_signing_dean": ((UserRole.DEAN,), "signing Dean"),
+    }[field]
+    if program and user.role not in (UserRole.COORDINATOR, UserRole.DEPARTMENT_HEAD):
+        raise HTTPException(422, "Only a Coordinator or Department Head can have an academic program.")
+    if field == "is_department_head" and user.role == UserRole.DEPARTMENT_HEAD and not enabled:
+        raise HTTPException(422, "Use account status to deactivate a Department Head.")
+    if not enabled:
+        return
+    if user.role not in roles:
+        raise HTTPException(422, f"This account's role cannot be assigned as {label}.")
+    existing = db.query(User.id).filter(User.id != user.id, User.is_active.is_(True), getattr(User, field).is_(True))
+    if field == "is_department_head":
+        if not program:
+            if require_program:
+                raise HTTPException(422, "Select BSIT, BSCS, BSTCM or BSDS for the Department Head.")
+            return
+        existing = existing.filter(User.department_program == program)
+        label += f" for {program}"
+    if active and existing.first():
+        raise HTTPException(409, f"An active {label} already exists. Update that account in User Management first.")
 
 
 def _parse_managed_user_csv(content: bytes) -> List[AdminUserCreate]:
@@ -109,6 +140,9 @@ def _parse_managed_user_csv(content: bytes) -> List[AdminUserCreate]:
         if row.get("role", "").lower() == "company":
             row["role"] = UserRole.HTE_SUPERVISOR.value
 
+        for optional in ("department_program", "is_department_head"):
+            if not row.get(optional):
+                row.pop(optional, None)
         try:
             user_data = AdminUserCreate.model_validate(row)
         except ValidationError as exc:
@@ -157,6 +191,8 @@ async def create_managed_user(
         )
 
     user = _create_managed_user(user_data)
+    _validate_faculty_office(db, user, "is_department_head", user.is_department_head, True,
+                             program=user.department_program, require_program=True)
     db.add(user)
     try:
         db.commit()
@@ -164,7 +200,7 @@ async def create_managed_user(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Email already registered.",
+            detail="The email or Department Head assignment already exists.",
         ) from exc
     db.refresh(user)
     return user
@@ -208,15 +244,21 @@ async def import_managed_users_csv(
         )
 
     users = [_create_managed_user(user_data) for user_data in user_data_rows]
-    db.add_all(users)
     try:
+        for user in users:
+            _validate_faculty_office(db, user, "is_department_head", user.is_department_head, True,
+                                     program=user.department_program, require_program=True)
+            db.add(user)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="One or more email addresses are already registered.",
+            detail="One or more email addresses or Department Head assignments already exist.",
         ) from exc
+    except HTTPException:
+        db.rollback()
+        raise
     for user in users:
         db.refresh(user)
     return UserImportResponse(created_count=len(users), users=users)
@@ -262,17 +304,37 @@ async def get_coordinator_assignments(
         User.id == CoordinatorStudentAssignment.student_id).filter(User.role == UserRole.STUDENT,
         CoordinatorStudentAssignment.academic_year == year,
         CoordinatorStudentAssignment.semester == semester).all()
+    assigned = {student.id for _, student in assignments}
+    programs = student_programs(db, (year, semester), [row for row, _ in assignments],
+        student_ids=assigned | {student.id for student in students})
+    coordinators_by_id = {user.id: user for user in coordinators}
+
+    def student_summary(student):
+        return {"id": student.id, "student_id": student.student_id,
+            "name": f"{student.first_name} {student.last_name}".strip(),
+            "program": programs.get(student.id)}
+
     groups = {}
-    assigned = set()
+    program_review = []
     for assignment, student in assignments:
-        assigned.add(student.id)
-        groups.setdefault(assignment.coordinator_id, []).append({"id": student.id,
-            "student_id": student.student_id, "name": f"{student.first_name} {student.last_name}".strip()})
+        coordinator = coordinators_by_id.get(assignment.coordinator_id)
+        item = student_summary(student)
+        needs_review = (not item["program"] or coordinator is None
+            or item["program"] != coordinator.department_program)
+        groups.setdefault(assignment.coordinator_id, []).append(item)
+        if needs_review and student.is_active:
+            program_review.append({**item, "previous_coordinator_id": assignment.coordinator_id,
+                "previous_coordinator_name": (
+                    f"{coordinator.first_name} {coordinator.last_name}".strip()
+                    if coordinator else "Inactive coordinator"
+                )})
     return {"academic_year": year, "semester": semester,
         "coordinators": [{"id": user.id, "name": f"{user.first_name} {user.last_name}".strip(),
-            "can_assign": user.id in eligible, "students": groups.get(user.id, [])} for user in coordinators],
-        "unassigned_students": [{"id": user.id, "student_id": user.student_id,
-            "name": f"{user.first_name} {user.last_name}".strip()} for user in students if user.id not in assigned]}
+            "program": user.department_program,
+            "can_assign": user.id in eligible and user.department_program in COORDINATOR_PROGRAMS,
+            "students": groups.get(user.id, [])} for user in coordinators],
+        "unassigned_students": [student_summary(student) for student in students if student.id not in assigned],
+        "program_review": program_review}
 
 
 @router.post("/coordinator-assignments", status_code=status.HTTP_201_CREATED)
@@ -299,11 +361,25 @@ async def create_coordinator_assignment(
         raise HTTPException(403, "Coordinator has no active administrator-authorized designation for this academic term")
     existing = db.query(CoordinatorStudentAssignment).filter_by(student_id=student.id,
         academic_year=year, semester=semester).first()
+    previous_id = assignment_data.previous_coordinator_id
+    if (existing and existing.coordinator_id != previous_id) or (previous_id and not existing):
+        raise HTTPException(409, "This student’s assignment changed. Refresh Student Assignments.")
+    if coordinator.department_program not in COORDINATOR_PROGRAMS:
+        raise HTTPException(409, "Set the coordinator’s program before assigning students.")
+    recorded_program = student_programs(
+        db, (year, semester), [existing] if existing else [], student_ids={student.id},
+    ).get(student.id)
+    program = recorded_program or assignment_data.confirmed_program
+    if not program:
+        raise HTTPException(409, "Confirm the student’s program before assigning a coordinator.")
+    if program != coordinator.department_program:
+        raise HTTPException(409, "The student and coordinator must have the same program.")
     if existing:
-        raise HTTPException(409, "Student is already assigned to a coordinator for this academic term")
-    assignment = CoordinatorStudentAssignment(coordinator_id=coordinator.id, student_id=student.id,
-        academic_year=year, semester=semester)
-    db.add(assignment)
+        existing.coordinator_id = coordinator.id
+        existing.roster_program = program
+    else:
+        db.add(CoordinatorStudentAssignment(coordinator_id=coordinator.id, student_id=student.id,
+            academic_year=year, semester=semester, roster_program=program))
     try:
         db.commit()
     except IntegrityError as exc:
@@ -388,6 +464,13 @@ async def update_user(
     try:
         user = _managed_user(db, user_id)
         changes = user_data.model_dump(exclude_unset=True)
+        head = changes.get("is_department_head", user.is_department_head)
+        active = changes.get("is_active", user.is_active)
+        _validate_faculty_office(db, user, "is_department_head", head, active,
+                                 program=changes.get("department_program", user.department_program),
+                                 require_program=user.role == UserRole.DEPARTMENT_HEAD or (active and any(
+                                     key in changes for key in ("department_program", "is_department_head", "is_active"))))
+        _validate_faculty_office(db, user, "is_signing_dean", changes.get("is_signing_dean", user.is_signing_dean), active)
         if changes.get("is_active") is False:
             _protect_admin_access(db, user, current_user)
         if "email" in changes:
@@ -450,6 +533,11 @@ async def delete_user(
     try:
         user = _managed_user(db, user_id)
         _protect_admin_access(db, user, current_user)
+        if db.query(FacultyLetter.id).filter(or_(
+            FacultyLetter.data["department_head_id"].as_string() == user.id,
+            FacultyLetter.data["dean_id"].as_string() == user.id,
+        )).first():
+            raise HTTPException(409, "This account is linked to a faculty letter. Set it to Inactive to preserve the signing history.")
         for table in Base.metadata.sorted_tables:
             if table.name == "users" or table.name in disposable:
                 continue

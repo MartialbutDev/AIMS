@@ -5,7 +5,7 @@ import type { UserRole } from '../types/auth'
 
 interface RoleSelectorProps { onSelectRole: (role: UserRole) => void }
 const roleIcons: Record<UserRole, 'users' | 'briefcase' | 'chart' | 'settings'> = {
-  student: 'users', coordinator: 'users', dean: 'chart', career_center: 'briefcase', company: 'briefcase', admin: 'settings',
+  student: 'users', coordinator: 'users', department_head: 'chart', dean: 'chart', career_center: 'briefcase', company: 'briefcase', admin: 'settings',
 }
 
 export function RoleSelector({ onSelectRole }: RoleSelectorProps) {

@@ -27,6 +27,7 @@ from app.models.application import Application
 from app.models.document import Document
 from app.models.document_deadline import DocumentDeadline, DocumentDeadlineReceipt
 from app.models.company_request import CompanyRequest
+from app.models.faculty_signing import AcademicSigners, FacultyLetter
 from app.models.dtr import DTR
 from app.models.journal import Journal
 

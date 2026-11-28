@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.config import settings
 from app.core.assignment_access import (
+    coordinator_student_ids,
     ensure_coordinator_student_access,
     get_current_academic_term,
 )
@@ -389,6 +390,7 @@ def verification_queue(
             CoordinatorStudentAssignment,
             CoordinatorStudentAssignment.student_id == User.id,
         ).filter(
+            User.id.in_(coordinator_student_ids(db, current_user, current_year, current_semester)),
             CoordinatorStudentAssignment.coordinator_id == current_user.id,
             CoordinatorStudentAssignment.academic_year == current_year,
             CoordinatorStudentAssignment.semester == current_semester,

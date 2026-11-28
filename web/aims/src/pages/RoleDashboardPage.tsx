@@ -25,6 +25,7 @@ const dashboardLoaders = {
 }
 
 export function RoleDashboardPage(props: RoleDashboardPageProps) {
+  if (props.session.role === 'department_head') return <DashboardLayout {...props} data={null} />
   return props.session.role === 'student' ? <Suspense fallback={<main className="dashboard-loading"><span className="loading-spinner" /><p>Preparing your student workspace…</p></main>}><StudentWorkspace {...props} /></Suspense> : <StaffDashboard {...props} />
 }
 
@@ -39,7 +40,7 @@ function StaffDashboard({ session, onLogout }: RoleDashboardPageProps) {
 
   useEffect(() => {
     let isCurrent = true
-    dashboardLoaders[role as Exclude<UserRole, 'student'>]()
+    dashboardLoaders[role as keyof typeof dashboardLoaders]()
       .then((data) => { if (isCurrent) setResult({ role, data }) })
       .catch((loadError: unknown) => {
         if (isCurrent) {

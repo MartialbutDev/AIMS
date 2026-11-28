@@ -22,7 +22,7 @@ Registers all API endpoints, including:
 
 from fastapi import APIRouter, Depends
 from app.services.academic_requirements import academic_policy_scope
-from app.api.v1.endpoints import academic_requirements
+from app.api.v1.endpoints import academic_requirements, department_overview, faculty_signing
 
 from app.api.v1.endpoints import (
     auth,
@@ -43,6 +43,7 @@ from app.api.v1.endpoints import (
     coordinator_reminders,
     document_deadlines,
     company_requests,
+    coordinator_companies,
     student_roster,
     company_monitoring,
     company_access,
@@ -58,6 +59,8 @@ from app.routers.documents import documents_router
 
 router = APIRouter(dependencies=[Depends(academic_policy_scope)])
 router.include_router(academic_requirements.router)
+router.include_router(faculty_signing.router)
+router.include_router(department_overview.router)
 router.include_router(company_access.router)
 from app.api.v1.endpoints import company_intakes
 router.include_router(company_intakes.router)
@@ -277,6 +280,7 @@ router.include_router(student_roster.router, prefix="/coordinator/student-roster
 router.include_router(coordinator_reminders.router, prefix="/coordinator", tags=["Coordinator reminders"])
 router.include_router(document_deadlines.router)
 router.include_router(company_requests.router)
+router.include_router(coordinator_companies.router)
 
 from app.api.v1.endpoints import push
 router.include_router(push.router, prefix="/push", tags=["Device notifications"])

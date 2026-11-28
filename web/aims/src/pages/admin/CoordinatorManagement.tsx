@@ -210,7 +210,7 @@ export function CoordinatorManagement() {
     designation: CoordinatorDesignation
   ) {
     const confirmed = window.confirm(
-      `Deactivate ${designation.coordinator_name} ` +
+      `End the semester designation for ${designation.coordinator_name} ` +
         `for ${semesterLabel(designation.semester)}, ` +
         `AY ${designation.academic_year}?\n\n` +
         'Existing student assignments will be preserved.'
@@ -544,7 +544,7 @@ export function CoordinatorManagement() {
                               {deactivatingId ===
                               designation.id
                                 ? 'Deactivating...'
-                                : 'Deactivate'}
+                                : 'End designation'}
                             </button>
                           ) : (
                             <span className="dean-designations-hint">

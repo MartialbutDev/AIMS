@@ -70,7 +70,6 @@ export function AdminDashboardPage({
         <div className="stake-admin-register">
           <button type="button" onClick={() => onNavigate('users')}><span>01</span><div><strong>Account directory</strong><small>Stakeholder accounts and user imports</small></div><Icon name="arrow" size={18} /></button>
           <button type="button" onClick={() => onNavigate('assignments')}><span>02</span><div><strong>Assignment register</strong><small>Student-to-coordinator rosters</small></div><Icon name="arrow" size={18} /></button>
-          <button type="button" onClick={() => onNavigate('document-verification')}><span>03</span><div><strong>Onboarding review</strong><small>Orientation certificates and CORs</small></div><Icon name="arrow" size={18} /></button>
         </div>
       </section>
 
@@ -328,27 +327,6 @@ export function AdminDashboardPage({
               <span>
                 <strong>Student Assignments</strong>
                 <small>Manage coordinator rosters</small>
-              </span>
-
-              <Icon name="arrow" size={16} />
-            </button>
-
-            {/* NEW: ONBOARDING DOCUMENT VERIFICATION */}
-
-            <button
-              type="button"
-              onClick={() => onNavigate('document-verification')}
-              aria-label="Verify pending onboarding documents"
-            >
-              <span className="admin-dashboard-action-icon">
-                <Icon name="file" size={18} />
-              </span>
-
-              <span>
-                <strong>Verify Documents</strong>
-                <small>
-                  Review pending Orientation Certificates and CORs
-                </small>
               </span>
 
               <Icon name="arrow" size={16} />

@@ -399,6 +399,8 @@
 .assignment-form > div h2 { margin: 0; color: #344357; font-size: 12px; }
 .assignment-form > div p { margin: 5px 0 0; color: #929eae; font-size: 9px; }
 .assignment-form > label { display: grid; gap: 6px; color: #59697d; font-size: 9px; }
+.assignment-form > .assignment-program-confirmation { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px; }
+.assignment-program-confirmation input { flex: none; }
 .assignment-form select { width: 100%; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid #e3e9f0; border-radius: 6px; color: #344357; font-size: 10px; background: #fff; }
 .assignment-form .primary-button { min-height: 36px; white-space: nowrap; }
 .assignment-form .empty-state { grid-column: 1 / -1; padding: 0; text-align: left; }

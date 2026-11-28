@@ -13,7 +13,7 @@ from app.core.database import Base, get_db
 from app.core.security import create_access_token, get_password_hash, decode_token
 from app.models.user import User, UserRole
 from app.models.auth_session import AuthSession
-from app.api.v1.endpoints import auth
+from app.api.v1.endpoints import auth, users
 from app.services import auth_session_service as service
 
 
@@ -35,6 +35,55 @@ class SessionTests(unittest.TestCase):
     def token(self,id='one'): return create_access_token({'sub':id,'purpose':'access','pwd':service.digest(self.password)})
     def call(self,token,path='/sessions',method='get'):
         return getattr(self.client,method)('/auth'+path,headers={'Authorization':'Bearer '+token})
+
+    def test_user_management_creates_a_combined_coordinator_and_department_head(self):
+        self.client.app.include_router(users.router, prefix="/users")
+        self.db.get(User, "two").role = UserRole.ADMIN
+        self.db.commit()
+        headers = {"Authorization": "Bearer " + self.token("two")}
+        payload = {"email": "department.head@example.org", "first_name": "Faculty",
+                   "last_name": "Fixture", "password": "Test-password-123",
+                   "role": "coordinator", "is_department_head": True, "department_program": "BSIT"}
+        created = self.client.post("/users/managed", json=payload, headers=headers)
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(created.json()["role"], "coordinator")
+        self.assertTrue(created.json()["is_department_head"])
+        self.assertEqual(created.json()["department_program"], "BSIT")
+        other = self.client.post("/users/managed", json={**payload, "email": "bscs.head@example.org",
+                                 "department_program": "BSCS"}, headers=headers)
+        self.assertEqual(other.status_code, 201, other.text)
+        duplicate = self.client.post("/users/managed", json={**payload, "email": "second.head@example.org"}, headers=headers)
+        self.assertEqual(duplicate.status_code, 409)
+        updated = self.client.put("/users/" + created.json()["id"],
+                                  json={"is_department_head": False}, headers=headers)
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(updated.json()["role"], "coordinator")
+        self.assertFalse(updated.json()["is_department_head"])
+        self.assertEqual(updated.json()["department_program"], "BSIT")
+        regular = self.client.post("/users/managed", json={**payload, "email": "regular@example.org",
+                                   "is_department_head": False}, headers=headers)
+        self.assertEqual(regular.status_code, 201, regular.text)
+        self.assertFalse(regular.json()["is_department_head"])
+        self.assertEqual(regular.json()["department_program"], "BSIT")
+        revised = self.client.put("/users/" + regular.json()["id"], json={"department_program": "BSDS"}, headers=headers)
+        self.assertEqual(revised.status_code, 200, revised.text)
+        self.assertEqual(revised.json()["department_program"], "BSDS")
+
+    def test_archiving_coordinator_revokes_login_and_keeps_the_account(self):
+        self.client.app.include_router(users.router, prefix="/users")
+        self.db.get(User, "one").role = UserRole.COORDINATOR
+        self.db.get(User, "two").role = UserRole.ADMIN
+        self.db.commit()
+        faculty_token = self.token("one")
+        self.assertEqual(self.call(faculty_token, "/me").status_code, 200)
+        archived = self.client.put("/users/one", json={"is_active": False},
+                                   headers={"Authorization": "Bearer " + self.token("two")})
+        self.assertEqual(archived.status_code, 200, archived.text)
+        self.assertFalse(self.db.get(User, "one").is_active)
+        self.assertEqual(self.call(faculty_token, "/me").status_code, 401)
+        self.assertNotEqual(self.client.post("/auth/login/coordinator", json={
+            "email": "one@example.invalid", "password": "Test-password-123",
+        }).status_code, 200)
 
     def test_student_browser_login_uses_existing_student_account_and_browser_session(self):
         response = self.client.post('/auth/login/student', json={'email': 'one@example.invalid', 'password': 'Test-password-123'}, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome'})

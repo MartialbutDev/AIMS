@@ -232,7 +232,15 @@ export function ApplicationsPage() {
                   <small>Applied {formatDate(item.applied_date)}</small>
                   <InternshipStartPanel schedule={item.start_schedule} />
                   {item.acceptance_letter && <AcceptanceLetterPanel key={item.acceptance_letter.submission_id || 'missing'} id={item.id} letter={item.acceptance_letter} role="coordinator" refresh={() => void refresh(false)} />}
-                  {item.endorsement.combined && <PlacementLetter readOnly={!isPending(item.status, 'applications')} id={item.id} state={item.endorsement} refresh={() => refresh(false)} />}
+                  {item.endorsement.combined && <PlacementLetter
+                    readOnly={!isPending(item.status, 'applications')}
+                    id={item.id}
+                    state={item.endorsement}
+                    refresh={() => refresh(false)}
+                    draftDestination={item.company_id
+                      ? '/coordinator/companies?' + new URLSearchParams({ company: item.company_id, view: 'applicants', application: item.id })
+                      : '/coordinator/companies'}
+                  />}
                   {isPending(item.status, 'applications') && !item.endorsement.combined && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
                   {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
                 </div>

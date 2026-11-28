@@ -43,10 +43,11 @@ class DirectPlacementTests(unittest.TestCase):
         self.patches.append(patch.object(applications,'_notify_application_status'))
         for p in self.patches:p.start()
         for identifier,role in [('c1',UserRole.COORDINATOR),('c2',UserRole.COORDINATOR),('s1',UserRole.STUDENT),('s2',UserRole.STUDENT),('s3',UserRole.STUDENT),('dean1',UserRole.DEAN),('dean2',UserRole.DEAN),('career',UserRole.CAREER_CENTER),('hte',UserRole.HTE_SUPERVISOR),('hte2',UserRole.HTE_SUPERVISOR),('admin',UserRole.ADMIN)]:
-            self.db.add(User(id=identifier,first_name=identifier,last_name='Fixture',student_id=identifier if role==UserRole.STUDENT else None,email=identifier+'@example.invalid',hashed_password='test',role=role,is_active=True))
+            self.db.add(User(id=identifier,first_name=identifier,last_name='Fixture',student_id=identifier if role==UserRole.STUDENT else None,email=identifier+'@example.invalid',hashed_password='test',role=role,is_active=True,
+                             department_program='BSIT' if role==UserRole.COORDINATOR else None))
         self.db.flush()  # Persist parent users before foreign-key fixture rows.
         for number in [1,2]:
-            self.db.add(Assignment(id=f'a{number}',student_id=f's{number}',coordinator_id=f'c{number}',academic_year='2026-2027',semester='1'))
+            self.db.add(Assignment(id=f'a{number}',student_id=f's{number}',coordinator_id=f'c{number}',academic_year='2026-2027',semester='1',roster_program='BSIT'))
             self.db.add(Designation(id=f'd{number}',coordinator_id=f'c{number}',assigned_by_dean_id=f'dean{number}',academic_year='2026-2027',semester='1',is_active=True))
         for identifier in ['partner','pending','other']:
             self.db.add(Company(id=identifier,name=identifier.title()+' Company',is_active=True,is_moa_signed=identifier!='pending',moa_reference='FIXTURE-MOA' if identifier!='pending' else None,
@@ -76,7 +77,9 @@ class DirectPlacementTests(unittest.TestCase):
         self.client.close();self.db.close();self.engine.dispose()
         for p in reversed(self.patches):p.stop()
 
-    def as_user(self,id,role):self.actor=SimpleNamespace(id=id,role=role)
+    def as_user(self,id,role):
+        user = self.db.get(User, id)
+        self.actor = SimpleNamespace(id=id, role=role, department_program=user.department_program if user else None)
     def propose(self, *, legacy=True, **changes):
         response = self.client.post('/direct', json={**self.payload, **changes})
         if legacy and response.status_code == 201:
