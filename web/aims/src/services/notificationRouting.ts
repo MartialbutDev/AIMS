@@ -6,6 +6,10 @@ export function notificationDestination(data: Record<string, unknown> | null | u
     company: ['notifications', 'applications', 'interns'], admin: ['notifications', 'document-verification', 'assignments', 'coordinators'],
   }
   if (data?.source === 'completion' && ['student','coordinator','company','dean','admin','career-center'].includes(root)) return `/${root}/completion`
+  if (data?.source === 'company_request') {
+    const page = ({ student: 'companies', 'career-center': 'companies', coordinator: 'applications' } as Record<string, string>)[root]
+    if (page) return '/' + root + '/' + page + '#company-requests'
+  }
   if (data?.source === 'dtr_correction') {
     if (root === 'student') return '/student/attendance'
     if (root === 'coordinator' || root === 'company') return `/${root}/dtr-corrections`

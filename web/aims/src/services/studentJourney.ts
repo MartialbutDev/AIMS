@@ -30,6 +30,9 @@ export function studentJourney(snapshot: JourneySnapshot): JourneyProgress {
   const deployment = snapshot.deployment && sameTerm(snapshot.deployment, term) ? snapshot.deployment : null
   const application = term ? currentApplication(snapshot.applications || [], term, deployment) : null
   if (deployment?.status === 'completed') return at(4, 'Your internship is complete.', 'View archive', 'completion', true)
+  if (deployment?.status === 'deployed' && deployment.attendance_available === false) {
+    return at(2, 'Your start date is confirmed. Attendance opens on that date.', 'View start date', 'pre-deployment')
+  }
   if (deployment?.status === 'deployed') {
     const completion = snapshot.completion?.deployment_id === deployment.id && sameTerm(snapshot.completion, term) ? snapshot.completion : null
     if (!completion?.checklist) throw new Error('The completion checklist is unavailable.')
@@ -44,13 +47,9 @@ export function studentJourney(snapshot: JourneySnapshot): JourneyProgress {
     return at(3, 'Keep your attendance and weekly journals up to date.', 'View attendance', 'attendance')
   }
   if (deployment?.status === 'cancelled') return at(2, 'Your deployment was cancelled. Contact your coordinator.', 'View deployment', 'pre-deployment')
-  const applicationStage = snapshot.applicationJourney?.stage
-  if (application && ['upload_acceptance', 'acceptance_review', 'replace_acceptance'].includes(applicationStage || '')) {
-    return at(1, applicationStage === 'acceptance_review' ? 'Your Acceptance Letter is under review.' : 'Upload the company Acceptance Letter.',
-      'View acceptance letter', `applications?id=${encodeURIComponent(application.id)}`)
-  }
   if (deployment?.status === 'pre_deployment' || application?.status === 'accepted') {
-    return at(2, deployment?.checklist?.ready_for_deployment ? 'Requirements met. Awaiting deployment approval.' : 'Complete your pre-deployment requirements.', 'View checklist', 'pre-deployment')
+    const ready = deployment?.checklist?.ready_for_deployment
+    return at(2, ready ? 'Requirements met. Awaiting deployment approval.' : 'Complete your pre-deployment requirements.', 'View checklist', 'pre-deployment')
   }
   if (application) {
     const path = `applications?id=${encodeURIComponent(application.id)}`

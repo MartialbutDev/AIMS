@@ -8,11 +8,12 @@ export function applicationStep(stage: string) {
     endorsement_review: { index: 2, message: 'Your endorsement letter is awaiting approval.', action: 'Refresh status', kind: 'refresh' },
     coordinator_review: { index: 3, message: 'Your coordinator is reviewing your application.', action: 'Refresh status', kind: 'refresh' },
     company_review: { index: 3, message: 'Your application is awaiting the company’s decision.', action: 'Refresh status', kind: 'refresh' },
-    upload_acceptance: { index: 3, message: 'The company accepted you. Upload its Acceptance Letter to open pre-deployment.', action: 'Upload acceptance letter', kind: 'acceptance' },
+    upload_acceptance: { index: 3, message: 'Upload the company Acceptance Letter when it is available.', action: 'Upload acceptance letter', kind: 'acceptance' },
     acceptance_review: { index: 3, message: 'Your coordinator is reviewing the company Acceptance Letter.', action: 'Refresh status', kind: 'refresh' },
     replace_acceptance: { index: 3, message: 'Your company acceptance stands. Check the feedback and upload a corrected letter.', action: 'Upload replacement', kind: 'acceptance' },
     pre_deployment: { index: 4, message: 'Complete these requirements before deployment.', action: 'View checklist', kind: 'checklist' },
     deployment_approval: { index: 5, message: 'Your requirements are approved. Await coordinator approval.', action: 'View checklist', kind: 'checklist' },
+    start_scheduled: { index: 5, message: 'Deployment approved. Attendance opens on your confirmed start date.', action: 'View start date', kind: 'checklist' },
     deployed: { index: 6, message: 'Deployment approved. You can now record attendance.', action: 'Open attendance', kind: 'attendance' },
     completed: { index: 6, message: 'Your internship is complete.', action: 'View archive', kind: 'completion' },
   };

@@ -1,3 +1,4 @@
+import { deadlineDate, deadlineStatus, type DocumentDeadline } from '../../services/documentDeadlines'
 import { documentLabel, uploadFileError } from '../../services/applicationFlow'
 import { LocalFilePreview } from './LocalFilePreview'
 import './student-flow.css'
@@ -13,9 +14,9 @@ import { human, useStudentAction, useStudentLoad } from './studentHooks'
 const studentDocumentType = (type: string) => formTypes[type as keyof typeof formTypes] ?? human(type)
 
 const documentGroups = [
-  { title: 'Application', types: ['resume'] },
+  { title: 'Application', types: ['resume', 'application_letter'] },
   { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
-  { title: 'Placement and completion records', types: ['application_letter', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
+  { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
 
@@ -31,6 +32,7 @@ export function StudentDocuments({ email }: { email: string }) {
   const legacyEndorsement = requestedType === 'endorsement_letter'
   const canUpload = (value: string) => standardUploads.has(value) || (legacyEndorsement && value === 'endorsement_letter')
   const state = useStudentLoad(() => studentApi<StudentDocument[]>('/documents/'))
+  const deadlines = useStudentLoad(() => studentApi<{ items: DocumentDeadline[] }>('/document-deadlines/my'), [state.data])
   const action = useStudentAction(state.refresh)
   const [type, setType] = useState(requestedType && canUpload(requestedType) ? requestedType : 'resume'), [suggestion, setSuggestion] = useState(''), [identifying, setIdentifying] = useState(false)
   const [file, setFile] = useState<File | null>(null), [localPreview, setLocalPreview] = useState(false)
@@ -70,6 +72,18 @@ export function StudentDocuments({ email }: { email: string }) {
   const groups = [...documentGroups.map(group => group.title), 'Other documents']
   return <><ActivityViewed categories={['documents']} revision={state.data?.map(doc => `${doc.id}:${doc.verification_status}:${doc.version_status}`).join('|')} ready={Boolean(state.data) && !state.loading} recordIds={state.data?.filter(doc => showHidden || !hidden.includes(doc.id)).map(doc => doc.id) || []} />
     <Heading title="Your documents" description="Find your files by internship stage." /><Notice error={state.error || action.error} message={action.message} retry={action.retrySubmission ? () => { void action.retrySubmission!().then(ok => { if (ok) { setFile(null); setSuggestion(''); if (input.current) input.current.value = '' } }) } : undefined} retrying={action.retrying} />
+    {!!deadlines.data?.items.length && <section className="sw-card">
+      <h2>Submission deadlines</h2>
+      <ul className="sw-checklist">{deadlines.data.items.map(item => <li key={item.document_type}>
+        <div><strong>{item.label}</strong><small>Due {deadlineDate(item.due_date)} · Philippine time</small></div>
+        <span className={`sw-badge ${item.urgency === 'overdue' ? 'bad' : item.status === 'verified' ? 'good' : 'neutral'}`}>{deadlineStatus(item)}</span>
+        {['missing', 'rejected', 'approval_revoked'].includes(item.status) && (item.document_type === 'acceptance_letter'
+          ? <StudentLink to="pre-deployment">Open Acceptance Letter</StudentLink>
+          : <button type="button" disabled={action.busy || identifying} onClick={() => {
+            typeLocked.current = true; setType(item.document_type); document.getElementById('student-document-upload')?.scrollIntoView({ block: 'start' })
+          }}>Go to upload</button>)}
+      </li>)}</ul>
+    </section>}
     <section className="sw-card">
       <h2>Placement and completion documents</h2>
       <div className="sw-two-col">
@@ -77,7 +91,7 @@ export function StudentDocuments({ email }: { email: string }) {
         <div><h3>Completion</h3><p>Your company provides the Certificate of Completion.</p><StudentLink to="completion">View certificate and completion status</StudentLink></div>
       </div>
     </section>
-    <section className="sw-card"><h2>Upload a document</h2><form className="sw-form" onSubmit={event => void upload(event)}>
+    <section id="student-document-upload" className="sw-card"><h2>Upload a document</h2><form className="sw-form" onSubmit={event => void upload(event)}>
       <label>Document type<select aria-label="Document type" value={type} onChange={e => { typeLocked.current = true; setType(e.target.value) }} disabled={action.busy}>{uploadGroups.map(group => <optgroup key={group.title} label={group.title}>{group.types.map(value => <option key={value} value={value}>{studentDocumentType(value)}</option>)}</optgroup>)}{legacyEndorsement && <option value="endorsement_letter">Endorsement Letter (earlier application)</option>}</select></label>
       <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept=".pdf,.jpg,.jpeg,.png" disabled={action.busy} onChange={e => void choose(e.target.files?.[0])} />
       <p className="student-upload-hint">PDF, JPG or PNG · Up to 10 MB</p>

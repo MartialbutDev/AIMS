@@ -27,7 +27,7 @@ class DocumentTypeSuggestionTests(unittest.TestCase):
         self.assertNotIn('method', result)
 
     def test_clear_titles_suggest_supported_types(self):
-        for title,kind in [('CURRICULUM VITAE','resume'),('APPLICATION LETTER','application_letter'),('WAIVER','waiver'),('MEDICAL CERTIFICATE','medical_certificate'),('INTERNSHIP PLAN','internship_plan'),('INSURANCE POLICY','insurance'),('ENDORSEMENT LETTER','endorsement_letter'),('ACCEPTANCE LETTER','acceptance_letter'),('CERTIFICATE OF COMPLETION','certificate_of_completion')]:
+        for title,kind in [('CURRICULUM VITAE','resume'),('APPLICATION LETTER','application_letter'),('LETTER OF INTENT','application_letter'),('WAIVER','waiver'),('MEDICAL CERTIFICATE','medical_certificate'),('INTERNSHIP PLAN','internship_plan'),('INSURANCE POLICY','insurance'),('ENDORSEMENT LETTER','endorsement_letter'),('ACCEPTANCE LETTER','acceptance_letter'),('CERTIFICATE OF COMPLETION','certificate_of_completion')]:
             response=self.preview(title);self.assertEqual(response.status_code,200,response.text)
             self.assertEqual(response.json()['suggested_type'],kind);self.assertEqual(response.json()['status'],'suggested')
 

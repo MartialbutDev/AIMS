@@ -502,7 +502,7 @@ def validate_application_letter(
 
     return _validate_sections(
         text=text,
-        label="Letter of Intent",
+        label="Application Letter",
         sections=APPLICATION_LETTER_KEYWORDS,
         required={
             "greeting",

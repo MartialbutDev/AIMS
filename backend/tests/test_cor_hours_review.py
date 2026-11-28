@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -37,7 +37,6 @@ class CORHoursReviewTests(unittest.TestCase):
         self.folder = self.enterContext(TemporaryDirectory())
         self.root = Path(self.folder)
         self.enterContext(patch.object(onboarding, 'ASSET_ROOT', self.root))
-        self.enterContext(patch.object(onboarding, 'extract_cor_course_layout', return_value={}))
 
     def text(self, hours='486 HOURS'):
         return (
@@ -49,19 +48,6 @@ class CORHoursReviewTests(unittest.TestCase):
 
     def validate(self, text=None):
         return onboarding_validation.validate_cor(text or self.text(), self.student)
-
-    def upload(self, text=None):
-        self.h.submission('cor').review_status = 'rejected'
-        self.db.commit()
-        path = self.root / 'synthetic-cor.pdf'
-        path.write_bytes(b'synthetic fixture')
-        inspection = dict(text=text or self.text(), ocr_error=None,
-                          identification={'status': 'matched'}, full_content_checked=True)
-        with (
-            patch.object(onboarding, '_save_private_upload', new=AsyncMock(return_value=(path, 'application/pdf'))),
-            patch.object(onboarding, 'inspect_upload', return_value=inspection),
-        ):
-            return self.client.post('/onboarding/cor', files={'file': ('synthetic-cor.pdf', b'fixture', 'application/pdf')})
 
     def test_difference_requires_review_and_records_both_hour_values(self):
         result = self.validate()
@@ -91,16 +77,14 @@ class CORHoursReviewTests(unittest.TestCase):
             with self.subTest(field=old):
                 self.assertEqual(self.validate(self.text().replace(old, new))['automatic_result'], 'mismatch')
 
-    def test_upload_persists_and_admin_can_review_with_reason_without_changing_target(self):
-        response = self.upload()
-        self.assertEqual(response.status_code, 200, response.text)
-        identifier = response.json()['cor']['id']
-        self.assertEqual(response.json()['cor']['review_status'], 'pending_review')
-        self.assertFalse(self.client.get('/onboarding/me').json()['eligible'])
-        self.db.expire_all()
-        submission = self.db.get(StudentOnboardingSubmission, identifier)
-        self.assertEqual(submission.review_status, 'pending_review')
-        self.assertTrue((self.root / submission.file_path).is_file())
+    def test_admin_can_review_legacy_cor_with_reason_without_changing_target(self):
+        submission = self.h.submission('cor')
+        identifier = submission.id
+        submission.review_status = 'pending_review'
+        submission.validation_result = self.validate()
+        (self.root / 'historical.pdf').write_bytes(b'fixture')
+        submission.file_path = 'historical.pdf'
+        self.db.commit()
         path = f'/onboarding/submissions/{identifier}/review'
         self.assertEqual(self.client.put(path, json={'decision': 'verified', 'notes': 'Student attempt'}).status_code, 403)
         self.h.f.as_user('admin', UserRole.ADMIN)
@@ -117,14 +101,6 @@ class CORHoursReviewTests(unittest.TestCase):
         self.db.expire_all()
         self.assertEqual(self.db.get(StudentOnboardingSubmission, identifier).review_status, 'verified')
         self.assertEqual(self.db.get(AcademicRequirement, self.rule.id).required_hours, 480)
-
-    def test_identity_mismatch_is_not_saved_as_a_pending_submission(self):
-        count = self.db.query(StudentOnboardingSubmission).count()
-        response = self.upload(self.text().replace('Student ID: 2026999910', 'Student ID: other-student'))
-        self.assertEqual(response.status_code, 422, response.text)
-        self.assertEqual(self.db.query(StudentOnboardingSubmission).count(), count)
-        self.assertFalse((self.root / 'synthetic-cor.pdf').exists())
-
 
 if __name__ == '__main__':
     unittest.main()

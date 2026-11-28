@@ -59,7 +59,9 @@ export async function listenForPushNavigation(): Promise<()=>void> {
       await api.put(`/notifications/${encodeURIComponent(id)}/read`)
       notificationsChanged()
       const route = getStudentReminderRoute(notice.data) ?? '/(student)/notifications'
-      router.push(route as never)
+      if (route === '/(student)/applications/new') {
+        router.push({ pathname: route, params: { companyRequests: id } })
+      } else router.push(route as never)
     } catch { router.push('/(student)/notifications') }
     finally { await Notifications.clearLastNotificationResponseAsync() }
   }

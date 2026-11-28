@@ -17,9 +17,11 @@ test('onboarding shows only orientation and current COR',()=>{
 test('after onboarding only application documents are requested',()=>{
  const plan=requirementsForStage(input());assert.deepEqual(plan.rows.map(r=>r.key),['resume','application_letter']);assert.equal(plan.action.label,'Upload documents');assert.equal(plan.action.type,'resume')
 })
-test('pending/rejected documents remain distinct and do not unlock company selection',()=>{
- const plan=requirementsForStage(input({documents:[document('resume',{verification_status:'pending',is_current_approved:false}),document('application_letter',{verification_status:'rejected',is_current_approved:false})]}))
- assert.deepEqual(plan.rows.map(r=>r.status),['Pending review','Rejected']);assert.equal(plan.action.type,'application_letter')
+test('pending and rejected resumes remain distinct and block company selection',()=>{
+ for (const [value, expected] of [['pending','Pending review'],['rejected','Rejected']]) {
+   const plan=requirementsForStage(input({documents:[document('resume',{verification_status:value,is_current_approved:false})]}))
+   assert.equal(plan.rows[0].status,expected);assert.equal(plan.action.path,'documents')
+ }
 })
 test('an approved file remains approved while a replacement is reviewed',()=>{
  const plan=requirementsForStage(input({documents:[document('resume'),document('resume',{verification_status:'pending',version_status:'pending_replacement',is_current_approved:false}),document('application_letter')]}))
@@ -27,7 +29,19 @@ test('an approved file remains approved while a replacement is reviewed',()=>{
 })
 test('old-term and superseded files cannot satisfy current requirements',()=>{
  const plan=requirementsForStage(input({documents:[document('resume',{academic_year:'2025-2026'}),document('application_letter',{version_status:'superseded',is_current_approved:false})]}))
- assert.deepEqual(plan.rows.map(r=>r.status),['Missing','Missing'])
+ assert.deepEqual(plan.rows.map(r=>r.status),['Missing','Not uploaded'])
+})
+test('the Application Letter shows its review status without blocking an approved resume',()=>{
+ for (const [verification, expected] of [['pending','Pending review'], ['rejected','Rejected'], ['verified','Approved']]) {
+   const letter = document('application_letter', { verification_status: verification, is_current_approved: verification === 'verified' })
+   const plan = requirementsForStage(input({documents:[document('resume'), letter]}))
+   assert.equal(plan.rows[1].label, 'Application Letter (optional)')
+   assert.equal(plan.rows[1].status, expected)
+   assert.equal(plan.action.path, 'companies')
+ }
+ const plan = requirementsForStage(input({documents:[document('resume')]}))
+ assert.equal(plan.rows[1].status, 'Not uploaded')
+ assert.equal(plan.action.path, 'companies')
 })
 test('endorsement is requested only after submission and before acceptance',()=>{
  const plan=requirementsForStage(input({applications:[app('pending')],applicationJourney:{is_current_term:true,endorsement:{ready:false,status:'missing'}}}))
@@ -83,4 +97,16 @@ test('unresolved documents or additional completion requirements lead to the che
  const record=completion();record.checklist.items.push({key:'documents',label:'Pre-deployment requirements verified',met:false})
  const plan=requirementsForStage(input({deployment:deployment('deployed'),completion:record}))
  assert.equal(plan.rows.at(-1).label,'Pre-deployment documents');assert.equal(plan.action.path,'completion');assert.equal(plan.action.label,'Review completion')
+})
+
+test('accepted students can prepare documents while their acceptance letter is outstanding',()=>{
+ for (const [acceptance, label] of [['missing', 'Missing'], ['pending', 'Pending review'], ['rejected', 'Rejected']]) {
+   const plan=requirementsForStage(input({applications:[app('accepted')],deployment:{...deployment('pre_deployment'),
+     checklist:{ready_for_deployment:false,acceptance_letter_status:acceptance,items:[{document_type:'waiver',label:'Waiver',required:true,status:'missing'}]},
+   }}))
+   assert.equal(plan.title,'Prepare your pre-deployment documents')
+   assert.equal(plan.action.path,'documents')
+   assert.equal(plan.action.type,'waiver')
+   assert.equal(plan.rows.find(row => row.key === 'acceptance_letter').status,label)
+ }
 })

@@ -56,7 +56,7 @@ export default function DTRScreen() {
   const { handleScroll } = useAutoHideTab();
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const today = useTodaySchedule(scheduleRevision);
-  const deployed = Boolean(today.schedule && today.schedule.status !== 'not_deployed');
+  const deployed = Boolean(today.schedule && !['not_deployed', 'not_started'].includes(today.schedule.status));
   const [summary, setSummary] = useState<DTRSummary | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
   const [exporting, setExporting] = useState(false);

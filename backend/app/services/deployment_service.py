@@ -1,4 +1,4 @@
-from app.services.acceptance_letter import acceptance_pending
+from app.services.acceptance_letter import acceptance_state
 from app.services.document_version_service import effective_documents
 from app.services.company_intake import require_placement_moa
 from app.services.partnership_service import moa_state
@@ -21,6 +21,26 @@ from app.models.internship_deployment import (
     DeploymentStatus,
 )
 from app.models.user import User, UserRole
+
+
+def manila_today() -> date:
+    return datetime.now(timezone(timedelta(hours=8))).date()
+
+
+def attendance_available(deployment) -> bool:
+    return bool(deployment.status == DeploymentStatus.DEPLOYED and deployment.confirmed_by
+                and deployment.confirmed_at and deployment.deployment_date
+                and deployment.deployment_date <= manila_today())
+
+
+def start_schedule_for(application, deployment=None):
+    schedule = application.start_schedule if application else None
+    if deployment and deployment.confirmed_at and deployment.deployment_date:
+        confirmed = deployment.deployment_date.isoformat()
+        instructions = (schedule or {}).get("reporting_instructions", "") if (schedule or {}).get("start_date") == confirmed else ""
+        return {"start_date": confirmed, "status": "confirmed", "reporting_instructions": instructions,
+                "updated_at": deployment.confirmed_at}
+    return schedule
 
 
 class DeploymentService:
@@ -115,9 +135,13 @@ class DeploymentService:
             for item in checklist if item["required"]
         )
 
+        application = db.get(Application, deployment.application_id)
+        acceptance = acceptance_state(application) if application else None
         return {
             "items": checklist,
+            "documents_ready": ready,
             "ready_for_deployment": ready,
+            "acceptance_letter_status": acceptance["status"] if acceptance else None,
         }
 
     @classmethod
@@ -148,8 +172,6 @@ class DeploymentService:
             application.student_id, application.company_id, application.academic_year, application.semester
         ) == (deployment.student_id, deployment.company_id, deployment.academic_year, deployment.semester)
         check('acceptance', 'Company accepted the matching internship application', matches)
-        if application and application.acceptance_letter is not None:
-            check('acceptance_letter', 'Company Acceptance Letter verified', not acceptance_pending(application))
         from app.services.placement_letter import letter_state
         letter = letter_state(db, application) if application else {}
         check('endorsement', 'Placement endorsement is recorded',
@@ -179,17 +201,27 @@ class DeploymentService:
                 cleared = False
             check('direct', 'Direct placement has student acknowledgement, partnership clearance and valid coordinator assignment', cleared)
         checklist = cls.get_checklist(db, deployment)
-        check('documents', 'All required pre-deployment documents are verified', checklist['ready_for_deployment'])
+        check('documents', 'All required pre-deployment documents are verified', checklist['documents_ready'])
         dates = [value for value in [company.moa_signed_at if company else None,
                  company.moa_effective_at if company else None] if value]
         if application and application.decided_at:
             dates.append((application.decided_at.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=8)))).date())
         if direct and direct.student_decided_at:
             dates.append((direct.student_decided_at.replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=8)))).date())
-        today = datetime.now(timezone(timedelta(hours=8))).date()
-        minimum = max(dates) if dates else None
-        maximum = min(today, company.moa_expires_at) if company and company.moa_expires_at else today
-        check('dates', 'An eligible deployment date is available', not minimum or minimum <= maximum)
+        today = manila_today()
+        schedule = start_schedule_for(application, deployment)
+        proposal_required = bool(schedule or (application and application.placement_letter is not None))
+        minimum = max(dates, default=None)
+        expiry = company.moa_expires_at if company else None
+        maximum = (expiry or today) if proposal_required else min(today, expiry or today)
+        if proposal_required:
+            minimum = max(today, minimum or today)
+            proposed_date = date.fromisoformat(schedule['start_date']) if schedule else None
+            proposed = schedule and schedule.get('status', 'proposed') == 'proposed'
+            check('dates', 'Company proposed an eligible start date within the MOA period',
+                  proposed and minimum <= proposed_date <= maximum)
+        else:
+            check('dates', 'An eligible deployment date is available', not minimum or minimum <= maximum)
         approver = db.get(User, deployment.confirmed_by) if deployment.confirmed_by else None
         return {
             'checks': checks, 'ready': all(item['passed'] for item in checks),
@@ -198,6 +230,7 @@ class DeploymentService:
             'company_name': company.name if company else 'Company unavailable',
             'position': application.position if application else None,
             'minimum_date': minimum, 'maximum_date': maximum,
+            'start_schedule': schedule, 'company_proposal_required': proposal_required,
             'confirmed_by_name': ' '.join(filter(None, [approver.first_name, approver.last_name])) if approver else None,
         }
 
@@ -216,9 +249,6 @@ class DeploymentService:
                 status_code=409,
                 detail="Application must be accepted first",
             )
-
-        if acceptance_pending(application):
-            raise HTTPException(409, "The company Acceptance Letter must be verified first.")
 
         year, semester = get_current_academic_term()
 
@@ -316,7 +346,13 @@ class DeploymentService:
                 'message': 'Deployment approval requirements are incomplete',
                 'blockers': approval['blockers'],
             })
-        if ((approval['minimum_date'] and deployment_date < approval['minimum_date'])
+        if approval['company_proposal_required']:
+            proposed_date = date.fromisoformat(approval['start_schedule']['start_date'])
+            if deployment_date != proposed_date:
+                raise HTTPException(409, 'The proposed start date changed. Refresh and confirm the latest company date.')
+            application = db.get(Application, deployment.application_id, populate_existing=True)
+            application.start_schedule = {**application.start_schedule, 'status': 'confirmed'}
+        elif ((approval['minimum_date'] and deployment_date < approval['minimum_date'])
                 or deployment_date > approval['maximum_date']):
             raise HTTPException(422, 'Deployment date must follow MOA effectivity, company acceptance and any student acknowledgement, and cannot be in the future or after MOA expiry')
 
@@ -362,5 +398,6 @@ class DeploymentService:
                     "before submitting DTR or journals"
                 ),
             )
-
+        if not attendance_available(deployment):
+            raise HTTPException(403, f"Attendance and journals open on {deployment.deployment_date:%B %d, %Y} (Philippine time).")
         return deployment

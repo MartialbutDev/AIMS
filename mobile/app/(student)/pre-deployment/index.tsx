@@ -67,11 +67,13 @@ export default function PreDeploymentScreen() {
   const progress = requiredItems.length ? verified / requiredItems.length : 0;
   const nextDocument = items.find(item => item.required && (item.status === "missing" || item.status === "rejected"));
   const canUpload = deployment?.status === "PRE_DEPLOYMENT";
+  const acceptance = checklist?.acceptance_letter_status;
   const ready = checklist?.ready_for_deployment === true;
+  const letterStatus = { missing: "Upload needed", pending: "Awaiting review", rejected: "Needs correction", verified: "Verified" };
   const message = !deployment
-    ? "Check Applications for your placement status and any Acceptance Letter requirements."
+    ? "Your checklist opens when a company accepts your application."
     : deployment.status === "DEPLOYED"
-      ? "Deployment approved. You can record attendance and journals."
+      ? deployment.attendance_available === false ? "Attendance and journals open on your confirmed start date." : "Deployment approved. You can record attendance and journals."
       : deployment.status === "COMPLETED"
         ? "Your internship is complete. Your records are read-only."
         : deployment.status === "CANCELLED"
@@ -138,7 +140,8 @@ export default function PreDeploymentScreen() {
           {canUpload && ready && button("Refresh status", () => void load(true), true)}
           {canUpload && <Text style={styles.heroBody}>Attendance opens after deployment approval.</Text>}
           {canUpload && nextDocument && button(`${nextDocument.status === "rejected" ? "Correct" : "Upload"} ${nextDocument.label}`, () => upload(nextDocument.document_type), true)}
-          {deployment?.deployment_date && <View style={styles.dateRow}><Ionicons name="calendar-number-outline" size={18} color={gold} /><Text style={styles.dateText}>Deployment date · {displayDate(deployment.deployment_date)}</Text></View>}
+          {deployment?.deployment_date && <View style={styles.dateRow}><Ionicons name="calendar-number-outline" size={18} color={gold} /><Text style={styles.dateText}>Confirmed start date · {displayDate(deployment.deployment_date)}</Text></View>}
+          {!!deployment?.reporting_instructions && <Text style={styles.heroBody}>{deployment.reporting_instructions}</Text>}
         </View>
 
         {deployment && <>
@@ -170,6 +173,11 @@ export default function PreDeploymentScreen() {
             </> : <View style={[styles.notice, { backgroundColor: colors.surfaceSecondary }]}><Ionicons name="information-circle-outline" size={21} color={accent} /><Text style={[styles.body, styles.flex, { color: colors.textSecondary }]}>The document checklist is unavailable. Refresh to try again or contact your coordinator.</Text></View>}
           </View>
 
+          {acceptance && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text accessibilityRole="header" style={[styles.documentTitle, { color: colors.textPrimary }]}>Company Acceptance Letter</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>{letterStatus[acceptance]} · Required before internship completion</Text>
+            {button("View acceptance letter", () => router.push({ pathname: "/(student)/applications/[id]", params: { id: deployment.application_id } }))}
+          </View>}
           {canUpload && <View style={[styles.notice, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
             <View style={[styles.documentIcon, { backgroundColor: colors.accentMuted }]}><Ionicons name="shield-checkmark-outline" size={23} color={accent} /></View>
             <View style={[styles.flex, { gap: 5 }]}><Text style={[styles.documentTitle, { color: colors.textPrimary }]}>{ready ? "Waiting for coordinator approval" : "What happens next?"}</Text><Text style={[styles.body, { color: colors.textSecondary }]}>{ready ? "Your documents are verified. Your coordinator will check deployment eligibility and confirm your start date." : "Upload missing documents and correct returned requirements. Your coordinator reviews the documents and confirms deployment before attendance begins."}</Text></View>
@@ -180,7 +188,7 @@ export default function PreDeploymentScreen() {
             {button("Manage documents", () => router.push("/(student)/documents"))}
           </View>
         </>}
-        {(deployment?.status === "DEPLOYED" || deployment?.status === "COMPLETED") && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {(deployment?.status === "DEPLOYED" && deployment.attendance_available !== false || deployment?.status === "COMPLETED") && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.textPrimary }]}>Internship records</Text>
           {button("View DTR records", () => router.push("/(student)/dtr"))}
           {button("View journals", () => router.push("/(student)/journals"))}

@@ -1,4 +1,5 @@
 import { InternshipStartPanel } from "../../components/InternshipStartPanel"
+import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { AcceptanceLetterPanel } from '../../components/AcceptanceLetterPanel'
 import { ApiResponseError } from '../../services/apiClient'
 import { ApplicationFlow } from './ApplicationFlow'
@@ -13,7 +14,7 @@ import { human, useStudentAction, useStudentLoad } from './studentHooks'
 
 export function StudentCompanies() {
   const [page, setPage] = useState(1), [search, setSearch] = useState(''), [selected, setSelected] = useState<Company | null>(null)
-  const [resume, setResume] = useState(''), [position, setPosition] = useState(''), [message, setMessage] = useState('')
+  const [resume, setResume] = useState(''), [letter, setLetter] = useState(''), [position, setPosition] = useState(''), [message, setMessage] = useState('')
   const [review, setReview] = useState(false), [submitted, setSubmitted] = useState('')
   const state = useStudentLoad(async () => {
     const [companies, eligibility, documents] = await Promise.all([studentApi<Company[]>(`/companies/?skip=${(page - 1) * 50}&limit=50`), studentApi<Eligibility>('/applications/eligibility'), studentApi<StudentDocument[]>('/documents/?current_term_only=true')])
@@ -23,17 +24,33 @@ export function StudentCompanies() {
   useEffect(() => { if (selectedId) document.getElementById('sw-application-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [selectedId])
   const action = useStudentAction(state.refresh)
   const approved = (type: string) => state.data?.documents.filter(doc => doc.type === type && doc.is_current_approved) || []
+  const approvedLetters = approved('application_letter')
+  const selectedLetter = approvedLetters.find(doc => doc.id === letter)
   const intake = state.data?.companies.find(company => company.id === selected?.id)?.intake || selected?.intake
   const reason = action.error.startsWith('Submission unconfirmed.') ? 'Check Applications before submitting again.' : state.loading ? 'Checking your requirements…' : !state.data?.eligibility.allowed ? state.data?.eligibility.reason || 'Contact your coordinator for help.'
     : !intake?.can_apply ? (intake ? intakeLabel(intake) : 'This company is not accepting applications.') : !approved('resume').some(doc => doc.id === resume) ? 'Select your current approved résumé.'
+    : letter && !selectedLetter ? 'Select your current approved application letter or continue without it.'
     : position.trim().length < 2 ? 'Enter your internship position.' : ''
+  function selectCompany(company: Company) {
+    if (action.busy) return
+    setSelected(company)
+    setSubmitted('')
+    setReview(false)
+    setResume(approved('resume')[0]?.id || '')
+    setLetter('')
+  }
+  async function openRequestedCompany(id: string) {
+    const company = await studentApi<Company>('/companies/' + encodeURIComponent(id))
+    selectCompany(company)
+    document.getElementById('sw-application-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (reason || action.busy) return
     if (!review) { setReview(true); return }
     await action.run(async () => {
       try {
-        const result = await studentWrite<Application>('/applications/', { company_id: selected!.id, position: position.trim(), cover_letter: message.trim() || null, resume_id: resume })
+        const result = await studentWrite<Application>('/applications/', { company_id: selected!.id, position: position.trim(), cover_letter: message.trim() || null, resume_id: resume, application_letter_id: selectedLetter?.id ?? null })
         setSubmitted(result.id)
       } catch (error) {
         if (error instanceof TypeError || error instanceof ApiResponseError && [408, 500, 502, 504].includes(error.status)) throw new Error('Submission unconfirmed. Check Applications before trying again.')
@@ -41,15 +58,16 @@ export function StudentCompanies() {
       }
     }, 'Application submitted.')
   }
-  return <><Heading title="Find your internship" description="Prepare your documents, then choose a company." /><Notice error={state.error || action.error} message={action.message} />
-    <details className="student-upload-help"><summary>Before you apply</summary><p>Use your current approved résumé.</p><StudentLink to="documents">Open documents</StudentLink></details>
+  return <><Heading title="Find a company" description="Prepare your documents, then choose a company." /><Notice error={state.error || action.error} message={action.message} />
+    <details className="student-upload-help"><summary>Before you apply</summary><p>Use your current approved résumé. You may also attach an approved application letter.</p><StudentLink to="documents">Open documents</StudentLink></details>
+    <CompanyRequestsPanel role="student" onApply={openRequestedCompany} />
     {state.loading && <Loading />}{state.data && <><Term year={state.data.eligibility.academic_year} semester={state.data.eligibility.semester} />
       {!state.data.eligibility.allowed && <p className="sw-notice">{state.data.eligibility.reason}</p>}
       <label className="sw-search">Search companies<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Company or industry" /></label>
       <div className="sw-two-col">{state.data.companies.filter(c => `${c.name} ${c.industry || ''}`.toLowerCase().includes(search.toLowerCase())).map(company => <article className="sw-card" key={company.id}>
         <p className="sw-eyebrow">{company.industry || 'Industry partner'}</p><h2>{company.name}</h2><p>{company.address}</p><IntakeAvailability value={company.intake} />
         <details className="student-upload-help"><summary>Company details</summary><p>{company.description || 'No description provided.'}</p><p>{company.contact_email} {company.contact_phone}</p><Badge value={company.is_moa_signed ? 'MOA signed' : 'MOA pending'} /></details>
-        <button className="primary-button" disabled={action.busy} onClick={() => { setSelected(company); setSubmitted(''); setReview(false); setResume(approved('resume')[0]?.id || '') }}>View & apply</button>
+        <button className="primary-button" disabled={action.busy} onClick={() => selectCompany(company)}>View & apply</button>
       </article>)}</div>
       {!state.data.companies.length && <Empty>No partner companies on this page.</Empty>}
       <nav className="sw-pagination"><button disabled={page === 1 || action.busy} onClick={() => { setSelected(null); setPage(p => p - 1) }}>Previous</button><span>Page {page}</span><button disabled={state.data.companies.length < 50 || action.busy} onClick={() => { setSelected(null); setPage(p => p + 1) }}>Next</button></nav>
@@ -61,9 +79,11 @@ export function StudentCompanies() {
         {!review ? <>
           <label>Resume / CV<select name="resume_id" value={resume} onChange={e => setResume(e.target.value)} required disabled={action.busy}><option value="">Select approved resume</option>{approved('resume').map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved resume'}</option>)}</select></label>
           {!approved('resume').length && <StudentLink to="documents">Upload missing documents</StudentLink>}
+          <label>Application Letter (optional)<select name="application_letter_id" value={letter} onChange={e => setLetter(e.target.value)} disabled={action.busy}><option value="">No application letter</option>{approvedLetters.map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved application letter'}</option>)}</select></label>
+          {!approvedLetters.length && <StudentLink to="documents?type=application_letter">Upload application letter</StudentLink>}
           <label>Position / internship role<input name="position" required minLength={2} maxLength={255} value={position} onChange={e => setPosition(e.target.value)} disabled={action.busy} /></label>
           <details className="student-upload-help"><summary>Add a message (optional)</summary><label>Message<textarea maxLength={4000} value={message} onChange={e => setMessage(e.target.value)} disabled={action.busy} /></label></details>
-        </> : <><dl className="student-application-review">{[['Company', selected.name], ['Position', position], ['Resume / CV', approved('resume').find(doc => doc.id === resume)?.original_filename]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>)}</dl><p className="student-upload-hint">These files stay attached to this application.</p><button type="button" disabled={action.busy} onClick={() => setReview(false)}>Edit details</button></>}
+        </> : <><dl className="student-application-review">{[['Company', selected.name], ['Position', position], ['Resume / CV', approved('resume').find(doc => doc.id === resume)?.original_filename], ...(selectedLetter ? [['Application Letter', selectedLetter.original_filename || 'Approved application letter']] : [])].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>)}</dl><p className="student-upload-hint">These files stay attached to this application.</p><button type="button" disabled={action.busy} onClick={() => setReview(false)}>Edit details</button></>}
         {reason && <p className="student-form-reason" role="status">{reason}</p>}
         <>{action.error.startsWith('Submission unconfirmed.') && <StudentLink to="applications">View applications</StudentLink>}</><button className="primary-button" disabled={action.busy || !!reason}>{action.busy ? 'Submitting…' : review ? 'Submit application' : 'Continue to review'}</button>
       </form>}
@@ -76,7 +96,7 @@ export function StudentApplications() {
   const state = useStudentLoad(() => studentApi<Page<Application>>(`/applications/?page=${page}&limit=20`), [page])
   const detail = useStudentLoad(async () => id ? Promise.all([studentApi<Application>(`/applications/${filePath(id)}`), studentApi<Journey>(`/applications/${filePath(id)}/journey`)]) : null, [id])
   const action = useStudentAction(() => { state.refresh(); detail.refresh() }), [preview, setPreview] = useState<{ path: string; name: string } | null>(null)
-  return <><ActivityViewed categories={['applications']} revision={state.data?.items.map(app => `${app.id}:${app.status}`).join('|')} ready={Boolean(state.data) && !state.loading} recordIds={state.data?.items.map(app => app.id) || []} /><Heading title="Your applications" description="A step-by-step view from application to approved deployment." /><Notice error={state.error || detail.error || action.error} message={action.message} />{state.loading ? <Loading /> : <section className="sw-card">{state.data?.items.length ? state.data.items.map(app => <article className="sw-document" key={app.id}><div><h2>{app.company_name || 'Partner company'}</h2><p>{app.position}</p><Badge value={app.status} />{app.acceptance_letter_status && app.acceptance_letter_status !== 'verified' && <small> · Acceptance Letter required</small>}<Term year={app.academic_year} semester={app.semester} /></div><button onClick={() => setParams({ id: app.id })}>View progress</button></article>) : <Empty>No applications yet. Prepare your résumé to get started.</Empty>}<Pagination page={page} total={state.data?.total || 0} change={setPage} /></section>}{id && detail.loading && <Loading />}{detail.data && <section className="sw-card"><div className="sw-section-head"><h2>{detail.data[0].company_name} · {detail.data[0].position}</h2><button disabled={action.busy} onClick={() => setParams({})}>Close details</button></div><ApplicationFlow stage={detail.data[1].stage} combined={detail.data[1].endorsement.combined} historical={!detail.data[1].is_current_term} onRefresh={detail.refresh} /><InternshipStartPanel schedule={detail.data[1].start_schedule} />{detail.data[1].acceptance_letter && <AcceptanceLetterPanel key={id} id={id!} role="student" letter={detail.data[1].acceptance_letter} readOnly={!detail.data[1].is_current_term} refresh={() => { detail.refresh(); state.refresh() }} />}{!detail.data[1].is_current_term && <p className="sw-notice">Historical academic term. This record is read-only.</p>}{detail.data[0].feedback && <p>Feedback: {detail.data[0].feedback}</p>}{detail.data[1].endorsement.review_notes && <p>Endorsement review: {detail.data[1].endorsement.review_notes}</p>}<div className="sw-actions">{detail.data[0].signed_placement_letter_available && <button disabled={action.busy} onClick={() => setPreview({ path: `/applications/${filePath(id!)}/attachments/placement_letter`, name: "Signed placement letter.pdf" })}>View signed placement letter</button>}{!detail.data[1].endorsement.combined && <StudentLink to="documents?type=endorsement_letter">Endorsement letter</StudentLink>}{(!detail.data[1].acceptance_letter || detail.data[1].acceptance_letter.status === 'verified') && <StudentLink to="pre-deployment">Pre-deployment checklist</StudentLink>}{[...(detail.data[0].resume_id ? ['resume'] : []), ...(detail.data[0].application_letter_id ? ['application_letter'] : [])].map(kind => <button key={kind} disabled={action.busy} onClick={() => setPreview({ path: `/applications/${filePath(id!)}/attachments/${kind}`, name: human(kind) })}>View submitted {human(kind)}</button>)}</div>{detail.data[1].is_current_term && ['pending', 'reviewing', 'endorsed', 'interview'].includes(detail.data[0].status) && <button className="sw-danger" disabled={action.busy} onClick={() => { if (window.confirm('Withdraw this application?')) void action.run(() => studentWrite(`/applications/${filePath(id!)}/withdraw`), 'Application withdrawn.') }}>Withdraw application</button>}</section>}{preview && <FilePreview {...preview} close={() => setPreview(null)} />}</>
+  return <><ActivityViewed categories={['applications']} revision={state.data?.items.map(app => `${app.id}:${app.status}`).join('|')} ready={Boolean(state.data) && !state.loading} recordIds={state.data?.items.map(app => app.id) || []} /><Heading title="Your applications" description="A step-by-step view from application to approved deployment." /><Notice error={state.error || detail.error || action.error} message={action.message} />{state.loading ? <Loading /> : <section className="sw-card">{state.data?.items.length ? state.data.items.map(app => <article className="sw-document" key={app.id}><div><h2>{app.company_name || 'Partner company'}</h2><p>{app.position}</p><Badge value={app.status} />{app.acceptance_letter_status && app.acceptance_letter_status !== 'verified' && <small> · Acceptance Letter required</small>}<Term year={app.academic_year} semester={app.semester} /></div><button onClick={() => setParams({ id: app.id })}>View progress</button></article>) : <Empty>No applications yet. Prepare your résumé to get started.</Empty>}<Pagination page={page} total={state.data?.total || 0} change={setPage} /></section>}{id && detail.loading && <Loading />}{detail.data && <section className="sw-card"><div className="sw-section-head"><h2>{detail.data[0].company_name} · {detail.data[0].position}</h2><button disabled={action.busy} onClick={() => setParams({})}>Close details</button></div><ApplicationFlow stage={detail.data[1].stage} combined={detail.data[1].endorsement.combined} historical={!detail.data[1].is_current_term} onRefresh={detail.refresh} /><InternshipStartPanel schedule={detail.data[1].start_schedule?.status === 'confirmed' ? detail.data[1].start_schedule : null} />{detail.data[1].acceptance_letter && <AcceptanceLetterPanel key={id} id={id!} role="student" letter={detail.data[1].acceptance_letter} readOnly={!detail.data[1].is_current_term} refresh={() => { detail.refresh(); state.refresh() }} />}{!detail.data[1].is_current_term && <p className="sw-notice">Historical academic term. This record is read-only.</p>}{detail.data[0].feedback && <p>Feedback: {detail.data[0].feedback}</p>}{detail.data[1].endorsement.review_notes && <p>Endorsement review: {detail.data[1].endorsement.review_notes}</p>}<div className="sw-actions">{detail.data[0].signed_placement_letter_available && <button disabled={action.busy} onClick={() => setPreview({ path: `/applications/${filePath(id!)}/attachments/placement_letter`, name: "Signed placement letter.pdf" })}>View signed placement letter</button>}{!detail.data[1].endorsement.combined && <StudentLink to="documents?type=endorsement_letter">Endorsement letter</StudentLink>}{detail.data[0].status === 'accepted' && !['pre_deployment', 'deployment_approval'].includes(detail.data[1].stage) && <StudentLink to="pre-deployment">Pre-deployment checklist</StudentLink>}{[...(detail.data[0].resume_id ? ['resume'] : []), ...(detail.data[0].application_letter_id ? ['application_letter'] : [])].map(kind => <button key={kind} disabled={action.busy} onClick={() => setPreview({ path: `/applications/${filePath(id!)}/attachments/${kind}`, name: human(kind) })}>View submitted {human(kind)}</button>)}</div>{detail.data[1].is_current_term && ['pending', 'reviewing', 'endorsed', 'interview'].includes(detail.data[0].status) && <button className="sw-danger" disabled={action.busy} onClick={() => { if (window.confirm('Withdraw this application?')) void action.run(() => studentWrite(`/applications/${filePath(id!)}/withdraw`), 'Application withdrawn.') }}>Withdraw application</button>}</section>}{preview && <FilePreview {...preview} close={() => setPreview(null)} />}</>
 }
 export function StudentPlacements() {
   const [page, setPage] = useState(1), [selected, setSelected] = useState<string | null>(null), [reason, setReason] = useState('')

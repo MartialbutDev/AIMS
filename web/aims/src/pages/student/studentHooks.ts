@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { SubmissionUnconfirmedError, type StudentFeedback } from '../../services/studentService'
 import { ApiResponseError } from '../../services/apiClient'
 
-export const human = (value?: string | null) => value === 'application_letter' ? 'Letter of Intent' : (value || 'Not available').replace(/_/g, ' ')
+export const human = (value?: string | null) => value === 'application_letter' ? 'Application Letter' : (value || 'Not available').replace(/_/g, ' ')
 export const errorText = (error: unknown) => error instanceof Error ? error.message : 'The request could not be completed. Please try again.'
 export const localDate = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` }
 export const localTime = () => new Date().toTimeString().slice(0, 8)

@@ -132,7 +132,7 @@ class DocumentVersionTests(unittest.TestCase):
     def test_pending_requirement_does_not_block_deployment_checklist(self):
         for kind in DeploymentService.REQUIRED_DOCUMENTS:self.doc(kind.value,kind)
         self.doc('new-waiver',DocumentType.WAIVER,'pending',days=0)
-        deployment=type('Deployment',(),{'student_id':'s1','academic_year':YEAR,'semester':SEMESTER})()
+        deployment=type('Deployment',(),{'application_id':'fixture-application','student_id':'s1','academic_year':YEAR,'semester':SEMESTER})()
         checklist = DeploymentService.get_checklist(self.db, deployment)
         self.assertTrue(checklist['ready_for_deployment'])
         contract = next(item for item in checklist['items'] if item['document_type'] == 'internship_contract')

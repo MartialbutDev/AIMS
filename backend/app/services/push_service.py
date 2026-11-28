@@ -11,10 +11,11 @@ from app.models.notification_settings import NotificationSettings
 from app.models.user import User
 from app.services.notification_scope import destinations, value
 from app.services.onboarding_notifications import onboarding_message
+from app.services import company_requests, document_deadlines
 from app.services.internship_reminders import REMINDERS, SOURCE, reminder_is_current
 
 logger = logging.getLogger(__name__)
-ROUTES = {'/(student)/completion','/(student)/documents','/(student)/dtr','/(student)/journals','/(student)/applications','/(student)/applications/direct-placements','/(student)/notifications','/(student)/documents/templates','/(student)/pre-deployment','/onboarding'}
+ROUTES = {'/(student)/completion','/(student)/documents','/(student)/dtr','/(student)/journals','/(student)/applications','/(student)/applications/new','/(student)/applications/direct-placements','/(student)/notifications','/(student)/documents/templates','/(student)/pre-deployment','/onboarding'}
 
 def expo_request(path, payload):
     headers = {'Content-Type':'application/json', 'Accept':'application/json'}
@@ -148,6 +149,8 @@ def phone_preview(notification):
 
     if source == SOURCE:
         reminder = data.get('reminder_kind')
+        if reminder == document_deadlines.REMINDER_KIND and (preview := document_deadlines.phone_preview(data)):
+            return preview
         if isinstance(reminder, str) and reminder in REMINDERS:
             return REMINDERS[reminder].title, REMINDERS[reminder].message
     if 'campaign_id' in data:
@@ -156,8 +159,10 @@ def phone_preview(notification):
         return REMINDER_PREVIEWS[kind]
     if source == 'onboarding':
         return onboarding_message(data.get('document_kind'), status)
+    if source == 'company_request' and status in company_requests.MESSAGES:
+        return company_requests.MESSAGES[status]
     if source == 'deployment' and status == 'deployed':
-        return ('Internship deployment approved', 'Check your placement details in AIMS.')
+        return ('Internship start confirmed', 'Open AIMS to see your confirmed date and reporting instructions.')
     if source == 'completion' and value(data.get('action')) == 'completed':
         return ('Internship completion approved', 'View your completed record in AIMS.')
     if kind == 'document' and value(data.get('action')) == 'approval_revoked':

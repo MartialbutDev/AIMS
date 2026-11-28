@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import Boolean, Column, create_engine, false, inspect
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -77,7 +77,13 @@ class DirectPlacementTests(unittest.TestCase):
         for p in reversed(self.patches):p.stop()
 
     def as_user(self,id,role):self.actor=SimpleNamespace(id=id,role=role)
-    def propose(self,**changes):return self.client.post('/direct',json={**self.payload,**changes})
+    def propose(self, *, legacy=True, **changes):
+        response = self.client.post('/direct', json={**self.payload, **changes})
+        if legacy and response.status_code == 201:
+            # These fixtures exercise proposals already on file at the cutover.
+            self.db.get(Placement, response.json()['id']).combined_letter_required = False
+            self.db.commit()
+        return response
     def decision(self,id,decision='acknowledge',reason=''):
         self.as_user('s1',UserRole.STUDENT)
         return self.client.post(f'/direct/{id}/student-decision',json={'decision':decision,'reason':reason})
@@ -278,6 +284,9 @@ class DirectPlacementTests(unittest.TestCase):
         with self.engine.begin() as connection:
             with Operations.context(MigrationContext.configure(connection)):
                 migration.upgrade();self.assertTrue(inspect(connection).has_table('direct_placements'));migration.downgrade();migration.upgrade()
+                Operations(MigrationContext.configure(connection)).add_column(
+                    'direct_placements', Column('combined_letter_required', Boolean, nullable=False, server_default=false())
+                )
         self.assertEqual(self.propose().status_code,201)
         with self.engine.begin() as connection:
             with Operations.context(MigrationContext.configure(connection)):

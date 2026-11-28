@@ -170,30 +170,3 @@ class StudentDocumentFeedbackTests(unittest.TestCase):
         self.assert_safe(result.json())
         self.assertIn('Please upload the complete form.', [item['notes'] for item in result.json()])
 
-    def _upload_orientation(self, outcome):
-        from app.models.student_onboarding import StudentOnboarding
-        record = self.db.query(StudentOnboarding).filter_by(student_id='s1').one()
-        self.db.get(StudentOnboardingSubmission, record.orientation_submission_id).review_status = 'rejected'
-        self.db.commit()
-        folder = Path(self.f.tmp.name)
-        file = folder / 'private-orientation.pdf'; file.write_bytes(b'fixture')
-        inspection = {'text': 'Orientation Certificate Alex Rivera', 'ocr_error': None, 'full_content_checked': True, 'identification': {'status': 'matched', 'message': INTERNAL, 'method': 'internal-rule'}}
-        with patch.object(onboarding, 'ASSET_ROOT', folder), patch.object(onboarding, '_save_private_upload', new=AsyncMock(return_value=(file, 'application/pdf'))), patch.object(onboarding, 'inspect_upload', return_value=inspection), patch.object(onboarding, 'validate_orientation', return_value={'automatic_result': outcome, 'message': INTERNAL, 'reasons': [INTERNAL], 'checks': {'synthetic': True}, 'details': {'diagnostic': INTERNAL}}):
-            return self.client.post('/onboarding/orientation', files={'file': ('orientation.pdf', b'fixture', 'application/pdf')})
-
-    def test_onboarding_upload_success_response_omits_internal_results(self):
-        result = self._upload_orientation('needs_review')
-        self.assertEqual(result.status_code, 200, result.text)
-        self.assert_safe(result.json())
-        self.assertEqual(result.json()['orientation']['review_status'], 'pending_review')
-        self.assertIn('student_feedback', result.json()['orientation'])
-        row = self.db.get(StudentOnboardingSubmission, result.json()['orientation']['id'])
-        self.assertEqual(row.validation_result['message'], INTERNAL)
-
-    def test_onboarding_rejection_error_does_not_echo_internal_reasons(self):
-        before = self.db.query(StudentOnboardingSubmission).count()
-        result = self._upload_orientation('mismatch')
-        self.assertEqual(result.status_code, 422, result.text)
-        self.assertNotIn(INTERNAL, result.text)
-        self.assertIn('clear, complete copy', result.json()['detail'])
-        self.assertEqual(self.db.query(StudentOnboardingSubmission).count(), before)

@@ -1,3 +1,4 @@
+import { DeploymentApprovalPanel } from '../coordinator/DeploymentApprovalPanel'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -23,7 +24,6 @@ function stage(p: DirectPlacement) {
   if (p.application_status === 'accepted') return 'Pre-deployment requirements'
   return 'Awaiting company decision'
 }
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 export function DirectPlacementsPage({ role }: { role: UserRole }) {
   const [result, setResult] = useState<{ items: DirectPlacement[]; total: number; limit: number } | null>(null)
@@ -31,7 +31,7 @@ export function DirectPlacementsPage({ role }: { role: UserRole }) {
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [page, setPage] = useState(1), [revision, setRevision] = useState(0)
   const [options, setOptions] = useState<PlacementOptions | null>(null), [studentSearch, setStudentSearch] = useState(''), [companySearch, setCompanySearch] = useState('')
   const [creating, setCreating] = useState(false), [draft, setDraft] = useState(blank), [newCompany, setNewCompany] = useState(false)
-  const [notes, setNotes] = useState(''), [linkedCompany, setLinkedCompany] = useState(''), [cancelReason, setCancelReason] = useState(''), [deploymentDate, setDeploymentDate] = useState(today)
+  const [notes, setNotes] = useState(''), [linkedCompany, setLinkedCompany] = useState(''), [cancelReason, setCancelReason] = useState('')
   const [forwarding, setForwarding] = useState(false)
   const sequence = useRef(0), editor = useRef<HTMLDivElement>(null)
   const canPropose = role === 'coordinator' || role === 'dean'
@@ -67,7 +67,6 @@ export function DirectPlacementsPage({ role }: { role: UserRole }) {
   }
   const active = selected && ['pending','released'].includes(selected.status)
   const started = selected?.deployment && ['deployed','completed'].includes(selected.deployment.status)
-  const readyToConfirm = role === 'coordinator' && active && !started && selected?.coordinator_ready && selected?.partnership_ready && selected?.application_status === 'accepted' && selected?.deployment?.checklist?.ready_for_deployment
   const canClear = selected?.company_id ? selected.moa.ready : options?.companies.find(c => c.id === linkedCompany)?.moa_ready
   return <div className="dp-workspace">
     <header className="dp-hero"><div><h1>{role === 'career_center' ? 'Partnership review.' : 'Direct company placement.'}</h1><p>{role === 'career_center' ? 'Verify company records and MOA readiness before proposed placements move forward.' : 'Arrange placements through direct coordination while keeping student acknowledgement, company acceptance and school approval accountable.'}</p></div><Icon name="briefcase" size={42} /></header>
@@ -93,7 +92,7 @@ export function DirectPlacementsPage({ role }: { role: UserRole }) {
         <details className="dp-moa"><summary>MOA readiness checks</summary>{selected.moa.checks.map(check => <p key={check.label}><Icon name={check.passed ? 'check' : 'clock'} size={14} />{check.label}</p>)}</details>
         {role === 'career_center' && active && !started && <form className="dp-form dp-action" onSubmit={e => { e.preventDefault(); void act(() => service.review(selected.id, 'clear', selected.company_id || linkedCompany || null, notes), 'Partnership clearance recorded.') }}><h3>Partnership decision</h3><p className="dp-muted">Update the verified company and signed MOA dates in <a href="/career-center/companies">Companies</a> first. Clearance cannot bypass missing or expired agreements.</p>{!selected.company_id && <><label>Find registered company<input value={companySearch} maxLength={100} onChange={e => setCompanySearch(e.target.value)} /></label><label>Link matching legal company<select required value={linkedCompany} onChange={e => setLinkedCompany(e.target.value)}><option value="">Choose matching company</option>{options?.companies.map(c => <option key={c.id} value={c.id}>{c.name} · {c.moa_ready ? 'Current MOA' : 'Needs MOA'}</option>)}</select></label></>}
           <label>Review notes<textarea required minLength={15} maxLength={2000} rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></label><div className="dp-actions"><button className="dp-primary" disabled={busy || !canClear}>Clear partnership</button><button className="dp-secondary" type="button" disabled={busy || notes.trim().length < 15} onClick={() => void act(() => service.review(selected.id, 'return', null, notes), 'Proposal returned for clarification.')}>Return for clarification</button></div></form>}
-        {role === 'coordinator' && active && !started && selected.application_status === 'accepted' && selected.deployment && <form className="dp-form dp-action" onSubmit={e => { e.preventDefault(); if (selected.deployment) void act(() => service.confirm(selected.deployment!.id, deploymentDate), 'Official deployment confirmed.') }}><h3>Academic deployment approval</h3>{selected.deployment.checklist?.items.map(item => <p className="dp-muted" key={item.label}>{item.label}: {human(item.status)}</p>)}<label>Deployment date<input type="date" required max={today()} value={deploymentDate} onChange={e => setDeploymentDate(e.target.value)} /></label><p className="dp-muted">Required documents must be verified. The server rechecks partnership, acknowledgement and company acceptance.</p><button className="dp-primary" disabled={busy || !readyToConfirm}>Confirm official deployment</button></form>}
+        {role === 'coordinator' && active && selected.application_status === 'accepted' && selected.deployment && <DeploymentApprovalPanel key={selected.id} deploymentId={selected.deployment.id} studentId={selected.student_id} studentName={selected.student_name} onChange={() => void select(selected.id)} />}
         {canPropose && active && !started && <details className="dp-cancel"><summary>Cancel this proposal</summary><form className="dp-form" onSubmit={e => { e.preventDefault(); void act(() => service.cancel(selected.id, cancelReason), 'Proposal cancelled. Previous decisions remain in history.') }}><p className="dp-muted">This closes the proposal and any linked pre-deployment record. It cannot transfer a started internship.</p><label>Cancellation reason<textarea required minLength={15} maxLength={2000} rows={3} value={cancelReason} onChange={e => setCancelReason(e.target.value)} /></label><button className="dp-secondary" disabled={busy}>Confirm cancellation</button></form></details>}
         <section className="dp-history"><h3>Decision history</h3>{selected.history?.map(event => <article key={event.id}><strong>{human(event.action)}</strong><small>{event.actor_name} · {new Date(event.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</small>{typeof event.details.reason === 'string' && <p>{event.details.reason}</p>}{typeof event.details.notes === 'string' && <p>{event.details.notes}</p>}</article>)}</section>
       </>}</section>

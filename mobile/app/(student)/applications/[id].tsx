@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTheme } from "../../../src/context/ThemeContext";
 import api from "../../../src/services/api";
+import { openPrivateFile } from "../../../src/services/privateFile.service";
 import { notificationService } from "../../../src/services/notification.service";
 import { ApplicationJourney } from "../../../src/components/ApplicationJourney";
 
@@ -27,6 +28,7 @@ interface ApplicationDetail {
   status: "pending" | "reviewing" | "endorsed" | "interview" | "accepted" | "rejected" | "withdrawn";
   applied_date: string;
   cover_letter?: string;
+  application_letter_id?: string | null;
   feedback?: string;
 }
 
@@ -194,6 +196,15 @@ export default function ApplicationDetailScreen() {
         </View>
 
         <ApplicationJourney applicationId={application.id} />
+
+        {application.application_letter_id && (
+          <TouchableOpacity accessibilityRole="button" style={[styles.infoRow, { backgroundColor: colors.card, minHeight: 44 }]} onPress={() => {
+            void openPrivateFile(`/applications/${encodeURIComponent(application.id)}/attachments/application_letter`, 'document')
+              .catch(() => Alert.alert('Application Letter', 'Could not open the submitted letter. Try again.'));
+          }}>
+            <Text style={[styles.infoText, { color: colors.accent }]}>View submitted Application Letter</Text>
+          </TouchableOpacity>
+        )}
 
         {application.cover_letter && (
           <View style={styles.section}>

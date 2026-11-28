@@ -106,9 +106,15 @@ def capture(db, flush_context, instances):
             if not changed('status'): continue
             status = value(obj.status) or 'pre_deployment'
             if status == 'pre_deployment': continue  # Application acceptance already supplies this alert.
+            title = f'Internship {status}'
+            message = f'{student_name} — internship status is now {status}.'
+            if status == 'deployed' and obj.deployment_date:
+                title = 'Internship start confirmed'
+                start = obj.deployment_date
+                message = f'Confirmed start date for {student_name}: {start:%B} {start.day}, {start.year}. Attendance opens on that date.'
             emit({sid} | staff | scope.deans[sid] | scope.supervisors[obj.company_id], 'application',
-                 f'Internship {status}', f'{student_name} — internship status is now {status}.',
-                 source='deployment', status=status, student_id=sid, deployment_id=obj.id)
+                 title, message, source='deployment', status=status, student_id=sid, deployment_id=obj.id,
+                 start_date=obj.deployment_date.isoformat() if obj.deployment_date else None)
         elif name == 'CoordinatorStudentAssignment':
             if not changed('coordinator_id'): continue
             recipients = {sid, obj.coordinator_id} | scope.deans[sid] | scope.designations[obj.coordinator_id]

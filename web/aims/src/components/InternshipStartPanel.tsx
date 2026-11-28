@@ -6,6 +6,8 @@ export interface InternshipStartSchedule {
   start_date: string
   reporting_instructions: string
   updated_at?: string
+  status?: 'proposed' | 'returned' | 'confirmed'
+  return_reason?: string | null
 }
 
 function dateLabel(date: string) {
@@ -26,13 +28,15 @@ export function InternshipStartPanel({ schedule, save }: {
   return <section className="letter-panel" aria-label="Internship start schedule">
     <header className="letter-panel__heading">
       <span className="letter-panel__icon"><Icon name="clock" size={19} /></span>
-      <h3>Internship start schedule</h3>
+      <h3>{schedule?.status === 'confirmed' ? 'Confirmed internship start' : 'Internship start proposal'}</h3>
     </header>
     {schedule && <div>
       <strong>{dateLabel(schedule.start_date)}</strong>
+      {schedule.status === 'returned' && <p className="letter-panel__error">{schedule.return_reason || 'The coordinator requested a new start date.'}</p>}
+      {schedule.status !== 'confirmed' && schedule.status !== 'returned' && <p className="letter-panel__support">Awaiting coordinator confirmation.</p>}
       {schedule.reporting_instructions && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{schedule.reporting_instructions}</p>}
     </div>}
-    {save && (!editing && schedule ? <button className="letter-panel__button" type="button" onClick={() => setEditing(true)}>Update start schedule</button> :
+    {save && schedule?.status !== 'confirmed' && (!editing && schedule ? <button className="letter-panel__button" type="button" onClick={() => setEditing(true)}>{schedule.status === 'returned' ? 'Revise start date' : 'Update proposed date'}</button> :
       <form className="letter-panel__form" onSubmit={async event => {
         event.preventDefault()
         if (!date || busy) return
@@ -45,12 +49,12 @@ export function InternshipStartPanel({ schedule, save }: {
           setError(error instanceof Error ? error.message : 'Could not save the start schedule.')
         } finally { setBusy(false) }
       }}>
-        <label>Scheduled start date <input required type="date" min={today} value={date} disabled={busy} onChange={event => setDate(event.target.value)} /></label>
+        <label>Proposed start date <input required type="date" min={today} value={date} disabled={busy} onChange={event => setDate(event.target.value)} /></label>
         <label>Reporting instructions (optional) <textarea maxLength={500} value={instructions} disabled={busy} onChange={event => setInstructions(event.target.value)} /></label>
-        <p className="letter-panel__support">AIMS notifies the student and assigned coordinator when you save a new schedule.</p>
-        <button className="letter-panel__button letter-panel__button--primary" type="submit" disabled={busy || !date}>{busy ? 'Saving…' : 'Save start schedule'}</button>
+        <p className="letter-panel__support">The coordinator checks this date before confirming deployment.</p>
+        <button className="letter-panel__button letter-panel__button--primary" type="submit" disabled={busy || !date}>{busy ? 'Saving…' : 'Send proposed date'}</button>
       </form>)}
-    {!save && <p className="letter-panel__support">Attendance is available after coordinator deployment approval.</p>}
+    {schedule?.status === 'confirmed' && <p className="letter-panel__support">Attendance opens on this date in Philippine time.</p>}
     {error && <p className="letter-panel__error" role="alert">{error}</p>}
   </section>
 }

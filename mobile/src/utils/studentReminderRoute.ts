@@ -1,6 +1,7 @@
 const REMINDER_ROUTES = [
   '/(student)/completion',
   '/(student)/applications/direct-placements',
+  '/(student)/applications/new',
   '/(student)/documents',
   '/(student)/documents/templates',
   '/(student)/applications',

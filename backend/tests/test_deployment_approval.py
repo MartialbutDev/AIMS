@@ -177,10 +177,10 @@ class DeploymentApprovalTests(unittest.TestCase):
         self.db.info.update(workflow_notifications=True,notification_actor_id='c1')
         with patch.object(settings,'CURRENT_ACADEMIC_YEAR','2026-2027'),patch.object(settings,'CURRENT_SEMESTER','1'):
             self.assertEqual(self.confirm(deployment).status_code,200)
-            notifications=self.db.query(Notification).filter(Notification.title=='Internship deployed').all()
+            notifications=self.db.query(Notification).filter(Notification.title=='Internship start confirmed').all()
             self.assertEqual({item.user_id for item in notifications},{'s1','hte','dean1'})
             self.assertEqual(self.confirm(deployment).status_code,409)
-            self.assertEqual(self.db.query(Notification).filter(Notification.title=='Internship deployed').count(),len(notifications))
+            self.assertEqual(self.db.query(Notification).filter(Notification.title=='Internship start confirmed').count(),len(notifications))
 
 
 if __name__ == '__main__': unittest.main()

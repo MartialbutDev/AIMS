@@ -18,6 +18,8 @@ export interface DeploymentChecklistItem {
 export interface DeploymentChecklist {
   items: DeploymentChecklistItem[];
   ready_for_deployment: boolean;
+  documents_ready?: boolean;
+  acceptance_letter_status?: 'missing' | 'pending' | 'rejected' | 'verified' | null;
 }
 
 export interface InternshipDeployment {
@@ -31,6 +33,8 @@ export interface InternshipDeployment {
   confirmed_by: string | null;
   confirmed_at: string | null;
   deployment_date: string | null;
+  attendance_available?: boolean;
+  reporting_instructions?: string | null;
   created_at: string;
   company_name?: string | null;
   checklist?: DeploymentChecklist | null;

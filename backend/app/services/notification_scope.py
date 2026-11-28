@@ -68,7 +68,7 @@ def destinations(role, kind, source='workflow'):
         route = {'direct_placement': 'applications/direct-placements',
                  'completion': 'completion',
                  'document_template': 'documents/templates', 'deployment': 'pre-deployment',
-                 'onboarding': 'onboarding'}.get(source, route)
+                 'onboarding': 'onboarding', 'company_request': 'applications/new'}.get(source, route)
         return {'route': '/onboarding' if source == 'onboarding' else f'/(student)/{route}'}
     root = WEB_ROOT.get(role, role)
     page = 'notifications'
@@ -76,6 +76,7 @@ def destinations(role, kind, source='workflow'):
     if source == 'direct_placement' and role in {'coordinator', 'dean', 'career_center'}: page = 'direct-placements'
     elif source == 'document_template' and role == 'coordinator': page = 'document-templates'
     elif source == 'onboarding' and role in {'coordinator', 'admin'}: page = 'document-verification'
+    elif source == 'company_request' and role == 'career_center': page = 'companies'
     elif kind == 'application' and role in {'coordinator', 'career_center', 'hte_supervisor'}: page = 'applications'
     elif kind == 'document' and role == 'coordinator': page = 'document-verification'
     elif kind in {'dtr', 'journal'} and role == 'coordinator': page = 'students'

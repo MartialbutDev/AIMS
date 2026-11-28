@@ -1,3 +1,4 @@
+import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { InternshipStartPanel } from "../../components/InternshipStartPanel"
 import { AcceptanceLetterPanel } from '../../components/AcceptanceLetterPanel'
 import { PlacementLetter } from './PlacementLetter'
@@ -178,6 +179,7 @@ export function ApplicationsPage() {
           <Icon name="arrow" size={16} /> {loading ? 'Refreshing…' : 'Refresh records'}
         </button>
       </header>
+      <CompanyRequestsPanel role="coordinator" />
 
       {error && <div className="co-review-alert co-review-alert--error" role="alert">{error}</div>}
       {notice && <div className="co-review-alert co-review-alert--success" role="status">{notice}</div>}

@@ -16,6 +16,8 @@ from app.models.journal import Journal, JournalStatus
 from app.models.notification import Notification, NotificationType
 from app.models.notification_settings import NotificationSettings
 from app.models.user import User, UserRole
+from app.services import document_deadlines
+from app.services.acceptance_letter import acceptance_state
 from app.services.deployment_service import DeploymentService
 
 PHILIPPINE_TIME = timezone(timedelta(hours=8))
@@ -49,6 +51,10 @@ REMINDERS = {
                        "Weekly journal reminder", "Submit your outstanding weekly journal in AIMS."),
     "missing_documents": Reminder(NotificationType.DOCUMENT, "document_reminders", "/(student)/pre-deployment",
                           "Pre-deployment documents missing", "Check your pre-deployment checklist for missing files."),
+    document_deadlines.REMINDER_KIND: Reminder(NotificationType.DOCUMENT, "document_reminders", "/(student)/documents",
+                                               "Document deadline reminder", "Open Documents to check your upcoming or overdue submissions."),
+    "acceptance_letter": Reminder(NotificationType.DOCUMENT, "document_reminders", "/(student)/pre-deployment",
+                                 "Acceptance Letter reminder", "Upload your company Acceptance Letter or check the review feedback in AIMS."),
 }
 
 
@@ -129,6 +135,7 @@ class AttendanceDay(NamedTuple):
     @property
     def clock_in_block_reason(self) -> str | None:
         return {
+            "not_started": "Attendance opens on your confirmed internship start date.",
             "company_holiday": "Clock-in is unavailable today because your company marked a holiday.",
             "holiday": "Clock-in is unavailable today because your supervisor marked a holiday.",
             "approved_absence": "Clock-in is unavailable today because you have an approved absence.",
@@ -174,8 +181,9 @@ def attendance_day_for_deployment(db, deployment, workday: date) -> AttendanceDa
 
 def _due_period(deployment, schedule, kind, now, exceptions, company_holidays, approved_absences):
     today = now.date()
-    if kind == "missing_documents":
-        if deployment.status != DeploymentStatus.PRE_DEPLOYMENT or not (time(9) <= now.time() < time(20)):
+    if kind in ("missing_documents", "acceptance_letter"):
+        statuses = (DeploymentStatus.PRE_DEPLOYMENT, DeploymentStatus.DEPLOYED) if kind == "acceptance_letter" else (DeploymentStatus.PRE_DEPLOYMENT,)
+        if deployment.status not in statuses or not (time(9) <= now.time() < time(20)):
             return None
         first = local_time(deployment.created_at).date() + timedelta(days=1)
         if today >= first:
@@ -218,11 +226,13 @@ def _due_period(deployment, schedule, kind, now, exceptions, company_holidays, a
 
 
 def _still_needed(db, deployment, kind, period):
-    if kind == "missing_documents":
-        from app.services.deployment_service import DeploymentService
+    if kind in ("missing_documents", "acceptance_letter"):
         application = db.get(Application, deployment.application_id, populate_existing=True)
         if not application or application.status != ApplicationStatus.ACCEPTED:
             return False
+        if kind == "acceptance_letter":
+            letter = acceptance_state(application)
+            return letter is not None and letter["status"] in ("missing", "rejected")
         checklist = DeploymentService.get_checklist(db, deployment)
         return any(item["required"] and item["status"] == "missing" for item in checklist["items"])
 
@@ -247,6 +257,10 @@ def _still_needed(db, deployment, kind, period):
 def reminder_is_current(db, user_id, data, now=None):
     """Recheck an automatic notice at delivery time, including delayed retries."""
     kind = data.get("reminder_kind")
+    if kind == document_deadlines.REMINDER_KIND:
+        year, semester = get_current_academic_term(db)
+        today = local_time(now or datetime.now(timezone.utc)).date()
+        return document_deadlines.reminder_current(db, user_id, data, year, semester, today)
     deployment_id = data.get("deployment_id")
     if not isinstance(kind, str) or kind not in REMINDERS or not isinstance(deployment_id, str):
         return False
@@ -312,10 +326,14 @@ def process_internship_reminders(db, now=None):
 
     company_holidays = _company_holidays_for_days(db, local.date())
     approved_absences = _approved_absences_for_days(db, local.date())
-    count = 0
+    count = document_deadlines.stage_reminders(
+        db, year, semester, local, created_at, SOURCE, REMINDERS[document_deadlines.REMINDER_KIND],
+    )
     for deployment, schedule, preferences in rows:
         exceptions = exceptions_by_deployment.get(deployment.id, {})
         for kind, reminder in REMINDERS.items():
+            if kind == document_deadlines.REMINDER_KIND:
+                continue
             if preferences is not None and not getattr(preferences, reminder.preference):
                 continue
             period = _due_period(deployment, schedule, kind, local, exceptions, company_holidays, approved_absences)
@@ -335,6 +353,7 @@ def process_internship_reminders(db, now=None):
                     "source": SOURCE, "reminder_kind": kind, "period": period.isoformat(),
                     "academic_year": year, "semester": semester, "deployment_id": deployment.id,
                     "route": reminder.route,
+                    **({"web_path": "/student/pre-deployment"} if kind == "acceptance_letter" else {}),
                 }),
             ))
             count += 1

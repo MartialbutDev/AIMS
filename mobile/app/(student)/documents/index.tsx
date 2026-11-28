@@ -29,9 +29,9 @@ import { BASE_URL } from "../../../src/config/env";
 import { SkeletonDocumentList } from "../../../src/components/common/Skeleton";
 
 const documentGroups = [
-  { title: 'Application', types: ['resume'] },
+  { title: 'Application', types: ['resume', 'application_letter'] },
   { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
-  { title: 'Placement and completion records', types: ['application_letter', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
+  { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
 
@@ -100,12 +100,32 @@ const parseDate = (value?: string | null): number => {
   return isNaN(t) ? 0 : t;
 };
 
+interface DocumentDeadline {
+  document_type: string;
+  label: string;
+  due_date: string;
+  status: string;
+  urgency: 'due_soon' | 'overdue' | null;
+}
+
+const deadlineLabels: Record<string, string> = {
+  due_soon: 'Due soon', overdue: 'Overdue', missing: 'Missing', pending: 'Pending review',
+  rejected: 'Needs correction', approval_revoked: 'Needs correction', verified: 'Approved', awaiting_acceptance: 'Awaiting company acceptance',
+};
+
 export default function DocumentsScreen() {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const insets = useSafeAreaInsets();
   const [actionDocument, setActionDocument] = useState<Document | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [deadlines, setDeadlines] = useState<DocumentDeadline[]>([]);
+  const fetchDeadlines = useCallback(async () => {
+    try {
+      const response = await api.get<{ items: DocumentDeadline[] }>('/document-deadlines/my');
+      setDeadlines(response.data.items);
+    } catch { /* Preserve the last verified deadlines if a refresh fails. */ }
+  }, []);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -142,10 +162,11 @@ export default function DocumentsScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void fetchDocuments(); }, [fetchDocuments]));
+  useFocusEffect(useCallback(() => { void fetchDocuments(); void fetchDeadlines(); }, [fetchDocuments, fetchDeadlines]));
 
   const onRefresh = () => {
     setRefreshing(true);
+    void fetchDeadlines();
     fetchDocuments();
   };
 
@@ -439,8 +460,20 @@ export default function DocumentsScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginVertical: 10 }}>{section.title}</Text>}
         ListHeaderComponent={<View style={{ gap: 8, marginBottom: 12 }}>
+          {!!deadlines.length && <View style={{ padding: 14, gap: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+            <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: '700' }}>Submission deadlines</Text>
+            {deadlines.map(item => <View key={item.document_type} style={{ gap: 4 }}>
+              <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{item.label}</Text>
+              <Text style={{ color: colors.textSecondary }}>{deadlineLabels[item.status] ?? 'Check document status'}{item.urgency ? ` · ${deadlineLabels[item.urgency]}` : ''} · Due {new Date(item.due_date + 'T12:00:00Z').toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' })}</Text>
+              {['missing', 'rejected', 'approval_revoked'].includes(item.status) && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => item.document_type === 'acceptance_letter'
+                ? router.push('/(student)/pre-deployment')
+                : router.push({ pathname: '/(student)/documents/upload', params: { type: item.document_type } })}>
+                <Text style={{ color: colors.accent }}>{item.document_type === 'acceptance_letter' ? 'Open Acceptance Letter' : 'Go to upload'}</Text>
+              </TouchableOpacity>}
+            </View>)}
+          </View>}
           <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/applications')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
-            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Application letters</Text>
+            <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Placement and acceptance letters</Text>
             <Text style={{ color: colors.textSecondary, marginTop: 4 }}>View your signed placement letter or check the Acceptance Letter.</Text>
           </TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/completion')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>

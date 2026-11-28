@@ -27,21 +27,12 @@ class ProfileCompletenessTests(unittest.TestCase):
     def request(self, method, token, data=None):
         return getattr(self.client, method)('/auth/me', headers={'Authorization': 'Bearer ' + token}, **({'json': data} if data is not None else {}))
 
-    def test_registration_accepts_male_and_female(self):
-        for index, gender in enumerate(('male', 'female')):
-            payload = dict(first_name='Synthetic', last_name='Student', email=f'profile{index}@example.org', student_id=f'SYNTH-{index}', password='Synthetic-pass-123')
-            payload['gender'] = gender
-            result = self.client.post('/auth/register/student', json=payload)
-            self.assertEqual(result.status_code, 201, result.text)
-            self.assertEqual(result.json()['gender'], gender)
-            self.assertEqual(self.db.get(User, result.json()['id']).gender, gender)
-
-    def test_invalid_registration_writes_nothing(self):
+    def test_public_student_registration_is_closed(self):
         before = self.db.query(User).count()
-        required_fields = dict(first_name='Synthetic', last_name='Student', email='invalid@example.org', student_id='SYNTH-INVALID', password='Synthetic-pass-123')
-        for extra_fields in ({}, {'gender': None}, {'gender': 'unknown'}, {'gender': 'other'}, {'gender': 'prefer_not_to_say'}):
-            response = self.client.post('/auth/register/student', json={**required_fields, **extra_fields})
-            self.assertEqual(response.status_code, 422)
+        result = self.client.post('/auth/register/student', json={
+            'first_name': 'Synthetic', 'last_name': 'Student', 'email': 'roster@example.org',
+            'student_id': '2026000001', 'password': 'Synthetic-pass-123', 'gender': 'female'})
+        self.assertEqual(result.status_code, 410)
         self.assertEqual(self.db.query(User).count(), before)
 
     def test_web_save_mobile_read_and_mobile_edit_web_read(self):

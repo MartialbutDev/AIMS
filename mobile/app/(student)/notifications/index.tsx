@@ -175,7 +175,9 @@ export default function NotificationsScreen() {
           if (reminderRoute) {
             Alert.alert(item.title, item.message, [
               { text: "Close", style: "cancel" },
-              { text: "Open section", onPress: () => router.push(reminderRoute as never) },
+              { text: "Open section", onPress: () => reminderRoute === '/(student)/applications/new'
+                ? router.push({ pathname: reminderRoute, params: { companyRequests: item.id } })
+                : router.push(reminderRoute as never) },
             ]);
           } else { Alert.alert(item.title, item.message); }
         }}

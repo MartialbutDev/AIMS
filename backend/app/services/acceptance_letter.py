@@ -11,8 +11,3 @@ def acceptance_state(application):
         "review_notes": letter.get("review_notes"),
         "submitted_at": letter.get("submitted_at"),
     }
-
-
-def acceptance_pending(application):
-    state = acceptance_state(application)
-    return state is not None and state["status"] != "verified"

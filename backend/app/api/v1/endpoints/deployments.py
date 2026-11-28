@@ -1,8 +1,8 @@
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,8 +12,11 @@ from app.core.assignment_access import (
     get_current_academic_term,
 )
 from app.models.user import User, UserRole
-from app.models.internship_deployment import InternshipDeployment
-from app.services.deployment_service import DeploymentService
+from app.models.application import Application, ApplicationStatus
+from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
+from app.services.deployment_service import DeploymentService, attendance_available, start_schedule_for
+from app.services.notification_scope import NotificationScope
+from app.services.workflow_notifications import enqueue
 
 
 router = APIRouter()
@@ -25,6 +28,7 @@ class ConfirmDeploymentRequest(BaseModel):
 
 def serialize_deployment(db: Session, deployment):
     checklist = DeploymentService.get_checklist(db, deployment)
+    schedule = start_schedule_for(db.get(Application, deployment.application_id), deployment)
 
     return {
         "id": deployment.id,
@@ -37,6 +41,8 @@ def serialize_deployment(db: Session, deployment):
         "confirmed_by": deployment.confirmed_by,
         "confirmed_at": deployment.confirmed_at,
         "deployment_date": deployment.deployment_date,
+        "attendance_available": attendance_available(deployment),
+        "reporting_instructions": schedule["reporting_instructions"] if schedule and schedule.get("status") == "confirmed" else None,
         "checklist": checklist,
     }
 
@@ -158,6 +164,43 @@ def get_deployment(
     )
 
     return serialize_deployment(db, deployment)
+
+
+class ReturnStartDateRequest(BaseModel):
+    expected_start_date: date
+    reason: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/{deployment_id}/return-start-date")
+def return_start_date(deployment_id: str, payload: ReturnStartDateRequest,
+                      db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if current_user.role != UserRole.COORDINATOR:
+        raise HTTPException(403, "Coordinator access required.")
+    identity = db.query(InternshipDeployment.student_id).filter_by(id=deployment_id).first()
+    if identity is None:
+        raise HTTPException(404, "Deployment not found.")
+    db.query(User.id).filter_by(id=identity[0]).with_for_update().one()
+    deployment = db.query(InternshipDeployment).filter_by(id=deployment_id).with_for_update().one()
+    ensure_coordinator_student_access(db, current_user, deployment.student_id,
+        academic_year=deployment.academic_year, semester=deployment.semester, mode="write")
+    application = db.get(Application, deployment.application_id, populate_existing=True)
+    schedule = application.start_schedule if application else None
+    if (deployment.status != DeploymentStatus.PRE_DEPLOYMENT or not application
+            or application.status != ApplicationStatus.ACCEPTED or not schedule
+            or schedule.get("status", "proposed") != "proposed"
+            or schedule.get("start_date") != payload.expected_start_date.isoformat()):
+        raise HTTPException(409, "The start proposal changed. Refresh before returning it.")
+    reason = payload.reason.strip()
+    if not reason:
+        raise HTTPException(422, "Enter a reason for the new date.")
+    application.start_schedule = {**schedule, "status": "returned", "return_reason": reason,
+                                  "updated_at": datetime.now(timezone.utc).isoformat()}
+    scope = NotificationScope(db)
+    enqueue(db, scope.supervisors[deployment.company_id], "application", "Internship start date needs correction",
+            "Open the applicant record to see the coordinator’s feedback and propose a revised start date.",
+            {"source": "application", "application_id": application.id}, scope=scope)
+    db.commit()
+    return {"message": "Start date returned to the company."}
 
 
 @router.post("/{deployment_id}/confirm")

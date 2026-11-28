@@ -7,6 +7,7 @@ from app.api.v1.endpoints import academic_requirements, dtr, company_monitoring,
 from app.core.security import get_current_user
 from app.models.user import User, UserRole
 from app.models.academic_requirement import AcademicRequirementEvent
+from app.models.coordinator_assignment import CoordinatorStudentAssignment
 from app.models.student_onboarding import StudentOnboardingSubmission
 from app.services import academic_requirements as policy
 from app.services.excel_service import ExcelExportService
@@ -37,6 +38,17 @@ class ProgramHourTargetTests(unittest.TestCase):
         body={k:v for k,v in policy.legacy_rules().items() if k in policy.FIELDS}
         body.update(program_requirements=targets,required_hours=None,expected_version=version,reason=reason,activate=True)
         return self.client.put('/academic-requirements',json=body)
+
+    def test_roster_program_supplies_term_target_without_cor(self):
+        assigned = self.db.query(CoordinatorStudentAssignment).filter_by(
+            student_id='s1', academic_year='2026-2027', semester='1'
+        ).one()
+        assigned.roster_program = 'BSCS'
+        self.db.query(StudentOnboardingSubmission).filter_by(student_id='s1', document_kind='cor').delete()
+        self.db.commit()
+        response = self.save({'BSIT': 16, 'BSCS': 24})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(policy.required_hours(self.db, '2026-2027', '1', 's1'), 24)
 
     def test_pending_preserves_approved_hours_and_blocks_completion_across_roles(self):
         result=self.save();self.assertEqual(result.status_code,200,result.text)

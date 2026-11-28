@@ -15,14 +15,14 @@ interface Journey {
   academic_year: string
   semester: string
   endorsement: { sent_at?: string | null; combined?: boolean; ready: boolean; status: string; document_id: string | null; review_notes: string | null }
-  start_schedule?: { start_date: string; reporting_instructions: string } | null
+  start_schedule?: { start_date: string; reporting_instructions: string; status?: 'proposed' | 'returned' | 'confirmed' } | null
   acceptance_letter?: AcceptanceLetterState | null
   checklist: { ready_for_deployment: boolean } | null
 }
 const steps = applicationSteps
-const guidance = Object.fromEntries(['coordinator_letter','upload_endorsement','endorsement_review','coordinator_review','company_review','upload_acceptance','acceptance_review','replace_acceptance','pre_deployment','deployment_approval','deployed','completed'].map(stage => {
+const guidance = Object.fromEntries(['coordinator_letter','upload_endorsement','endorsement_review','coordinator_review','company_review','upload_acceptance','acceptance_review','replace_acceptance','pre_deployment','deployment_approval','start_scheduled','deployed','completed'].map(stage => {
   const state = applicationStep(stage)!
-  return [stage, { step: state.index, title: stage === 'coordinator_letter' ? 'Coordinator prepares the letter' : state.index < steps.length ? steps[state.index] : stage === 'completed' ? 'Internship completed' : 'Deployment approved', description: state.message }]
+  return [stage, { step: state.index, title: stage === 'coordinator_letter' ? 'Coordinator prepares the letter' : stage === 'start_scheduled' ? 'Start date confirmed' : state.index < steps.length ? steps[state.index] : stage === 'completed' ? 'Internship completed' : 'Deployment approved', description: state.message }]
 }))
 
 export function ApplicationJourney({ applicationId }: { applicationId: string }) {
@@ -55,7 +55,7 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
     coordinator_letter: 'WITH YOUR COORDINATOR', upload_endorsement: 'YOUR ACTION', endorsement_review: 'WITH YOUR COORDINATOR',
     coordinator_review: 'WITH YOUR COORDINATOR', company_review: 'WITH THE COMPANY',
     upload_acceptance: 'YOUR ACTION', acceptance_review: 'WITH YOUR COORDINATOR', replace_acceptance: 'YOUR ACTION',
-    pre_deployment: 'YOUR ACTION', deployment_approval: 'WITH YOUR COORDINATOR',
+    pre_deployment: 'YOUR ACTION', deployment_approval: 'WITH YOUR COORDINATOR', start_scheduled: 'START DATE CONFIRMED',
     deployed: 'INTERNSHIP ACTIVE', completed: 'COMPLETED',
   }
   let primaryAction: { label: string; onPress: () => void } | null = null
@@ -64,7 +64,7 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
       label: journey.endorsement.status === 'missing' ? 'Upload endorsement letter' : 'Upload corrected letter',
       onPress: () => router.push({ pathname: '/(student)/documents/upload', params: { type: 'endorsement_letter', applicationId } }),
     }
-  } else if (canAct && journey && ['pre_deployment', 'deployment_approval'].includes(journey.stage) && journey.checklist) {
+  } else if (canAct && journey && ['pre_deployment', 'deployment_approval', 'start_scheduled'].includes(journey.stage) && journey.checklist) {
     primaryAction = { label: 'Open pre-deployment checklist', onPress: () => router.push('/(student)/pre-deployment') }
   } else if (canAct && journey?.stage === 'deployed') {
     primaryAction = { label: 'Open daily attendance', onPress: () => router.push('/(student)/dtr') }
@@ -126,8 +126,8 @@ export function ApplicationJourney({ applicationId }: { applicationId: string })
         </TouchableOpacity>}
       </View>
 
-      {journey.start_schedule && <View style={[styles.feedback, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-        <Text style={[styles.feedbackLabel, { color: colors.textPrimary }]}>Internship start schedule</Text>
+      {journey.start_schedule?.status === 'confirmed' && <View style={[styles.feedback, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+        <Text style={[styles.feedbackLabel, { color: colors.textPrimary }]}>Confirmed internship start</Text>
         <Text style={[styles.body, { color: colors.textPrimary }]}>
           {new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(journey.start_schedule.start_date + 'T00:00:00Z'))}
         </Text>

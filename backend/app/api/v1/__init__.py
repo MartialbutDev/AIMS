@@ -41,6 +41,8 @@ from app.api.v1.endpoints import (
     onboarding,
     dean_coordinators,
     coordinator_reminders,
+    document_deadlines,
+    company_requests,
     student_roster,
     company_monitoring,
     company_access,
@@ -273,6 +275,8 @@ router.include_router(company_monitoring.router, prefix="/company", tags=["Compa
 
 router.include_router(student_roster.router, prefix="/coordinator/student-roster", tags=["Student roster"])
 router.include_router(coordinator_reminders.router, prefix="/coordinator", tags=["Coordinator reminders"])
+router.include_router(document_deadlines.router)
+router.include_router(company_requests.router)
 
 from app.api.v1.endpoints import push
 router.include_router(push.router, prefix="/push", tags=["Device notifications"])

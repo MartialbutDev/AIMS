@@ -9,6 +9,7 @@ from app.core.database import SessionLocal
 from app.models.notification_campaign import NotificationCampaign
 from app.services.notification_campaign_service import deliver_campaign
 from app.services.internship_reminders import process_internship_reminders
+from app.services.company_requests import process_updates as process_company_request_updates
 from app.services.push_service import process_push_deliveries
 
 
@@ -66,6 +67,11 @@ def process_due_notification_campaigns(check_reminders: bool = True) -> int:
             except Exception:
                 db.rollback()
                 logger.exception("Internship reminder check failed")
+            try:
+                process_company_request_updates(db)
+            except Exception:
+                db.rollback()
+                logger.exception("Company request availability check failed")
         # A transport failure must not block the other delivery channel.
         from app.services.notification_email_service import process_email_deliveries
         for worker in (process_push_deliveries, process_email_deliveries):

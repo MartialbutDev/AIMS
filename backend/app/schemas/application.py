@@ -57,6 +57,8 @@ class StartScheduleInput(BaseModel):
 
 class StartScheduleSummary(StartScheduleInput):
     updated_at: datetime
+    status: Literal["proposed", "returned", "confirmed"] = "proposed"
+    return_reason: str | None = None
 
 
 class ApplicationResponse(BaseModel):

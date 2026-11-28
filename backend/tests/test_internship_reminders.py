@@ -210,6 +210,34 @@ class InternshipReminderTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.tick(30, 17), 0)
 
+    def test_acceptance_letter_reminders_continue_after_deployment_until_submitted(self):
+        dep = self.add_deployment()
+        application = self.db.get(Application, dep.application_id)
+        application.acceptance_letter = {}
+        self.db.commit()
+        self.assertEqual(self.tick(16, 9), 0)
+        self.assertEqual(self.tick(17, 9), 1)
+        self.assertEqual(self.tick(18, 9), 0)
+        notice = self.notices()[0]
+        data = json.loads(notice.data)
+        self.assertEqual(notice.title, 'Acceptance Letter reminder')
+        self.assertEqual(push_service.phone_preview(notice)[0], notice.title)
+        self.assertEqual(push_service.notification_route(notice), '/(student)/pre-deployment')
+        self.assertEqual(data['web_path'], '/student/pre-deployment')
+
+        now = datetime(2026, 11, 17, 9, 30, tzinfo=reminders.PHILIPPINE_TIME)
+        self.assertTrue(reminders.reminder_is_current(self.db, dep.student_id, data, now))
+        application.acceptance_letter = {'status': 'pending'}
+        self.db.commit()
+        self.assertFalse(reminders.reminder_is_current(self.db, dep.student_id, data, now))
+        self.assertEqual(self.tick(24, 9), 0)
+        application.acceptance_letter = {'status': 'rejected'}
+        self.db.commit()
+        self.assertEqual(self.tick(24, 9), 1)
+        application.acceptance_letter = {'status': 'verified'}
+        self.db.commit()
+        self.assertEqual(reminders.process_internship_reminders(self.db, datetime(2026, 12, 1, 9, tzinfo=reminders.PHILIPPINE_TIME)), 0)
+
     def test_missing_documents_remind_once_a_week_and_skip_pending_uploads(self):
         dep = self.add_deployment(state=DeploymentStatus.PRE_DEPLOYMENT)
         self.assertEqual(self.tick(16, 9), 0)

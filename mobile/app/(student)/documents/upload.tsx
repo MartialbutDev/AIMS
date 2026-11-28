@@ -29,7 +29,10 @@ interface DocumentType {
   label: string;
 }
 
-const APPLICATION_TYPES: DocumentType[] = [{ value: "resume", label: "Resume/CV" }];
+const APPLICATION_TYPES: DocumentType[] = [
+  { value: "resume", label: "Resume/CV" },
+  { value: "application_letter", label: "Application Letter" },
+];
 const PRE_DEPLOYMENT_TYPES: DocumentType[] = [
   { value: "waiver", label: "Waiver / Consent" },
   { value: "medical_certificate", label: "Medical Certificate" },

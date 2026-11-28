@@ -1,3 +1,4 @@
+import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { IntakeAvailability } from '../../components/CompanyIntakePanel'
 import { MoaFiles } from '../../components/MoaFiles'
 
@@ -525,6 +526,7 @@ export function CompaniesPage({
           </button>
         </div>
       </header>
+      <CompanyRequestsPanel role="career-center" onAddPartner={openCreate} />
 
       {error && (
         <div className="cc-alert cc-alert-error" role="alert">

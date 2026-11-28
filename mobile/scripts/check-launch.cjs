@@ -23,8 +23,8 @@ async function main() {
   for (const scenario of [
     { name: 'fresh install', token: null, seen: null, expected: '/welcome' },
     { name: 'returning signed-out user', token: null, seen: 'seen', expected: '/(auth)/login' },
-    { name: 'existing saved session', token: 'test-token', seen: null, expected: '/onboarding' },
-    { name: 'saved session with preference write failure', token: 'test-token', writeError: true, expected: '/onboarding' },
+    { name: 'existing saved session', token: 'test-token', seen: null, expected: '/(student)/dashboard' },
+    { name: 'saved session with preference write failure', token: 'test-token', writeError: true, expected: '/(student)/dashboard' },
     { name: 'token storage read failure', tokenError: true, expected: '/(auth)/login' },
     { name: 'welcome preference read failure', token: null, seenError: true, expected: '/(auth)/login' },
   ]) {
@@ -51,10 +51,10 @@ async function main() {
       '@react-native-async-storage/async-storage': { getItem: async () => seen, setItem: async (key, value) => { assert.equal(key, '@AIMS_welcome_seen_v1'); seen = value; } },
       'expo-secure-store': { getItemAsync: async () => token },
     });
-    assert.equal(await service.finishWelcome(), token ? '/onboarding' : '/(auth)/login');
+    assert.equal(await service.finishWelcome(), token ? '/(student)/dashboard' : '/(auth)/login');
     assert.equal(seen, 'seen');
-    assert.equal(await service.resolveLaunchDestination(), token ? '/onboarding' : '/(auth)/login');
-    console.log(`PASS: finished/skipped tour persists without bypassing ${token ? 'student onboarding' : 'sign-in'}`);
+    assert.equal(await service.resolveLaunchDestination(), token ? '/(student)/dashboard' : '/(auth)/login');
+    console.log(`PASS: finished/skipped tour persists without bypassing ${token ? 'the signed-in student dashboard' : 'sign-in'}`);
   }
   const storageFailure = load('src/services/welcome.service.ts', {
     '@react-native-async-storage/async-storage': { setItem: async () => { throw Error('unavailable'); } },

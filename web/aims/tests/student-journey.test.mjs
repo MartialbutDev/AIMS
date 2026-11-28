@@ -12,7 +12,7 @@ const documents = () => ['resume', 'application_letter'].map(type => ({ ...term,
 const journey = stage => ({ ...term, stage, is_current_term: true })
 
 test('five internship stages are ordered separately from hour percentages', () => {
-  assert.deepEqual(internshipSteps, ['Onboarding', 'Application', 'Pre-deployment', 'Internship', 'Completion'])
+  assert.deepEqual(internshipSteps, ['Account setup', 'Application', 'Pre-deployment', 'Internship', 'Completion'])
 })
 test('unapproved onboarding stays first even when other records exist', () => {
   const value = studentJourney(snapshot({ onboarding: { eligible: false, onboarding_approved: false, orientation: null, cor: null }, deployment: deployment('completed') }))
@@ -26,13 +26,13 @@ test('pending/rejected COR and development shortcuts do not complete onboarding'
   const state = onboarding(); state.onboarding_approved = false; state.development_onboarding_bypass = true
   assert.equal(studentJourney(snapshot({ onboarding: state })).current, 0)
 })
-test('application starts with current approved resume and application letter', () => {
+test('application starts with a current approved resume', () => {
   assert.equal(studentJourney(snapshot()).path, 'documents')
   assert.equal(studentJourney(snapshot({ documents: documents() })).path, 'companies')
   assert.equal(studentJourney(snapshot({ documents: documents().map(doc => ({ ...doc, academic_year: '2025-2026' })) })).path, 'documents')
 })
 test('application handoffs point to endorsement or the saved application', () => {
-  for (const stage of ['upload_endorsement', 'endorsement_review', 'coordinator_review', 'company_review']) {
+  for (const stage of ['upload_endorsement', 'endorsement_review', 'coordinator_letter', 'coordinator_review', 'company_review']) {
     const value = studentJourney(snapshot({ applications: [app()], applicationJourney: journey(stage) }))
     assert.equal(value.current, 1)
     assert.equal(value.path, stage === 'upload_endorsement' ? 'documents?type=endorsement_letter' : 'applications?id=application')
@@ -92,4 +92,19 @@ test('cancelled deployments cannot appear as an ongoing internship', () => {
 test('missing completion data and term rollover cannot fabricate progress', () => {
   assert.throws(() => studentJourney(snapshot({ deployment: deployment() })), /unavailable/)
   assert.throws(() => studentJourney(snapshot({ applications: [app()], applicationJourney: { ...journey('company_review'), is_current_term: false } })), /Refresh/)
+})
+
+
+test('a confirmed future start date keeps attendance unavailable', () => {
+  const value = studentJourney(snapshot({ deployment: { ...deployment(), attendance_available: false } }))
+  assert.equal(value.current, 2)
+  assert.equal(value.path, 'pre-deployment')
+})
+
+test('accepted placements advance to pre-deployment while acceptance evidence is outstanding', () => {
+  for (const stage of ['upload_acceptance', 'acceptance_review', 'replace_acceptance']) {
+    const value = studentJourney(snapshot({ applications: [app('accepted')], applicationJourney: journey(stage) }))
+    assert.equal(value.current, 2)
+    assert.equal(value.path, 'pre-deployment')
+  }
 })

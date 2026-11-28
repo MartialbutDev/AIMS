@@ -1,0 +1,23 @@
+.company-requests {
+  margin-block: 1rem;
+  border: 1px solid #dce1ec;
+  border-radius: 12px;
+  background: var(--card, #fff);
+  color: var(--text, #141936);
+}
+.company-requests > summary { padding: 1rem 1.25rem; font-weight: 700; }
+.company-requests summary { cursor: pointer; }
+.company-requests-body { display: grid; gap: .875rem; padding: 0 1.25rem 1.25rem; }
+.company-requests :is(h3, h4, p) { margin: 0; overflow-wrap: anywhere; }
+.company-request-heading, .company-request-actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.company-request-actions { justify-content: flex-start; }
+.company-request-record { display: grid; gap: .65rem; border: 1px solid #dce1ec; padding: 1rem; border-radius: 10px; }
+.company-request-record > button, .company-requests-body > button { justify-self: start; }
+.company-request-record details > :not(summary) { margin-top: .65rem; }
+.company-request-status { padding: .35rem .6rem; border-radius: 6px; background: #fff1bf; color: #24203d; font-size: .8rem; font-weight: 650; }
+.company-request-form { display: grid; gap: .75rem; justify-items: start; }
+.company-request-form fieldset { width: 100%; min-width: 0; padding: 0; margin: 0; border: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.company-request-form fieldset > div { display: grid; gap: .65rem; justify-items: start; }
+.company-request-form label { width: 100%; display: grid; gap: .35rem; font-size: .875rem; font-weight: 600; }
+.company-request-form :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-height: 42px; padding: .55rem .75rem; border: 1px solid #b5bfd2; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 400; }
+.company-request-wide { grid-column: 1 / -1; }

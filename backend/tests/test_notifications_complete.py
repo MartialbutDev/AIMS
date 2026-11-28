@@ -167,7 +167,7 @@ class NotificationTests(unittest.TestCase):
             ('document', {'source': 'onboarding', 'status': 'rejected'},
              'Onboarding needs attention', '/onboarding'),
             ('application', {'source': 'deployment', 'status': 'deployed'},
-             'Internship deployment approved', '/(student)/pre-deployment'),
+             'Internship start confirmed', '/(student)/pre-deployment'),
             ('system', {'source': 'completion', 'action': 'completed'},
              'Internship completion approved', '/(student)/completion'),
             ('dtr', {'source': 'coordinator_reminder'}, 'Attendance reminder', '/(student)/dtr'),
@@ -232,7 +232,7 @@ class NotificationTests(unittest.TestCase):
         self.as_user('c1'); response = self.client.post('/direct', json=self.payload); self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(self.targets(), {'s1', 'dean1'})
         self.clear(); self.as_user('s1'); response = self.client.post('/direct/'+response.json()['id']+'/student-decision', json={'decision': 'acknowledge', 'reason': ''}); self.assertEqual(response.status_code, 200, response.text)
-        self.assertTrue({'c1', 'dean1', 'hte'} <= self.targets()); self.assertNotIn('hte2', self.targets())
+        self.assertTrue({'c1', 'dean1'} <= self.targets()); self.assertFalse({'hte', 'hte2'} & self.targets())
 
     def test_no_moa_proposal_notifies_career_center(self):
         self.as_user('c1'); response = self.client.post('/direct', json={**self.payload, 'company_id': 'pending'}); self.assertEqual(response.status_code, 201, response.text)

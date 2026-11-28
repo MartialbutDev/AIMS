@@ -113,6 +113,8 @@ def checklist(db, obj, case=None):
         {'key':'journals', 'label':'At least one journal, with all term journals approved', 'met': bool(journals) and all(value(j.status) == 'approved' for j in journals)},
         {'key':'documents', 'label':'Existing pre-deployment requirements verified', 'met': docs['ready_for_deployment']},
     ]
+    if (acceptance := docs['acceptance_letter_status']) is not None:
+        items.append({'key':'acceptance_letter', 'label':'Company Acceptance Letter verified', 'met':acceptance == 'verified'})
     from app.models.dtr_correction import DTRCorrection
     items.append({'key':'corrections','label':'No unresolved attendance time corrections','met':db.query(DTRCorrection.id).filter(DTRCorrection.deployment_id==obj.id,DTRCorrection.status.in_(['company_review','coordinator_review'])).first() is None})
     academic_ready = all(i['met'] for i in items)

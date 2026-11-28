@@ -19,7 +19,7 @@ COPY = {
     'orientation': ('orientation certificate', 'We couldn’t confirm that this certificate is for your internship orientation. A reviewer will check it.', None),
     'cor': ('COR', 'We couldn’t confirm your registration details. A reviewer will check your COR.', None),
     'resume': ('résumé or CV', 'We couldn’t confirm the details on your résumé. Your coordinator will review it.', 'This file doesn’t appear to be a résumé or CV. Upload your current résumé or CV.'),
-    'application_letter': ('letter of intent', 'We couldn’t confirm that this is an internship letter of intent. Your coordinator will review it.', 'This file doesn’t appear to be an internship letter of intent. Upload the letter you prepared to apply for an internship.'),
+    'application_letter': ('application letter', 'We couldn’t confirm that this is an internship application letter. Your coordinator will review it.', 'This file doesn’t appear to be an internship application letter. Upload the letter you prepared to apply for an internship.'),
     'internship_plan': ('internship plan', 'We couldn’t confirm the planned internship activities. Your coordinator will review the file.', 'This file doesn’t appear to be an internship plan. Upload the plan that lists your proposed internship activities.'),
     'waiver': ('waiver or consent form', 'Your coordinator will review your waiver or consent form before deployment.', 'This file doesn’t appear to be a waiver or consent form. Upload your internship waiver or consent form.'),
     'medical_certificate': ('medical certificate', 'Your coordinator will review your medical certificate.', 'This file doesn’t appear to be a medical certificate. Upload the complete certificate from your healthcare provider.'),

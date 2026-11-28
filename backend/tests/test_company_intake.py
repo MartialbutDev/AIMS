@@ -224,6 +224,9 @@ class CompanyIntakeTests(unittest.TestCase):
         submitted = self.client.post('/applications/', json=body)
         self.assertEqual(submitted.status_code, 201, submitted.text)
         application_id = submitted.json()['id']
+        # Exercise the earlier endorsement route across an MOA renewal.
+        self.db.get(Application, application_id).placement_letter = None
+        self.db.commit()
         path = '/applications/' + application_id
 
         set_expiry(-1)

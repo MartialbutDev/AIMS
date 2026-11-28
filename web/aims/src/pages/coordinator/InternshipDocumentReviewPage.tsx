@@ -11,6 +11,7 @@ import {
   type CoordinatorInternshipDocument,
 } from '../../services/coordinatorService'
 
+import { DocumentDeadlinePanel } from './DocumentDeadlinePanel'
 import './document-verification.css'
 
 type ReviewAction = 'verified' | 'rejected' | 'revoked'
@@ -35,7 +36,7 @@ function displayDate(value: string | null | undefined): string {
 function documentName(type: string): string {
   const labels: Record<string, string> = {
     resume: 'Resume / CV',
-    application_letter: 'Letter of Intent',
+    application_letter: 'Application Letter',
     waiver: 'Waiver',
     medical_certificate: 'Medical Certificate',
     internship_plan: 'Internship Plan',
@@ -247,6 +248,7 @@ export function InternshipDocumentReviewPage() {
         </button>
       </header>
 
+      <DocumentDeadlinePanel />
       <div className="dv-stats">
         <strong>{documents.length}</strong>
         <span>

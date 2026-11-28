@@ -4,7 +4,7 @@ interface Onboarding { onboarding_required?: boolean; eligible: boolean; onboard
 interface Document extends Partial<RequirementTerm> { id?: string; type: string; verification_status: string; version_status?: string; is_current_approved?: boolean; created_at?: string }
 interface Application extends RequirementTerm { id: string; status: string; applied_date: string }
 interface ChecklistItem { document_type: string; label: string; required: boolean; status: string }
-interface Deployment extends RequirementTerm { id: string; application_id: string; status: string; checklist?: { items: ChecklistItem[]; ready_for_deployment: boolean } | null }
+interface Deployment extends RequirementTerm { id: string; application_id: string; status: string; attendance_available?: boolean; checklist?: { items: ChecklistItem[]; ready_for_deployment: boolean; acceptance_letter_status?: string | null } | null }
 interface Completion extends RequirementTerm {
   deployment_id: string; status: string; company_name?: string; approved_at?: string | null; company_confirmation?: unknown
   checklist?: { approved_hours?: number; required_hours: number | null; ready_to_request: boolean; dtr_count: number; journal_count: number; items: { key: string; label: string; met: boolean }[] }
@@ -14,7 +14,7 @@ export interface RequirementInput {
   applicationJourney?: { stage?: string; is_current_term: boolean; endorsement: { ready: boolean; status: string; combined?: boolean } } | null;
   completion?: Completion | null; placements?: (RequirementTerm & { status: string })[]
 }
-export type RequirementStatus = 'Missing' | 'Pending review' | 'Approved' | 'Rejected' | 'Not started' | 'Needs attention' | 'Provided' | 'Upcoming'
+export type RequirementStatus = 'Missing' | 'Not uploaded' | 'Pending review' | 'Approved' | 'Rejected' | 'Not started' | 'Needs attention' | 'Provided' | 'Upcoming'
 export interface RequirementRow { key: string; label: string; status: RequirementStatus; note?: string }
 export interface RequirementPlan { title: string; note: string; rows: RequirementRow[]; action: { label: string; path: string; type?: string; applicationId?: string } }
 const sameTerm = (row: Partial<RequirementTerm>, term?: RequirementTerm) => !!term && row.academic_year === term.academic_year && row.semester === term.semester
@@ -59,6 +59,10 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
   const deploymentStatus = deployment?.status.toLowerCase()
   if (deploymentStatus === 'completed') return { title: 'Internship completed', note: 'Your internship records are read-only.', rows: [], action: { label: 'View archive', path: 'completion' } }
   if (deploymentStatus === 'cancelled') return { title: 'Deployment cancelled', note: 'Contact your coordinator for your next step.', rows: [], action: { label: 'View deployment', path: 'pre-deployment' } }
+  if (deploymentStatus === 'deployed' && deployment?.attendance_available === false) return {
+    title: 'Start date confirmed', note: 'Attendance opens on the confirmed start date.', rows: [],
+    action: { label: 'View start date', path: 'pre-deployment' },
+  }
   if (deploymentStatus === 'deployed') {
     const completion = input.completion
     if (!completion || completion.deployment_id !== deployment!.id || !sameTerm(completion, input.term) || !completion.checklist) throw new Error('Completion checklist unavailable.')
@@ -79,17 +83,15 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
       action: { label: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'Review completion' : 'View attendance', path: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'completion' : 'attendance' } }
   }
   const application = selectApplication(input)
-  const applicationStage = input.applicationJourney?.stage
-  if (application && ['upload_acceptance', 'acceptance_review', 'replace_acceptance'].includes(applicationStage || '')) {
-    return { title: 'Company Acceptance Letter', note: applicationStage === 'acceptance_review' ? 'Your coordinator is reviewing the letter.' : 'Upload the company-issued letter to open pre-deployment.', rows: [],
-      action: { label: 'View acceptance letter', path: 'applications', applicationId: application.id } }
-  }
   if (deploymentStatus === 'pre_deployment' || application?.status === 'accepted') {
     const items = deployment?.checklist?.items
     if (!items) return { title: 'Pre-deployment requirements', note: 'Your deployment checklist is being prepared.', rows: [], action: { label: 'View checklist', path: 'pre-deployment' } }
     const rows = items.filter(item => item.required).map(item => ({ key: item.document_type, label: item.label, status: status(item.status) }))
     const missing = rows.find(row => ['Missing', 'Rejected'].includes(row.status))
-    return { title: deployment?.checklist?.ready_for_deployment ? 'Await deployment approval' : 'Prepare your pre-deployment documents', note: 'Attendance opens after coordinator approval.', rows,
+    const acceptance = deployment?.checklist?.acceptance_letter_status
+    if (acceptance) rows.push({ key: 'acceptance_letter', label: 'Company Acceptance Letter', status: status(acceptance) })
+    const ready = deployment?.checklist?.ready_for_deployment
+    return { title: ready ? 'Await deployment approval' : 'Prepare your pre-deployment documents', note: 'Attendance opens after coordinator approval.', rows,
       action: missing ? { label: 'Upload requirement', path: 'documents', type: missing.key } : { label: 'View checklist', path: 'pre-deployment' } }
   }
   if (application) {
@@ -103,11 +105,15 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
       action: missing ? { label: 'Upload endorsement', path: 'documents', type: 'endorsement_letter' } : { label: 'View application', path: 'applications', applicationId: application.id } }
   }
   if (input.placements?.some(row => sameTerm(row, input.term) && ['pending', 'released'].includes(row.status))) return { title: 'Review your school-arranged placement', note: 'Follow the requirements listed in your placement.', rows: [], action: { label: 'View placement', path: 'direct-placements' } }
-  const rows = [documentRow('resume', 'Resume / CV')]
-  const missing = rows.find(row => ['Missing', 'Rejected'].includes(row.status))
-  const approved = rows.every(row => row.status === 'Approved')
-  return { title: 'Prepare your application documents', note: approved ? 'Your documents are ready. Choose a company.' : 'Upload these documents and wait for approval.', rows,
-    action: approved ? { label: 'Find a company', path: 'companies' } : missing ? { label: 'Upload documents', path: 'documents', type: missing.key } : { label: 'View documents', path: 'documents' } }
+  const resume = documentRow('resume', 'Resume / CV')
+  const letter = documentRow('application_letter', 'Application Letter (optional)')
+  const rows: RequirementRow[] = [resume, { ...letter, status: letter.status === 'Missing' ? 'Not uploaded' : letter.status }]
+  const needsResume = ['Missing', 'Rejected'].includes(resume.status)
+  const approved = resume.status === 'Approved'
+  const note = approved ? 'Your résumé is approved. Choose a company.'
+    : needsResume ? 'Upload your résumé and wait for approval.' : 'Your résumé is awaiting review.'
+  return { title: 'Prepare your application documents', note, rows,
+    action: approved ? { label: 'Find a company', path: 'companies' } : needsResume ? { label: 'Upload documents', path: 'documents', type: resume.key } : { label: 'View documents', path: 'documents' } }
 }
 
 export async function loadRequirementInput(get: <T>(path: string) => Promise<T>): Promise<RequirementInput> {
