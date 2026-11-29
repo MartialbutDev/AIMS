@@ -6,7 +6,7 @@ from app.models.faculty_signing import FacultyLetter
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
 from app.models.user import User, UserRole
 from app.services.academic_requirements import student_programs
-from app.services.placement_letter import now
+from app.services.placement_letter import now, signed_pdf_fields
 from app.services.workflow_notifications import enqueue
 
 LABELS = {
@@ -58,10 +58,13 @@ def serialize(letter, actor):
     return {
         "id": letter.id, "company_name": letter.company_name, "academic_year": letter.academic_year,
         "semester": letter.semester, "created_at": data["created_at"], "voided_at": data.get("voided_at"),
+        **signed_pdf_fields(data),
         "signed_file": bool(data.get("signed_file")), "uploaded_at": data.get("uploaded_at"),
+        "previous_signed_pdf_count": len(data.get("previous_signed_files", [])),
         "is_coordinator": actor.id == letter.coordinator_id,
         "next_role": pending["role"] if pending else None,
         "can_sign": bool(pending and pending["user_id"] == actor.id),
+        "signed_by_viewer": any(entry.get("recorded_by") == actor.id for entry in data["signatures"].values()),
         "steps": [{**{key: step[key] for key in ("role", "name")},
                    "label": LABELS[step["role"]], "signed_at": data["signatures"].get(step["role"], {}).get("at")}
                   for step in data["steps"]],

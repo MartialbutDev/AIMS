@@ -64,11 +64,13 @@ export default function PreDeploymentScreen() {
   const items = checklist?.items ?? [];
   const requiredItems = items.filter(item => item.required);
   const verified = requiredItems.filter(item => item.status === "verified").length;
-  const progress = requiredItems.length ? verified / requiredItems.length : 0;
   const nextDocument = items.find(item => item.required && (item.status === "missing" || item.status === "rejected"));
   const canUpload = deployment?.status === "PRE_DEPLOYMENT";
   const acceptance = checklist?.acceptance_letter_status;
+  const requiredCount = requiredItems.length + Number(Boolean(canUpload && acceptance));
+  const verifiedCount = verified + Number(canUpload && acceptance === "verified");
   const ready = checklist?.ready_for_deployment === true;
+  const progress = requiredCount ? verifiedCount / requiredCount : 0;
   const letterStatus = { missing: "Upload needed", pending: "Awaiting review", rejected: "Needs correction", verified: "Verified" };
   const message = !deployment
     ? "Your checklist opens when a company accepts your application."
@@ -148,10 +150,10 @@ export default function PreDeploymentScreen() {
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.sectionHeading}>
               <View style={styles.flex}><Text accessibilityRole="header" style={[styles.heading, { color: colors.textPrimary }]}>Your requirements</Text><Text style={[styles.caption, { color: colors.textSecondary }]}>Complete each required document below.</Text></View>
-              {requiredItems.length > 0 && <View style={[styles.countBadge, { backgroundColor: colors.accentMuted }]}><Text style={[styles.count, { color: accent }]}>{verified}<Text style={[styles.countTotal, { color: colors.textSecondary }]}> / {requiredItems.length}</Text></Text></View>}
+              {requiredCount > 0 && <View style={[styles.countBadge, { backgroundColor: colors.accentMuted }]}><Text style={[styles.count, { color: accent }]}>{verifiedCount}<Text style={[styles.countTotal, { color: colors.textSecondary }]}> / {requiredCount}</Text></Text></View>}
             </View>
             {checklist && items.length > 0 ? <>
-              {requiredItems.length > 0 && <View accessibilityRole="progressbar" accessibilityLabel="Required documents verified" accessibilityValue={{ min: 0, max: requiredItems.length, now: verified, text: `${verified} of ${requiredItems.length} required documents verified` }} style={[styles.track, { backgroundColor: colors.border }]}><View style={[styles.fill, { backgroundColor: accent, width: `${Math.round(progress * 100)}%` }]} /></View>}
+              {requiredCount > 0 && <View accessibilityRole="progressbar" accessibilityLabel="Required documents verified" accessibilityValue={{ min: 0, max: requiredCount, now: verifiedCount, text: `${verifiedCount} of ${requiredCount} required documents verified` }} style={[styles.track, { backgroundColor: colors.border }]}><View style={[styles.fill, { backgroundColor: accent, width: `${Math.round(progress * 100)}%` }]} /></View>}
               <View style={styles.requirementList}>
                 {items.map(item => {
                   const verifiedDocument = item.status === "verified";
@@ -175,7 +177,7 @@ export default function PreDeploymentScreen() {
 
           {acceptance && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text accessibilityRole="header" style={[styles.documentTitle, { color: colors.textPrimary }]}>Company Acceptance Letter</Text>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{letterStatus[acceptance]} · Required before internship completion</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>{letterStatus[acceptance]} · {canUpload ? "Required before deployment" : "Required before internship completion"}</Text>
             {button("View acceptance letter", () => router.push({ pathname: "/(student)/applications/[id]", params: { id: deployment.application_id } }))}
           </View>}
           {canUpload && <View style={[styles.notice, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>

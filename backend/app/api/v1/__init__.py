@@ -47,6 +47,7 @@ from app.api.v1.endpoints import (
     student_roster,
     company_monitoring,
     company_access,
+    company_supervisors,
 )
 
 # Existing document router.
@@ -62,6 +63,7 @@ router.include_router(academic_requirements.router)
 router.include_router(faculty_signing.router)
 router.include_router(department_overview.router)
 router.include_router(company_access.router)
+router.include_router(company_supervisors.router)
 from app.api.v1.endpoints import company_intakes
 router.include_router(company_intakes.router)
 from app.api.v1.endpoints import moa_files

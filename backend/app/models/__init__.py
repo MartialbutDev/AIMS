@@ -95,3 +95,4 @@ from app.models.internship_reminder import AttendanceAbsenceRequest, AttendanceR
 from app.models.user_usage import UserUsageActivity
 
 from app.models.company_intake import CompanyIntake, CompanyIntakeEvent
+from app.models.company_supervisor_invitation import CompanySupervisorInvitation, CompanySupervisorAccessEvent

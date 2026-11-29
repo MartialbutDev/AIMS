@@ -20,6 +20,7 @@ import { rolePaths as ROLE_PATHS, type UserRole, type UserSession } from './type
 import './App.css'
 import { StudentAccess } from './pages/student/StudentAccess'
 import { EmailActionPage } from './pages/shared/EmailActionPage'
+import { CompanyInvitationPage } from './pages/shared/CompanyInvitationPage'
 
 const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
   student: ['dashboard', 'onboarding', 'companies', 'applications', 'direct-placements', 'documents', 'forms', 'pre-deployment', 'attendance', 'journals', 'reports', 'completion', 'profile', 'settings', 'help-center'],
@@ -266,6 +267,7 @@ function App() {
       <Route path="/student-forgot-password" element={<StudentAccess />} />
       <Route path="/forgot-password" element={<EmailActionPage mode="forgot" />} />
       <Route path="/reset-password" element={<EmailActionPage mode="reset" />} />
+      <Route path="/accept-company-invitation" element={<CompanyInvitationPage />} />
       <Route path="/verify-email" element={<EmailActionPage mode="verify" />} />
       <Route
         path="/"

@@ -1,0 +1,36 @@
+.cc-supervisors {
+  display: grid;
+  gap: .8rem;
+  padding: 1rem;
+  border: 1px solid var(--cc-border, #dce1eb);
+  border-radius: 10px;
+}
+.cc-supervisors :is(h3, p) { margin: 0; }
+.cc-supervisors-header, .cc-supervisor-actions, .cc-supervisor-list > li {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+.cc-supervisors-header, .cc-supervisor-list > li { justify-content: space-between; }
+.cc-supervisor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .7rem;
+  margin-top: .65rem;
+}
+.cc-supervisor-fields label { display: grid; gap: .35rem; font-weight: 650; min-width: 0; }
+.cc-supervisor-fields input {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: .45rem .65rem;
+  border: 1px solid #ccd5e4;
+  border-radius: 7px;
+  font: inherit;
+}
+.cc-supervisor-add { display: grid; gap: .8rem; }
+.cc-supervisor-list { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.cc-supervisor-list > li { border-top: 1px solid #dee3ed; padding-block: .6rem; overflow-wrap: anywhere; }
+.cc-supervisor-list small { display: block; margin-top: .15rem; }
+.cc-supervisors details > summary { cursor: pointer; }

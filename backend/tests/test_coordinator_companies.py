@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 import test_direct_placements as fixtures
-from app.api.v1.endpoints import auth, coordinator_companies, department_overview, faculty_signing, student_roster, users
+from app.api.v1.endpoints import auth, coordinator, coordinator_companies, department_overview, faculty_signing, student_roster, users
 from app.models.student_onboarding import StudentOnboardingSubmission
 from app.models.faculty_signing import FacultyLetter
 from tempfile import TemporaryDirectory
@@ -276,13 +276,24 @@ class CoordinatorCompanyTests(unittest.TestCase):
         self.assertEqual(self.db.query(fixtures.Assignment).filter_by(student_id=student.id).one().roster_program, "BSIT")
 
     def test_faculty_timeline_and_handoffs(self):
+        self.db.query(fixtures.Assignment).filter_by(student_id="s2").one().coordinator_id = "c1"
+        self.db.get(User, "s1").student_id = "9907284101"
+        self.db.get(User, "s2").student_id = "9907284102"
+        self.db.commit()
         url = self.path + "/partner/letters"
-        response = self.client.post(url, json={"application_ids": ["mine"]})
+        selection = {"application_ids": ["mine", "private"]}
+        response = self.client.post(url, json=selection)
         self.assertEqual(response.status_code, 200, response.text)
         app = self.db.get(Application, "mine")
         identifier = app.placement_letter["faculty_letter_id"]
         path = "/faculty-letters/" + identifier
-        self.assertEqual(self.client.post(url, json={"application_ids": ["mine"]}).content, response.content)
+        self.client.app.include_router(coordinator.router, prefix='/coordinator')
+        queue = self.client.get('/coordinator/review-queue?limit=1')
+        self.assertEqual(queue.status_code, 200, queue.text)
+        applications = queue.json()['applications']
+        self.assertEqual({item['id'] for item in applications}, {'mine', 'private'})
+        self.assertEqual({item['endorsement']['faculty_letter_id'] for item in applications}, {identifier})
+        self.assertEqual(self.client.post(url, json=selection).content, response.content)
         self.assertEqual(self.db.query(FacultyLetter).count(), 1)
         for person in ("c2", "dean1"):
             notices = self.db.query(Notification).filter_by(user_id=person).all()
@@ -291,11 +302,17 @@ class CoordinatorCompanyTests(unittest.TestCase):
         self.assertEqual(self.client.get(path).status_code, 404)
         self.as_coordinator("dean1")
         self.assertEqual(self.client.post(path + "/sign", json={"role": "dean"}).status_code, 409)
-        for role, user in (("coordinator", "c1"), ("department_head", "c2"), ("dean", "dean1")):
+        for role, user, next_role in (("coordinator", "c1", "department_head"),
+                                      ("department_head", "c2", "dean"), ("dean", "dean1", None)):
             self.as_coordinator(user)
-            self.assertTrue(self.client.get(path).json()["can_sign"])
+            before = self.client.get(path).json()
+            self.assertTrue(before["can_sign"])
+            self.assertFalse(before["signed_by_viewer"])
             signed = self.client.post(path + "/sign", json={"role": role})
             self.assertEqual(signed.status_code, 200, signed.text)
+            self.assertTrue(signed.json()["signed_by_viewer"])
+            self.assertFalse(signed.json()["can_sign"])
+            self.assertEqual(signed.json()["next_role"], next_role)
             self.assertTrue(next(step["signed_at"] for step in signed.json()["steps"] if step["role"] == role))
         for person in ("c2", "dean1"):
             alerts = self.db.query(Notification).filter_by(user_id=person).all()
@@ -304,15 +321,67 @@ class CoordinatorCompanyTests(unittest.TestCase):
         self.as_coordinator("c1")
         with TemporaryDirectory() as temp, patch.object(settings, "ASSET_DIR", temp):
             with pymupdf.open() as pdf:
-                pdf.new_page()
+                pdf.new_page().insert_text((50, 50), "Unrelated Company\nThis placement letter lists student 9907284101.")
                 data = pdf.tobytes()
             uploaded = self.client.post(path + "/signed", files={"file": ("signed.pdf", data, "application/pdf")})
             self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            first = uploaded.json()["signed_pdf_version"]
             self.assertTrue(self.client.get(path).json()["signed_file"])
+            blocked = self.client.put("/applications/mine", json={"status": "endorsed"})
+            self.assertEqual(blocked.status_code, 409, blocked.text)
+            self.assertIn("Preview and confirm", blocked.json()["detail"])
+            self.assertEqual(self.client.get(path + "/signed", params={"version": first}).content, data)
+            ocr = path + "/signed/ocr"
+            warning = self.client.get(ocr, params={"version": first})
+            self.assertEqual(warning.status_code, 200, warning.text)
+            self.assertEqual(warning.json(), {"status": "possible_mismatch",
+                "issues": ["company_not_matched", "student_numbers_not_matched"]})
+            self.assertEqual(warning.headers["cache-control"], "private, no-store")
+            self.as_coordinator("dean2")
+            self.assertEqual(self.client.get(ocr, params={"version": first}).status_code, 404)
+            self.as_coordinator("c2")
+            self.assertEqual(self.client.post(path + "/signed/confirm", json={"version": first}).status_code, 403)
+            self.as_coordinator("c1")
+            confirmed = self.client.post(path + "/signed/confirm", json={"version": first})
+            self.assertEqual(confirmed.status_code, 200, confirmed.text)
+            self.assertTrue(confirmed.json()["signed_pdf_confirmed_at"])
+
+            with pymupdf.open() as pdf:
+                pdf.new_page().insert_text((50, 50),
+                    "Partner Company\nCorrect signed copy for 9907284101 and 9907284102.")
+                replacement = pdf.tobytes()
+            files = {"file": ("replacement.pdf", replacement, "application/pdf")}
+            rejected = self.client.post(path + "/signed", files={"file": ("bad.pdf", b"bad", "application/pdf")})
+            self.assertEqual(rejected.status_code, 422)
+            self.assertEqual(self.client.get(path).json()["signed_pdf_confirmed_at"],
+                             confirmed.json()["signed_pdf_confirmed_at"])
+            replaced = self.client.post(path + "/signed", files=files)
+            self.assertEqual(replaced.status_code, 200, replaced.text)
+            details = replaced.json()
+            second = details["signed_pdf_version"]
+            self.assertNotEqual(first, second)
+            self.assertIsNone(details["signed_pdf_confirmed_at"])
+            self.assertEqual(details["steps"], confirmed.json()["steps"])
+            self.assertEqual(details["previous_signed_pdf_count"], 1)
+            self.assertEqual(self.db.get(FacultyLetter, identifier).data["signed_pdf_history"][0]["version"], first)
+            self.assertEqual(self.client.get(path + "/signed", params={"version": first}).status_code, 409)
+            self.assertEqual(self.client.get(ocr, params={"version": first}).status_code, 409)
+            self.assertEqual(self.client.get(ocr, params={"version": second}).json(), {"status": "matched"})
+            self.assertEqual(self.client.post(path + "/signed/confirm", json={"version": first}).status_code, 409)
+            self.assertEqual(self.client.put("/applications/mine", json={"status": "endorsed"}).status_code, 409)
+
+            self.assertEqual(self.client.get(path + "/signed", params={"version": second}).content, replacement)
+            confirmed = self.client.post(path + "/signed/confirm", json={"version": second})
+            self.assertEqual(confirmed.status_code, 200, confirmed.text)
             forwarded = self.client.put("/applications/mine", json={"status": "endorsed"})
             self.assertEqual(forwarded.status_code, 200, forwarded.text)
             self.assertEqual(self.client.get(path).json()["forwarded_count"], 1)
             self.assertEqual(self.client.post(path + "/void").status_code, 409)
+            self.assertEqual(self.client.post(path + "/signed", files=files).status_code, 409)
+            other = self.db.get(Application, "private").placement_letter
+            self.assertEqual(other["signed_file"], self.db.get(Application, "mine").placement_letter["signed_file"])
+            self.assertEqual(other["signed_pdf_review"]["version"], second)
+            self.assertFalse(other.get("sent_at"))
         self.assertTrue(self.db.get(Application, "mine").placement_letter["signed_file"])
 
     def test_different_deans_require_a_signing_dean_in_user_management(self):

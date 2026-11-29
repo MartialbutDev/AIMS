@@ -134,12 +134,12 @@ class DocumentVersionTests(unittest.TestCase):
         self.doc('new-waiver',DocumentType.WAIVER,'pending',days=0)
         deployment=type('Deployment',(),{'application_id':'fixture-application','student_id':'s1','academic_year':YEAR,'semester':SEMESTER})()
         checklist = DeploymentService.get_checklist(self.db, deployment)
-        self.assertTrue(checklist['ready_for_deployment'])
+        self.assertTrue(checklist['documents_ready'])
         contract = next(item for item in checklist['items'] if item['document_type'] == 'internship_contract')
         self.assertFalse(contract['required'])
         self.assertEqual(contract['status'], 'missing')
         self.doc('optional-contract', DocumentType.INTERNSHIP_CONTRACT, status='pending')
-        self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['ready_for_deployment'])
+        self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
 
     def test_revocation_blocks_fallback_and_is_audited(self):
         old=self.doc('old',DocumentType.WAIVER)

@@ -1,5 +1,6 @@
 """Explicit company access grants and revocation use isolated fixture databases."""
 import sys
+from datetime import timedelta
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,7 +8,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_internship_completion_workflow as fixtures
-from app.api.v1.endpoints import company_access, company_monitoring
+from app.api.v1.endpoints import activity_history, auth, companies, company_access, company_monitoring, company_supervisors
+from app.core.mailer import _link_with_token
+from app.models.company_supervisor_invitation import CompanySupervisorInvitation
 from app.models.user import User, UserRole
 from app.models.company import Company
 from app.models.application import Application
@@ -182,6 +185,125 @@ class CompanyAccessTests(unittest.TestCase):
         count = len(alerts)
         self.grant()
         self.assertEqual(self.db.query(Notification).filter(Notification.title == 'Company access updated').count(), count)
+
+
+class CompanySupervisorInvitationTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = fixtures.CompletionTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.tearDown)
+        self.db, self.client = self.fixture.db, self.fixture.client
+        self.client.app.include_router(company_supervisors.router)
+        self.client.app.include_router(companies.router, prefix='/companies')
+        self.client.app.include_router(auth.router, prefix='/auth')
+        self.client.app.include_router(activity_history.router)
+        self.root = '/companies/partner/supervisors'
+        self.accept_path = '/auth/company-supervisor-invitations/accept'
+        self.email = 'qa-supervisor@example.com'
+        self.password = 'Synthetic-supervisor-test-725'
+        self.invitation = {'first_name': 'Synthetic', 'last_name': 'Supervisor', 'email': self.email}
+        self.enterContext(patch.object(company_supervisors.settings, 'PASSWORD_RESET_URL', 'https://aims.example.test/reset-password'))
+        self.enterContext(patch.object(company_supervisors, 'email_is_configured', return_value=True))
+        self.mail = self.enterContext(patch.object(company_supervisors, 'send_action_email'))
+        self.fixture.f.actor = self.db.get(User, 'career')
+
+    def invite(self, **changes):
+        return self.client.post(self.root + '/invitations', json={**self.invitation, **changes})
+
+    def accept(self, token):
+        return self.client.post(self.accept_path, json={'token': token, 'password': self.password})
+
+    def token(self):
+        args, kwargs = self.mail.call_args
+        self.assertEqual(args[3], 'https://aims.example.test/accept-company-invitation')
+        self.assertTrue(kwargs['token_in_fragment'])
+        self.assertTrue(_link_with_token(args[3], args[4], **kwargs).endswith('#token=' + args[4]))
+        return args[4]
+
+    def test_invite_accept_sign_in_and_revoke(self):
+        response = self.invite()
+        self.assertEqual(response.json(), {'status': 'invited', 'email_sent': True})
+        token = self.token()
+        self.assertIsNone(self.db.query(User).filter_by(email=self.email).first())
+        self.assertEqual(self.invite().json()['status'], 'already_pending')
+        data = self.client.get(self.root).json()
+        self.assertEqual(data['invitations'][0]['status'], 'pending')
+        self.assertNotIn(token, str(data))
+        self.assertNotEqual(self.db.query(CompanySupervisorInvitation).one().token_digest, token)
+
+        self.assertEqual(self.accept(token).status_code, 200)
+        self.assertEqual(self.accept(token).status_code, 400)
+        supervisor = self.db.query(User).filter_by(email=self.email).one()
+        self.assertEqual(supervisor.role, UserRole.HTE_SUPERVISOR)
+        self.assertTrue(supervisor.is_verified)
+        self.assertEqual(reporting_scope.company_ids(self.db, supervisor), ['partner'])
+        login = self.client.post('/auth/login/web', headers={'X-AIMS-Web-Role': 'company'},
+            json={'email': self.email, 'password': self.password})
+        self.assertEqual(login.status_code, 200, login.text)
+
+        link = self.db.query(Link).filter_by(supervisor_id=supervisor.id).one()
+        self.assertEqual(self.client.delete('/companies/other/supervisors/links/' + link.id).status_code, 404)
+        self.assertEqual(self.client.delete(self.root + '/links/' + link.id).status_code, 200)
+        self.assertEqual(reporting_scope.company_ids(self.db, supervisor), [])
+        self.assertEqual(self.client.get(self.root).json()['invitations'], [])
+        self.fixture.as_user('admin', UserRole.ADMIN)
+        entries = self.client.get('/admin/activity-history?category=Company supervisors').json()['items']
+        self.assertEqual({event['action'] for event in entries},
+                         {'Invitation created', 'Invitation accepted', 'Access removed'})
+
+    def test_resend_expires_old_token_and_cancel_prevents_acceptance(self):
+        self.invite()
+        first = self.token()
+        row = self.db.query(CompanySupervisorInvitation).one()
+        row.issued_at -= timedelta(minutes=2)
+        row.expires_at = company_supervisors.utcnow() - timedelta(seconds=1)
+        self.db.commit()
+        self.assertEqual(self.accept(first).status_code, 400)
+        path = self.root + '/invitations/' + row.id
+        self.assertEqual(self.client.post(path + '/resend').status_code, 200)
+        second = self.token()
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.accept(first).status_code, 400)
+        self.assertEqual(self.client.delete(path).status_code, 200)
+        self.assertEqual(self.accept(second).status_code, 400)
+        self.assertIsNone(self.db.query(User).filter_by(email=self.email).first())
+
+    def test_existing_link_requires_confirmation_and_respects_role(self):
+        supervisor = self.db.get(User, 'hte2')
+        supervisor.email = self.email
+        student = self.db.get(User, 's1')
+        student.email = 'student-roles@example.com'
+        self.db.commit()
+        proposed = self.invite().json()
+        self.assertEqual(proposed['status'], 'confirm_existing')
+        self.assertEqual(reporting_scope.company_ids(self.db, supervisor), ['other'])
+        self.assertEqual(self.invite(existing_supervisor_id=proposed['supervisor']['id']).json()['status'], 'linked')
+        self.assertEqual(self.invite().json()['status'], 'already_linked')
+        self.assertEqual(self.invite(email=student.email).status_code, 409)
+        self.mail.assert_not_called()
+        link = self.db.query(Link).filter_by(supervisor_id='hte2', company_id='partner').one()
+        self.client.delete(self.root + '/links/' + link.id)
+        self.assertEqual(reporting_scope.company_ids(self.db, supervisor), ['other'])
+        fixture = self.fixture
+        fixture.as_user('hte2', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.invite().status_code, 403)
+        self.assertEqual(self.client.get(self.root).status_code, 403)
+
+    def test_company_can_be_saved_with_invitation_sent_after_creation(self):
+        response = self.client.post('/companies/', json={'name': 'Synthetic Partner', 'intern_capacity': 5})
+        self.assertEqual(response.status_code, 201, response.text)
+        company_id = response.json()['id']
+        self.root = f'/companies/{company_id}/supervisors'
+        self.assertEqual(self.client.get(self.root).json()['invitations'], [])
+        self.assertEqual(self.invite().json(), {'status': 'invited', 'email_sent': True})
+        self.assertIn('Synthetic Partner', self.mail.call_args.args[2])
+        self.assertEqual(self.client.get(self.root).json()['invitations'][0]['email'], self.email)
+
+    def test_delivery_failure_retains_pending_invitation(self):
+        self.mail.side_effect = RuntimeError('Fixture SMTP unavailable')
+        self.assertEqual(self.invite().json(), {'status': 'invited', 'email_sent': False})
+        self.assertEqual(self.client.get(self.root).json()['invitations'][0]['status'], 'pending')
+        self.assertIsNone(self.db.query(User).filter_by(email=self.email).first())
 
 
 if __name__ == '__main__':

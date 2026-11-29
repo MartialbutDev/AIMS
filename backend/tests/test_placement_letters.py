@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from fastapi import HTTPException
 import pymupdf
 
 from app.api.v1.endpoints import acceptance_letters, deployments, dtr, placement_letters
@@ -19,7 +20,7 @@ from app.models.document import Document, DocumentType
 from app.models.notification import Notification
 from app.models.user import UserRole
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
-from app.services import completion_service, deployment_service, internship_reminders
+from app.services import completion_service, deployment_service, internship_reminders, placement_ocr
 import test_direct_placements as fixtures
 
 
@@ -149,7 +150,7 @@ class PlacementLetterTests(unittest.TestCase):
         self.assertEqual(current['start_schedule']['start_date'], schedule['start_date'])
         self.assertEqual(current['start_schedule']['reporting_instructions'], schedule['reporting_instructions'])
         self.assertEqual(current['stage'], 'start_scheduled')
-        self.assertEqual(current['checklist']['acceptance_letter_status'], 'missing')
+        self.assertEqual(current['checklist']['acceptance_letter_status'], 'verified')
         _, schedule_today = internship_reminders.student_attendance_today(self.db, 's1')
         self.assertEqual(schedule_today.status, 'not_started')
         locked = self.client.post('/dtr/capture', json={'phase': 'in'})
@@ -189,8 +190,22 @@ class PlacementLetterTests(unittest.TestCase):
             self.assertEqual(self.client.post(base + '/signatures', json={'signer': signer}).status_code, 200)
         self.assertEqual(self.client.put(app, json={'status': 'endorsed'}).status_code, 409)
         files = {'file': ('signed.pdf', result.content, 'application/pdf')}
-        self.assertEqual(self.client.post(base + '/signed', files=files).status_code, 200)
-        self.assertEqual(self.client.get(base + '/signed').content, result.content)
+        uploaded = self.client.post(base + '/signed', files=files)
+        self.assertEqual(uploaded.status_code, 200, uploaded.text)
+        version = uploaded.json()['signed_pdf_version']
+        self.assertFalse(uploaded.json()['ready'])
+        blocked = self.client.put(app, json={'status': 'endorsed'})
+        self.assertEqual(blocked.status_code, 409, blocked.text)
+        self.assertIn('Preview and confirm', blocked.json()['detail'])
+        preview = self.client.get(base + '/signed', params={'version': version})
+        self.assertEqual(preview.content, result.content)
+        with patch.object(placement_ocr.OCRService, 'extract_text_from_pdf', side_effect=HTTPException(503)):
+            warning = self.client.get(base + '/signed/ocr', params={'version': version})
+        self.assertEqual(warning.status_code, 200, warning.text)
+        self.assertEqual(warning.json(), {'status': 'inconclusive'})
+        confirmed = self.client.post(base + '/signed/confirm', json={'version': version})
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        self.assertTrue(confirmed.json()['ready'])
         forwarded = self.client.put(app, json={'status': 'endorsed'})
         self.assertEqual(forwarded.status_code, 200, forwarded.text)
         self.db.expire_all()
@@ -235,17 +250,23 @@ class PlacementLetterTests(unittest.TestCase):
         blocked = self.client.post(confirm, json=details)
         self.assertEqual(blocked.status_code, 409)
         self.assertIn('All required pre-deployment documents are verified', blocked.json()['detail']['blockers'])
-        self.fixture.documents()
+        self.fixture.documents(include_acceptance=False)
         self.assertEqual(self.client.post(confirm, json=details).status_code, 409)
         self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
         self.assertEqual(self.client.put(app + '/start-schedule', json={'start_date': details['deployment_date']}).status_code, 200)
         self.fixture.as_user('c1', UserRole.COORDINATOR)
         result = self.client.post(confirm, json=details)
-        self.assertEqual(result.status_code, 200, result.text)
-        self.assertEqual(result.json()['deployment']['status'], 'deployed')
+        self.assertEqual(result.status_code, 409, result.text)
+        self.assertEqual(result.json()['detail']['blockers'], ['Company Acceptance Letter is verified'])
+        # Older accepted applications can have no stored letter state.
+        self.db.get(Application, identifier).acceptance_letter = None
+        self.db.commit()
+        legacy = self.client.post(confirm, json=details)
+        self.assertEqual(legacy.status_code, 409, legacy.text)
+        self.assertEqual(legacy.json()['detail']['blockers'], ['Company Acceptance Letter is verified'])
         deployment = self.db.get(InternshipDeployment, deployment_id)
-        items = completion_service.checklist(self.db, deployment)['items']
-        self.assertFalse(next(item['met'] for item in items if item['key'] == 'acceptance_letter'))
+        self.assertIsNone(deployment.confirmed_at)
+        self.assertEqual(deployment.status, DeploymentStatus.PRE_DEPLOYMENT)
         self.fixture.as_user('s1', UserRole.STUDENT)
         self.assertEqual(self.client.post(path, files=invalid_file).status_code, 422)
         with pymupdf.open() as pdf:
@@ -262,12 +283,14 @@ class PlacementLetterTests(unittest.TestCase):
         self.assertEqual(self.client.get(path + '/file').content, files['file'][1])
         self.assertEqual(self.client.post(path, files=files).status_code, 409)
         journey = self.client.get(app + '/journey').json()
-        self.assertEqual(journey['stage'], 'deployed')
+        self.assertEqual(journey['stage'], 'pre_deployment')
         self.assertEqual(journey['checklist']['acceptance_letter_status'], 'pending')
         self.fixture.as_user('c2', UserRole.COORDINATOR)
         self.assertIn(self.client.post(path + '/review', json={'submission_id': first_id, 'decision': 'verified'}).status_code, (403, 404))
         self.fixture.as_user('c1', UserRole.COORDINATOR)
         self.assertEqual(self.client.get(path + '/file').status_code, 200)
+        self.assertEqual(self.client.post(confirm, json=details).json()['detail']['blockers'],
+                         ['Company Acceptance Letter is verified'])
         rejected = self.client.post(path + '/review', json={'submission_id': first_id, 'decision': 'rejected', 'notes': 'Wrong company.'})
         self.assertEqual(rejected.status_code, 200, rejected.text)
         self.assertEqual(self.db.get(Application, identifier).status.value, 'accepted')
@@ -275,7 +298,7 @@ class PlacementLetterTests(unittest.TestCase):
         self.assertEqual(self.client.post(confirm, json=details).status_code, 409)
         self.fixture.as_user('s1', UserRole.STUDENT)
         journey = self.client.get(app + '/journey').json()
-        self.assertEqual(journey['stage'], 'deployed')
+        self.assertEqual(journey['stage'], 'pre_deployment')
         self.assertEqual(journey['checklist']['acceptance_letter_status'], 'rejected')
         upload = self.client.post(path, files=files)
         self.assertEqual(upload.status_code, 200, upload.text)
@@ -284,6 +307,9 @@ class PlacementLetterTests(unittest.TestCase):
         verified = self.client.post(path + '/review', json={'submission_id': upload.json()['submission_id'], 'decision': 'verified'})
         self.assertEqual(verified.status_code, 200, verified.text)
         self.assertEqual(self.db.query(InternshipDeployment).one().id, deployment_id)
+        result = self.client.post(confirm, json=details)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()['deployment']['status'], 'deployed')
         items = completion_service.checklist(self.db, deployment)['items']
         self.assertTrue(next(item['met'] for item in items if item['key'] == 'acceptance_letter'))
         self.fixture.as_user('s1', UserRole.STUDENT)

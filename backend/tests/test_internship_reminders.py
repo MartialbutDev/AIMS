@@ -240,6 +240,8 @@ class InternshipReminderTests(unittest.TestCase):
 
     def test_missing_documents_remind_once_a_week_and_skip_pending_uploads(self):
         dep = self.add_deployment(state=DeploymentStatus.PRE_DEPLOYMENT)
+        self.db.get(Application, dep.application_id).acceptance_letter = {'status': 'verified'}
+        self.db.commit()
         self.assertEqual(self.tick(16, 9), 0)
         self.assertEqual(self.tick(17, 9), 1)
         notice = self.notices()[0]

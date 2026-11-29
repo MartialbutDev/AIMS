@@ -2,7 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, union_all, literal, func
+from sqlalchemy import select, union_all, literal, func, inspect
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,10 +14,11 @@ from app.models.internship_completion import InternshipCompletionEvent
 from app.models.academic_requirement import AcademicRequirementEvent
 from app.models.moa_file import MoaFile
 from app.models.company_intake import CompanyIntakeEvent
+from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent
 from app.services.company_intake import ready as intake_ready
 
 router = APIRouter(prefix="/admin/activity-history", tags=["Activity history"])
-Category = Literal["all", "Documents", "Placements", "Completion", "Academic requirements", "Signed MOAs", "Company intake"]
+Category = Literal["all", "Documents", "Placements", "Completion", "Academic requirements", "Signed MOAs", "Company intake", "Company supervisors"]
 
 
 def event_query(category, model, timestamp, actor, action, reference, actor_name=None):
@@ -46,6 +47,10 @@ def history(category: Category = "all", page: int = Query(1, ge=1, le=100000),
     if intake_ready(db):
         intake = CompanyIntakeEvent
         queries.append(event_query("Company intake", intake, intake.created_at, intake.actor_id, intake.action, intake.intake_id, intake.actor_name))
+    if inspect(db.connection()).has_table(CompanySupervisorAccessEvent.__tablename__):
+        access = CompanySupervisorAccessEvent
+        queries.append(event_query("Company supervisors", access, access.occurred_at, access.actor_id,
+                                   access.action, access.company_id, access.actor_name))
     events = union_all(*queries).subquery()
     c = events.c
     query = select(c.category, c.event_id, c.occurred_at, c.action, c.reference,

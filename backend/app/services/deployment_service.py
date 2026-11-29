@@ -136,11 +136,13 @@ class DeploymentService:
         )
 
         application = db.get(Application, deployment.application_id)
-        acceptance = acceptance_state(application) if application else None
+        acceptance = acceptance_state(
+            application, include_unrecorded=deployment.status == DeploymentStatus.PRE_DEPLOYMENT,
+        ) if application else None
         return {
             "items": checklist,
             "documents_ready": ready,
-            "ready_for_deployment": ready,
+            "ready_for_deployment": ready and acceptance is not None and acceptance["status"] == "verified",
             "acceptance_letter_status": acceptance["status"] if acceptance else None,
         }
 
@@ -202,6 +204,7 @@ class DeploymentService:
             check('direct', 'Direct placement has student acknowledgement, partnership clearance and valid coordinator assignment', cleared)
         checklist = cls.get_checklist(db, deployment)
         check('documents', 'All required pre-deployment documents are verified', checklist['documents_ready'])
+        check('acceptance_letter', 'Company Acceptance Letter is verified', checklist['acceptance_letter_status'] == 'verified')
         dates = [value for value in [company.moa_signed_at if company else None,
                  company.moa_effective_at if company else None] if value]
         if application and application.decided_at:

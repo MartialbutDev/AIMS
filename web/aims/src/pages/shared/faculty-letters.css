@@ -18,3 +18,50 @@
 .faculty-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .faculty-actions button, .faculty-list button { min-height: 42px; }
 .faculty-alert { color: #842c35; }
+.faculty-signed-button:disabled {
+  padding: .55rem .85rem; border: 1px solid #a9d8bd; border-radius: 8px;
+  background: #e5f6ec; color: #17613e; font-weight: 700; opacity: 1;
+}
+.faculty-page--embedded > p { margin: 0; }
+.faculty-letter-detail { border-top: 3px solid #131432; }
+.faculty-letter-header {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: .65rem; flex-wrap: wrap;
+}
+.faculty-letter-header h2 { margin: 0 0 .45rem; color: #131432; }
+.faculty-letter-status {
+  display: inline-block; padding: .3rem .65rem; border-radius: 999px;
+  background: #fff2d1; color: #61470d; font-size: .79rem; font-weight: 700;
+}
+.faculty-letter-status[data-state="done"] { background: #e5f6ec; color: #17613e; }
+.faculty-letter-status[data-state="closed"] { background: #eceef4; color: #49546a; }
+.faculty-quiet-button {
+  border: 0; background: transparent; color: #454a69; padding: .35rem .4rem;
+  min-height: 36px; font: inherit; font-size: .8rem; cursor: pointer;
+}
+.faculty-quiet-button:hover:not(:disabled) { text-decoration: underline; }
+.faculty-quiet-button:disabled { opacity: .6; cursor: default; }
+.faculty-signing-steps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.faculty-signing-steps li { border-left: 0; border-top: 3px solid #dce1ec; align-content: start; }
+.faculty-signing-steps li small { color: #48546d; }
+.faculty-letter-primary:has(.primary-button) .faculty-signed-button { min-height: 34px; }
+.faculty-disclosure { border-top: 1px solid #e5e8f0; padding-top: .65rem; }
+.faculty-disclosure > summary { color: #202344; }
+.faculty-disclosure[open] > .faculty-form { margin-top: .75rem; }
+.faculty-letter-history { padding: 0; list-style: none; }
+.faculty-letter-history li {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: .3rem .75rem;
+  padding: .45rem 0; border-bottom: 1px solid #e5e8f0; font-size: .82rem;
+}
+.faculty-letter-history li span { color: #48546d; }
+.signed-pdf-review { display: grid; gap: .75rem; min-width: 0; padding: .85rem; border: 1px solid #dee3ed; border-radius: 8px; }
+.signed-pdf-review h3, .signed-pdf-review h4 { margin: 0; }
+.signed-pdf-review__warning { margin: 0; padding: .7rem .8rem; border: 1px solid #e8c76d; border-radius: 6px; background: #fff7df; color: #543c03; }
+.signed-pdf-review__warning ul { margin: .35rem 0; padding-inline-start: 1.2rem; }
+.signed-pdf-review__warning p { margin: 0; }
+.signed-pdf-review__body { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr); gap: .85rem; }
+.signed-pdf-review__body ul { max-height: 14rem; overflow: auto; padding-inline-start: 1.25rem; }
+.signed-pdf-review__body iframe { width: 100%; height: min(55vh, 38rem); min-height: 16rem; border: 1px solid #dee3ed; border-radius: 6px; }
+.signed-pdf-review__confirm { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+.signed-pdf-review__confirm label { display: flex; align-items: baseline; gap: .5rem; }
+.signed-pdf-review__confirm input { flex: none; }
+@media (max-width: 700px) { .signed-pdf-review__body { grid-template-columns: minmax(0, 1fr); } }

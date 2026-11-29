@@ -1,19 +1,20 @@
 """Admin signing assignments and the faculty inbox."""
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.placement_letters import read_signed_pdf, write_signed_pdf, render_word_template, word_download
+from app.api.v1.endpoints.placement_letters import (
+    read_signed_pdf, render_word_template, signed_pdf_response, word_download, write_signed_pdf,
+)
 from app.core.assignment_access import coordinator_student_ids, get_current_academic_term, has_active_dean_designation
 from app.core.database import get_db
-from app.core.file_storage import stored_file
 from app.core.security import get_current_user
 from app.models.application import Application, ApplicationStatus
 from app.models.faculty_signing import FacultyLetter
 from app.models.user import User, UserRole
 from app.services import faculty_signing as flow
-from app.services.placement_letter import now
+from app.services.placement_letter import SignedPdfConfirmation, confirm_signed_pdf, now, replace_signed_pdf, require_pdf_version
+from app.services.placement_ocr import check_signed_pdf
 
 router = APIRouter(tags=["Academic information and faculty signing"])
 OPEN = (ApplicationStatus.PENDING, ApplicationStatus.REVIEWING)
@@ -59,7 +60,7 @@ def accessible(db, actor, identifier, lock=False):
     ensure_ready(db)
     query = flow.accessible_letters(db, actor).filter(FacultyLetter.id == identifier)
     if lock:
-        query = query.with_for_update()
+        query = query.populate_existing().with_for_update()
     row = query.first()
     if not row:
         raise HTTPException(404, "Letter not found.")
@@ -87,7 +88,7 @@ def letter_word(identifier: str, db: Session = Depends(get_db), actor: User = De
 
 def linked_applications(db, row):
     ids = row.data["application_ids"]
-    return db.query(Application).filter(Application.id.in_(ids)).order_by(Application.id).with_for_update().all()
+    return db.query(Application).filter(Application.id.in_(ids)).order_by(Application.id).populate_existing().with_for_update().all()
 
 
 def require_open_roster(db, row, apps):
@@ -131,21 +132,29 @@ def confirm_signature(identifier: str, body: SignatureTurn, db: Session = Depend
     return flow.serialize(row, actor)
 
 
-@router.post("/faculty-letters/{identifier}/signed")
-def upload_group_scan(identifier: str, file: UploadFile, db: Session = Depends(get_db), actor: User = Depends(faculty)):
+def editable_scan(db, actor, identifier):
     row = accessible(db, actor, identifier, lock=True)
     if actor.id != row.coordinator_id:
-        raise HTTPException(403, "Only the letter’s coordinator can upload the signed copy.")
+        raise HTTPException(403, "Only the letter’s coordinator can update the signed copy.")
+    term = (row.academic_year, row.semester)
+    if term != get_current_academic_term(db) or not has_active_dean_designation(db, actor.id, *term):
+        raise HTTPException(403, "An active coordinator designation for the current term is required.")
     if row.data.get("voided_at") or flow.next_step(row):
         raise HTTPException(409, "Record the required paper signatures before uploading.")
     apps = linked_applications(db, row)
     require_open_roster(db, row, apps)
+    if any(app.placement_letter.get("sent_at") for app in apps):
+        raise HTTPException(409, "A forwarded copy is read-only.")
+    return row, apps
+
+
+@router.post("/faculty-letters/{identifier}/signed")
+def upload_group_scan(identifier: str, file: UploadFile, db: Session = Depends(get_db), actor: User = Depends(faculty)):
+    row, apps = editable_scan(db, actor, identifier)
     relative, path = write_signed_pdf(read_signed_pdf(file, max_pages=100))
-    previous = row.data.get("signed_file")
-    history = [*row.data.get("previous_signed_files", []), previous] if previous else []
-    row.data = {**row.data, "signed_file": relative, "uploaded_at": now(), "previous_signed_files": history}
+    row.data = replace_signed_pdf(row.data, relative, actor)
     for app in apps:
-        app.placement_letter = {**app.placement_letter, "signed_file": relative}
+        app.placement_letter = {**app.placement_letter, "signed_file": relative, "signed_pdf_review": None}
     try:
         db.commit()
     except Exception:
@@ -154,13 +163,36 @@ def upload_group_scan(identifier: str, file: UploadFile, db: Session = Depends(g
     return flow.serialize(row, actor)
 
 
+@router.post("/faculty-letters/{identifier}/signed/confirm")
+def confirm_group_scan(identifier: str, body: SignedPdfConfirmation, db: Session = Depends(get_db),
+                       actor: User = Depends(faculty)):
+    row, apps = editable_scan(db, actor, identifier)
+    review = confirm_signed_pdf(row.data, body.version, actor)
+    row.data = {**row.data, "signed_pdf_review": review}
+    for app in apps:
+        app.placement_letter = {**app.placement_letter, "signed_pdf_review": review}
+    db.commit()
+    return flow.serialize(row, actor)
+
+
 @router.get("/faculty-letters/{identifier}/signed")
-def signed_group_scan(identifier: str, db: Session = Depends(get_db), actor: User = Depends(faculty)):
+def signed_group_scan(identifier: str, version: str | None = None, db: Session = Depends(get_db),
+                      actor: User = Depends(faculty)):
+    return signed_pdf_response(accessible(db, actor, identifier).data, version)
+
+
+@router.get("/faculty-letters/{identifier}/signed/ocr")
+def check_group_scan(identifier: str, version: str, response: Response, db: Session = Depends(get_db),
+                     actor: User = Depends(faculty)):
     row = accessible(db, actor, identifier)
-    if not row.data.get("signed_file"):
-        raise HTTPException(404, "Signed copy has not been uploaded.")
-    return FileResponse(stored_file(row.data["signed_file"], "uploads/placement_letters"), media_type="application/pdf",
-                        filename="signed-letter-of-intent-and-endorsement.pdf", headers={"Cache-Control": "private, no-store"})
+    data = row.data
+    require_pdf_version(data, version)
+    company = data.get("values", {}).get("company_name") or row.company_name
+    numbers = tuple(entry[0] for entry in data["roster"])
+    relative = data["signed_file"]
+    db.rollback()
+    response.headers["Cache-Control"] = "private, no-store"
+    return check_signed_pdf(relative, company, numbers)
 
 
 @router.post("/faculty-letters/{identifier}/void")

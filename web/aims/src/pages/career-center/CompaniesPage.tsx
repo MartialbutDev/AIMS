@@ -1,6 +1,8 @@
 import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { IntakeAvailability } from '../../components/CompanyIntakePanel'
 import { MoaFiles } from '../../components/MoaFiles'
+import { CompanySupervisors, emptySupervisor, SupervisorFields, type InitialSupervisor } from './CompanySupervisors'
+import { inviteCompanySupervisor } from '../../services/companySupervisorService'
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icons'
@@ -233,6 +235,9 @@ export function CompaniesPage({
   const [selected, setSelected] = useState<CareerCompany | null>(null)
   const [form, setForm] = useState<CompanyForm>(emptyForm)
   const [reloadKey, setReloadKey] = useState(0)
+  const [addSupervisor, setAddSupervisor] = useState(false)
+  const [supervisorDraft, setSupervisorDraft] = useState(emptySupervisor)
+  const [initialSupervisor, setInitialSupervisor] = useState<InitialSupervisor>()
 
   useEffect(() => {
     let active = true
@@ -358,6 +363,9 @@ export function CompaniesPage({
     setSelected(null)
     setForm({ ...emptyForm })
     setFormError('')
+    setAddSupervisor(false)
+    setSupervisorDraft(emptySupervisor)
+    setInitialSupervisor(undefined)
     setDialog('create')
   }
 
@@ -369,6 +377,7 @@ export function CompaniesPage({
   }
 
   function openView(company: CareerCompany) {
+    setInitialSupervisor(undefined)
     setSelected(company)
     setDialog('view')
   }
@@ -443,6 +452,15 @@ export function CompaniesPage({
         )
 
         setSuccess('Company registered successfully.')
+        if (addSupervisor) {
+          const initial: InitialSupervisor = { draft: supervisorDraft }
+          try { initial.result = await inviteCompanySupervisor(created.id, supervisorDraft) }
+          catch (cause) { initial.error = cause instanceof Error ? cause.message : 'Could not invite the supervisor.' }
+          setInitialSupervisor(initial)
+          setSelected(created)
+          setDialog('view')
+          return
+        }
       }
 
       setDialog(null)
@@ -925,6 +943,7 @@ export function CompaniesPage({
                 </div>
 
                 <MoaFiles key={selected.id} companyId={selected.id} canUpload />
+                <CompanySupervisors key={selected.id} companyId={selected.id} active={selected.is_active} initial={initialSupervisor} />
                 {selected.description && (
                   <div className="cc-detail-description">
                     <strong>Description</strong>
@@ -1146,6 +1165,13 @@ export function CompaniesPage({
                       </label>
                     </div>
                   )}
+
+                  {dialog === 'create' && <div className="cc-form-section">
+                    <label className="cc-toggle-row"><strong>Invite a company supervisor</strong>
+                      <input type="checkbox" checked={addSupervisor} disabled={saving} onChange={event => setAddSupervisor(event.target.checked)} />
+                    </label>
+                    {addSupervisor && <SupervisorFields draft={supervisorDraft} change={setSupervisorDraft} disabled={saving} />}
+                  </div>}
 
                   {formError && (
                     <div className="cc-alert cc-alert-error" role="alert">

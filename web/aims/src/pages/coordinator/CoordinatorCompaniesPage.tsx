@@ -323,7 +323,7 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
               {letterOptions.map(student => <option key={student.id} value={student.id}>{student.name}</option>)}
             </select>
           </label>}
-          {selected?.letter && <PlacementLetter key={selected.id} id={selected.id} state={selected.letter} refresh={refresh} readOnly={selected.letter_read_only} />}
+          {selected?.letter && <PlacementLetter key={selected.id} id={selected.id} state={selected.letter} company={data.name} student={{ name: selected.name, number: selected.student_number }} refresh={refresh} readOnly={selected.letter_read_only} />}
         </section>
         <section className="co-company-panel">
           <h2>Assigned students</h2>

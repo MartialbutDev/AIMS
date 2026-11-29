@@ -2,6 +2,7 @@ import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { InternshipStartPanel } from "../../components/InternshipStartPanel"
 import { AcceptanceLetterPanel } from '../../components/AcceptanceLetterPanel'
 import { PlacementLetter } from './PlacementLetter'
+import { FacultyLettersPage } from '../shared/FacultyLettersPage'
 import { AttendanceEvidence } from '../../components/AttendanceEvidence'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -15,6 +16,7 @@ import {
   reviewCoordinatorJournal,
   type ApplicationReviewStatus,
   type CoordinatorReviewQueue,
+  type CoordinatorReviewApplication,
   type RecordReviewStatus,
 } from '../../services/coordinatorService'
 import './coordinator-review.css'
@@ -22,6 +24,7 @@ import './coordinator-review.css'
 type ReviewTab = 'applications' | 'dtrs' | 'journals'
 type ReviewFilter = 'all' | 'pending' | 'completed'
 type ReviewItem = CoordinatorReviewQueue[ReviewTab][number]
+type ApplicationPanel = { key: string; letterId?: string; items: CoordinatorReviewApplication[] }
 type Preview = { url: string; contentType: string; title: string }
 type Decision = { kind: ReviewTab; id: string; status: string; name: string }
 
@@ -69,6 +72,7 @@ export function ApplicationsPage() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   const refresh = useCallback(async (showLoader = true) => {
@@ -115,6 +119,20 @@ export function ApplicationsPage() {
       return filter === 'all' || (filter === 'pending' ? pending : !pending)
     })
   }, [queue, tab, filter, search])
+
+  const applicationPanels = useMemo(() => {
+    if (tab !== 'applications') return []
+    const matching = new Set(records.map(record => record.id))
+    const panels = new Map<string, ApplicationPanel>()
+    for (const item of queue.applications) {
+      const letterId = item.endorsement.faculty_letter_id || undefined
+      const key = letterId ? 'letter:' + letterId : 'application:' + item.id
+      const existing = panels.get(key)
+      if (existing) existing.items.push(item)
+      else panels.set(key, { key, letterId, items: [item] })
+    }
+    return [...panels.values()].filter(panel => panel.items.some(item => matching.has(item.id)))
+  }, [queue.applications, records, tab])
 
   const activityCategory = tab === 'dtrs' ? 'attendance' : tab
 
@@ -165,6 +183,42 @@ export function ApplicationsPage() {
     }
   }
 
+  function applicationCard(item: CoordinatorReviewApplication, grouped = false) {
+    const showActions = !grouped || expandedId === item.id
+    return (
+      <article key={item.id} className={grouped ? 'co-review-record co-application-member' : 'co-review-record'}>
+        <div className="co-review-record-main">
+          <div className="co-review-record-top"><strong>{item.student_name}</strong><Status value={item.status} /></div>
+          <p>{item.position}{!grouped && <> · {item.company_name || 'Company not specified'}</>}</p>
+          <small>Applied {formatDate(item.applied_date)}</small>
+          {showActions && <InternshipStartPanel schedule={item.start_schedule} />}
+          {showActions && item.acceptance_letter && <AcceptanceLetterPanel key={item.acceptance_letter.submission_id || 'missing'} id={item.id} letter={item.acceptance_letter} role="coordinator" refresh={() => void refresh(false)} />}
+          {item.endorsement.combined && !item.endorsement.faculty_letter_id && <PlacementLetter
+            readOnly={!isPending(item.status, 'applications')}
+            id={item.id}
+            state={item.endorsement}
+            company={item.company_name || 'Partner company'}
+            student={{ name: item.student_name }}
+            refresh={() => refresh(false)}
+            draftDestination={item.company_id
+              ? '/coordinator/companies?' + new URLSearchParams({ company: item.company_id, view: 'applicants', application: item.id })
+              : '/coordinator/companies'}
+          />}
+          {isPending(item.status, 'applications') && !item.endorsement.combined && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
+          {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
+        </div>
+        <div className="co-review-actions">
+          <button type="button" disabled={!!busy} onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}>{expandedId === item.id ? 'Less details' : 'Details'}</button>
+          {showActions && isPending(item.status, 'applications') && <>
+            {item.status === 'pending' && <button type="button" disabled={!!busy} onClick={() => requestDecision('applications', item, 'reviewing')}>Reviewing</button>}
+            <button type="button" className="co-review-approve" disabled={!!busy || !item.endorsement.ready} onClick={() => requestDecision('applications', item, 'endorsed')}>{item.endorsement.combined ? 'Record sent and forward' : 'Endorse and forward'}</button>
+            <button type="button" className="co-review-reject" disabled={!!busy} onClick={() => requestDecision('applications', item, 'rejected')}>Reject</button>
+          </>}
+        </div>
+      </article>
+    )
+  }
+
   const totalPending = counts.applications + counts.dtrs + counts.journals
 
   return (
@@ -196,7 +250,7 @@ export function ApplicationsPage() {
           <div className="workspace-page-tabs" role="group" aria-label="Review category">
             {(['applications', 'dtrs', 'journals'] as const).map((value) => (
               <button key={value} type="button" aria-pressed={tab === value}
-                onClick={() => { setTab(value); setFilter('pending'); setExpandedId(null) }}>
+                onClick={() => { setTab(value); setFilter('pending'); setExpandedId(null); setOpenLetterId(null) }}>
                 <Icon name={value === 'applications' ? 'briefcase' : value === 'dtrs' ? 'clock' : 'book'} />
                 <span>{TAB_LABELS[value]}</span><span className="workspace-tab-count" aria-label={`${counts[value]} awaiting review`}>{counts[value]}</span>
                 <ActivityBadges compact categories={[value === 'dtrs' ? 'attendance' : value]} />
@@ -224,36 +278,30 @@ export function ApplicationsPage() {
           <div className="co-review-empty"><strong>No matching records</strong><p>{search ? 'Try another search term or status filter.' : filter === 'pending' ? 'No records are awaiting review in this category.' : 'No records match the selected filter.'}</p></div>
         ) : (
           <div className="co-review-records">
-            {tab === 'applications' && queue.applications.filter((item) => records.some((record) => record.id === item.id)).map((item) => (
-              <article key={item.id} className="co-review-record">
-                <div className="co-review-record-main">
-                  <div className="co-review-record-top"><strong>{item.student_name}</strong><Status value={item.status} /></div>
-                  <p>{item.position} · {item.company_name || 'Company not specified'}</p>
-                  <small>Applied {formatDate(item.applied_date)}</small>
-                  <InternshipStartPanel schedule={item.start_schedule} />
-                  {item.acceptance_letter && <AcceptanceLetterPanel key={item.acceptance_letter.submission_id || 'missing'} id={item.id} letter={item.acceptance_letter} role="coordinator" refresh={() => void refresh(false)} />}
-                  {item.endorsement.combined && <PlacementLetter
-                    readOnly={!isPending(item.status, 'applications')}
-                    id={item.id}
-                    state={item.endorsement}
-                    refresh={() => refresh(false)}
-                    draftDestination={item.company_id
-                      ? '/coordinator/companies?' + new URLSearchParams({ company: item.company_id, view: 'applicants', application: item.id })
-                      : '/coordinator/companies'}
-                  />}
-                  {isPending(item.status, 'applications') && !item.endorsement.combined && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
-                  {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
-                </div>
-                <div className="co-review-actions">
-                  <button type="button" disabled={!!busy} onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}>{expandedId === item.id ? 'Less details' : 'Details'}</button>
-                  {isPending(item.status, 'applications') && <>
-                    {item.status === 'pending' && <button type="button" disabled={!!busy} onClick={() => requestDecision('applications', item, 'reviewing')}>Reviewing</button>}
-                    <button type="button" className="co-review-approve" disabled={!!busy || !item.endorsement.ready} onClick={() => requestDecision('applications', item, 'endorsed')}>{item.endorsement.combined ? 'Record sent and forward' : 'Endorse and forward'}</button>
-                    <button type="button" className="co-review-reject" disabled={!!busy} onClick={() => requestDecision('applications', item, 'rejected')}>Reject</button>
-                  </>}
-                </div>
-              </article>
-            ))}
+            {tab === 'applications' && applicationPanels.map(panel => {
+              const letterId = panel.letterId
+              if (!letterId) return applicationCard(panel.items[0])
+              const open = openLetterId === letterId
+              const company = panel.items[0].company_name || 'Partner company'
+              const pending = panel.items.filter(item => isPending(item.status, 'applications')).length
+              return <section className="co-application-group" key={panel.key}>
+                <button className="co-application-group-toggle" type="button" aria-expanded={open}
+                  onClick={() => { setOpenLetterId(open ? null : letterId); setExpandedId(null) }}>
+                  <span className="co-application-group-name"><span className="co-application-letter-icon"><Icon name="file" size={18} /></span>
+                    <span><strong>{company}</strong><small>Letter of Intent &amp; Endorsement</small></span></span>
+                  <span className="co-application-group-meta"><span className="co-application-group-count">
+                    {panel.items.length} {panel.items.length === 1 ? 'student' : 'students'}
+                  </span>{pending > 0 && <small>{pending} pending</small>}<Icon name="arrow" size={17} /></span>
+                </button>
+                {open && <div className="co-application-group-content">
+                  <FacultyLettersPage embeddedLetterId={letterId} onLetterChange={() => void refresh(false)} />
+                  <details className="co-application-members">
+                    <summary>Student applications ({panel.items.length})</summary>
+                    {panel.items.map(item => applicationCard(item, true))}
+                  </details>
+                </div>}
+              </section>
+            })}
 
             {tab === 'dtrs' && queue.dtrs.filter((item) => records.some((record) => record.id === item.id)).map((item) => (
               <article key={item.id} className="co-review-record">

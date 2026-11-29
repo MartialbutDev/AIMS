@@ -12,7 +12,7 @@ def email_is_configured() -> bool:
     return bool(settings.SMTP_HOST and settings.EMAIL_FROM)
 
 
-def _link_with_token(base_url: str, token: str) -> str:
+def _link_with_token(base_url: str, token: str, *, token_in_fragment: bool = False) -> str:
     if not base_url:
         raise RuntimeError("Email action URL is not configured")
 
@@ -28,14 +28,15 @@ def _link_with_token(base_url: str, token: str) -> str:
         for k, v in parse_qsl(parts.query)
         if k != "token"
     ]
-    query.append(("token", token))
+    if not token_in_fragment:
+        query.append(("token", token))
 
     return urlunsplit((
         parts.scheme,
         parts.netloc,
         parts.path,
         urlencode(query),
-        parts.fragment
+        urlencode({"token": token}) if token_in_fragment else parts.fragment
     ))
 
 
@@ -44,12 +45,14 @@ def send_action_email(
     subject: str,
     message: str,
     action_url: str,
-    token: str
+    token: str,
+    *,
+    token_in_fragment: bool = False,
 ) -> None:
     if not email_is_configured():
         raise RuntimeError("SMTP is not configured")
 
-    link = _link_with_token(action_url, token)
+    link = _link_with_token(action_url, token, token_in_fragment=token_in_fragment)
 
     mail = EmailMessage()
     mail["Subject"] = subject

@@ -231,7 +231,9 @@ def _still_needed(db, deployment, kind, period):
         if not application or application.status != ApplicationStatus.ACCEPTED:
             return False
         if kind == "acceptance_letter":
-            letter = acceptance_state(application)
+            letter = acceptance_state(
+                application, include_unrecorded=deployment.status == DeploymentStatus.PRE_DEPLOYMENT,
+            )
             return letter is not None and letter["status"] in ("missing", "rejected")
         checklist = DeploymentService.get_checklist(db, deployment)
         return any(item["required"] and item["status"] == "missing" for item in checklist["items"])

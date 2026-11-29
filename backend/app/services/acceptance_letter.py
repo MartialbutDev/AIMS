@@ -1,10 +1,15 @@
 """Public progress for a company decision's separate acceptance evidence."""
 
 
-def acceptance_state(application):
+from app.models.application import ApplicationStatus
+
+
+def acceptance_state(application, *, include_unrecorded=True):
     letter = application.acceptance_letter
     if letter is None:
-        return None
+        if not include_unrecorded or application.status != ApplicationStatus.ACCEPTED:
+            return None
+        letter = {}
     return {
         "status": letter.get("status", "missing"),
         "submission_id": letter.get("submission_id"),

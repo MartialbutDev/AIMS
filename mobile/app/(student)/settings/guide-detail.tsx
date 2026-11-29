@@ -58,7 +58,7 @@ const guideContents: Record<string, GuideContent> = {
       {
         "title": "Acceptance and deployment are separate",
         "icon": "checkmark-circle-outline",
-        "content": "The company reviews the forwarded application and decides whether to accept you. The company provides an acceptance letter when required by your checklist. Complete Pre-deployment requirements and wait for coordinator deployment approval. Acceptance alone does not unlock DTR or journal submissions."
+        "content": "After the company accepts you, complete your pre-deployment requirements. Your coordinator must verify the Company Acceptance Letter before approving deployment. Attendance and journals open on your confirmed start date."
       },
       {
         "title": "School-arranged placements",

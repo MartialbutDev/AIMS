@@ -13,6 +13,7 @@ from app.core.security import get_current_user, require_role
 from app.services import company_intake as intake_service
 from app.services.excel_service import ExcelExportService
 from app.models.company import Company
+from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent
 from app.models.user import User
 from app.schemas.company import (
     CompanyCreate,
@@ -459,6 +460,8 @@ async def delete_company(
         from app.models.moa_file import MoaFile
         if db.query(MoaFile.id).filter_by(company_id=company_id).first():
             raise HTTPException(409, "Companies with retained MOA files cannot be deleted. Deactivate the company instead.")
+        if db.query(CompanySupervisorAccessEvent.id).filter_by(company_id=company_id).first():
+            raise HTTPException(409, "Companies with supervisor access history cannot be deleted. Deactivate the company instead.")
         db.delete(company)
         db.commit()
     except Exception:

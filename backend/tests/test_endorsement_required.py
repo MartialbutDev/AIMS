@@ -167,7 +167,7 @@ class EndorsementRequiredTests(unittest.TestCase):
         self.f.documents()
         result=self.client.post('/deployments/legacy/confirm',json={'deployment_date':self.f.today.isoformat()})
         self.assertEqual(result.status_code,409,result.text)
-        self.assertIn('Endorsement letter',result.text)
+        self.assertIn('Placement endorsement is recorded', result.json()['detail']['blockers'])
 
 
 if __name__=='__main__':unittest.main()

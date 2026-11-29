@@ -763,18 +763,20 @@ async def get_review_queue(
         for student in students
     }
 
-    app_rows = (
-        db.query(Application, Company.name)
-        .outerjoin(
-            Company,
-            Company.id == Application.company_id,
-        )
-        .filter(Application.student_id.in_(ids),
-                Application.academic_year == _current_term()[0], Application.semester == _current_term()[1])
-        .order_by(Application.applied_date.desc())
-        .limit(limit)
-        .all()
-    )
+    year, semester = _current_term()
+    scoped_applications = db.query(Application, Company.name).outerjoin(
+        Company, Company.id == Application.company_id,
+    ).filter(
+        Application.student_id.in_(ids), Application.academic_year == year, Application.semester == semester,
+    ).order_by(Application.applied_date.desc(), Application.id)
+    app_rows = scoped_applications.limit(limit).all()
+    letter_ids = {(app.placement_letter or {}).get("faculty_letter_id") for app, _ in app_rows} - {None}
+    if letter_ids:
+        # Keep each letter together when its applications straddle the queue limit.
+        app_rows.extend(scoped_applications.filter(
+            Application.placement_letter["faculty_letter_id"].as_string().in_(letter_ids),
+            Application.id.notin_({app.id for app, _ in app_rows}),
+        ).all())
 
     dtrs = (
         db.query(DTR)

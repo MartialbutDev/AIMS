@@ -44,8 +44,8 @@ def application_for(application_id, db, actor, *, role=None, write=False):
         _require_hte_company_access(db, actor, application.company_id)
     elif actor.role != UserRole.STUDENT or actor.id != application.student_id:
         raise HTTPException(404, "Application not found.")
-    if application.status != ApplicationStatus.ACCEPTED or application.acceptance_letter is None:
-        raise HTTPException(409, "This application has no Acceptance Letter requirement.")
+    if application.status != ApplicationStatus.ACCEPTED:
+        raise HTTPException(409, "The Acceptance Letter is available after the company accepts the application.")
     if write:
         _require_current_application(application)
     return application
@@ -56,7 +56,7 @@ def upload(application_id: str, file: UploadFile, db: Session = Depends(get_db),
     if actor.role not in (UserRole.STUDENT, UserRole.HTE_SUPERVISOR):
         raise HTTPException(403, "Student or Company Supervisor access required.")
     application = application_for(application_id, db, actor, write=True)
-    previous = application.acceptance_letter
+    previous = application.acceptance_letter or {}
     if previous.get("status") in ("verified", "pending"):
         raise HTTPException(409, "An Acceptance Letter is already verified or awaiting review. Refresh the application.")
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
@@ -103,7 +103,7 @@ def upload(application_id: str, file: UploadFile, db: Session = Depends(get_db),
 @router.get("/{application_id}/acceptance-letter/file")
 def download(application_id: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     application = application_for(application_id, db, actor)
-    relative = application.acceptance_letter.get("file")
+    relative = (application.acceptance_letter or {}).get("file")
     if not relative:
         raise HTTPException(404, "Acceptance Letter not found.")
     return FileResponse(stored_file(relative, DIRECTORY), media_type="application/pdf",
@@ -113,7 +113,7 @@ def download(application_id: str, db: Session = Depends(get_db), actor: User = D
 @router.post("/{application_id}/acceptance-letter/review")
 def review(application_id: str, payload: Review, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     application = application_for(application_id, db, actor, role=UserRole.COORDINATOR, write=True)
-    letter = application.acceptance_letter
+    letter = application.acceptance_letter or {}
     if letter.get("status") != "pending" or letter.get("submission_id") != payload.submission_id:
         raise HTTPException(409, "The submission changed. Refresh before reviewing.")
     notes = payload.notes.strip()

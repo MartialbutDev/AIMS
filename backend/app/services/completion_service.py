@@ -113,7 +113,7 @@ def checklist(db, obj, case=None):
         {'key':'hours', 'label':f'{required} school-approved internship hours' if required is not None else 'Required hours awaiting configuration', 'met': required is not None and hours >= required},
         {'key':'dtr', 'label':'All term DTR reviewed, complete and within the internship period', 'met': bool(records) and len(valid) == len(records)},
         {'key':'journals', 'label':'At least one journal, with all term journals approved', 'met': bool(journals) and all(value(j.status) == 'approved' for j in journals)},
-        {'key':'documents', 'label':'Existing pre-deployment requirements verified', 'met': docs['ready_for_deployment']},
+        {'key':'documents', 'label':'Existing pre-deployment requirements verified', 'met': docs['documents_ready']},
     ]
     if (acceptance := docs['acceptance_letter_status']) is not None:
         items.append({'key':'acceptance_letter', 'label':'Company Acceptance Letter verified', 'met':acceptance == 'verified'})

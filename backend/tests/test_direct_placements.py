@@ -98,9 +98,15 @@ class DirectPlacementTests(unittest.TestCase):
         p=r.json();self.as_user('hte',UserRole.HTE_SUPERVISOR)
         r=self.client.put('/applications/'+p['application_id'],json={'status':'accepted'});self.assertEqual(r.status_code,200,r.text)
         return p,self.db.query(InternshipDeployment).one()
-    def documents(self):
+    def documents(self, *, include_acceptance=True):
         for kind in deployment_service.DeploymentService.REQUIRED_DOCUMENTS:
             self.db.add(Document(id=kind.value,type=kind,uploaded_by='s1',file_path='fixture.pdf',verification_status='verified',academic_year='2026-2027',semester='1'))
+        if include_acceptance:
+            for application in self.db.query(Application).filter_by(
+                student_id='s1', academic_year='2026-2027', semester='1', status=ApplicationStatus.ACCEPTED,
+            ):
+                if (application.acceptance_letter or {}).get('status', 'missing') == 'missing':
+                    application.acceptance_letter = {'status': 'verified'}
         self.db.commit()
 
     def test_existing_partner_still_needs_student_and_company(self):

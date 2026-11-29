@@ -21,7 +21,10 @@ from app.core.file_storage import staged_file, storage_root, stored_file
 from app.core.security import get_current_user
 from app.models.application import ApplicationStatus
 from app.models.user import User, UserRole
-from app.services.placement_letter import SIGNERS, letter_state, now
+from app.services.placement_ocr import check_signed_pdf
+from app.services.placement_letter import (
+    SIGNERS, SignedPdfConfirmation, confirm_signed_pdf, letter_state, now, replace_signed_pdf, require_pdf_version,
+)
 
 router = APIRouter()
 LETTERHEAD = Path(__file__).resolve().parents[3] / "resources" / "placement_letters" / "letterhead.pdf"
@@ -45,7 +48,8 @@ def coordinator_application(application_id, db, actor, *, write=False):
         raise HTTPException(409, "Manage this letter in Documents to Sign.")
     if write:
         _require_current_application(application)
-        if application.status not in (ApplicationStatus.PENDING, ApplicationStatus.REVIEWING):
+        if (application.status not in (ApplicationStatus.PENDING, ApplicationStatus.REVIEWING)
+                or application.placement_letter.get("sent_at")):
             raise HTTPException(409, "This letter is read-only after forwarding or closure.")
     return application
 
@@ -320,10 +324,7 @@ def upload_signed(application_id: str, file: UploadFile, db: Session = Depends(g
     if not all(signer in letter.get("signatures", {}) for signer in SIGNERS):
         raise HTTPException(409, "Record all three paper signatures before uploading.")
     relative, path = write_signed_pdf(read_signed_pdf(file))
-    prior = letter.get("signed_file")
-    previous = [*letter.get("previous_signed_files", []), prior] if prior else []
-    app.placement_letter = {**letter, "signed_file": relative, "previous_signed_files": previous,
-                            "uploaded_at": now(), "uploaded_by": actor.id}
+    app.placement_letter = replace_signed_pdf(letter, relative, actor)
     try:
         db.commit()
     except Exception:
@@ -355,11 +356,40 @@ def write_signed_pdf(content):
     return relative, path
 
 
+@router.post("/{application_id}/placement-letter/signed/confirm")
+def confirm_scan(application_id: str, body: SignedPdfConfirmation, db: Session = Depends(get_db),
+                 actor: User = Depends(get_current_user)):
+    app = coordinator_application(application_id, db, actor, write=True)
+    letter = app.placement_letter
+    if not all(signer in letter.get("signatures", {}) for signer in SIGNERS):
+        raise HTTPException(409, "Record all three paper signatures before confirming the PDF.")
+    app.placement_letter = {**letter, "signed_pdf_review": confirm_signed_pdf(letter, body.version, actor)}
+    db.commit()
+    return letter_state(db, app)
+
+
 @router.get("/{application_id}/placement-letter/signed")
-def signed(application_id: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+def signed(application_id: str, version: str | None = None, db: Session = Depends(get_db),
+           actor: User = Depends(get_current_user)):
     app = coordinator_application(application_id, db, actor)
-    relative = app.placement_letter.get("signed_file")
-    if not relative:
-        raise HTTPException(404, "Signed copy has not been uploaded.")
-    return FileResponse(stored_file(relative, "uploads/placement_letters"), media_type="application/pdf",
+    return signed_pdf_response(app.placement_letter, version)
+
+
+@router.get("/{application_id}/placement-letter/signed/ocr")
+def check_individual_scan(application_id: str, version: str, response: Response, db: Session = Depends(get_db),
+                          actor: User = Depends(get_current_user)):
+    app = coordinator_application(application_id, db, actor)
+    letter = app.placement_letter
+    require_pdf_version(letter, version)
+    company = letter.get("company_name") or app.company.name
+    student_number = letter.get("student_number") or app.student.student_id
+    relative = letter["signed_file"]
+    db.rollback()
+    response.headers["Cache-Control"] = "private, no-store"
+    return check_signed_pdf(relative, company, (student_number,))
+
+
+def signed_pdf_response(letter, version):
+    require_pdf_version(letter, version)
+    return FileResponse(stored_file(letter["signed_file"], "uploads/placement_letters"), media_type="application/pdf",
                         filename="signed-letter-of-intent-and-endorsement.pdf", headers={"Cache-Control": "private, no-store"})
