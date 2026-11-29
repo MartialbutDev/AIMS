@@ -88,7 +88,7 @@ def letter_word(identifier: str, db: Session = Depends(get_db), actor: User = De
 
 def linked_applications(db, row):
     ids = row.data["application_ids"]
-    return db.query(Application).filter(Application.id.in_(ids)).order_by(Application.id).populate_existing().with_for_update().all()
+    return db.query(Application).filter(Application.id.in_(ids)).order_by(Application.id).populate_existing().with_for_update(of=Application).all()
 
 
 def require_open_roster(db, row, apps):
