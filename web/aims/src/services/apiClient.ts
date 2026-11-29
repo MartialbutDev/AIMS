@@ -69,7 +69,7 @@ export async function apiRequest<T>(
   return response.json() as Promise<T>
 }
 
-export async function apiRequestBlob(path: string, options?: RequestInit): Promise<Blob> {
+export async function apiRequestFile(path: string, options?: RequestInit) {
   const headers = new Headers(options?.headers)
   const token = getAccessToken()
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
@@ -80,5 +80,9 @@ export async function apiRequestBlob(path: string, options?: RequestInit): Promi
     const body: { detail?: unknown } | null = await response.json().catch(() => null)
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Could not load file (${response.status}): ${response.statusText}`)
   }
-  return response.blob()
+  return { blob: await response.blob(), headers: response.headers }
+}
+
+export async function apiRequestBlob(path: string, options?: RequestInit): Promise<Blob> {
+  return (await apiRequestFile(path, options)).blob
 }

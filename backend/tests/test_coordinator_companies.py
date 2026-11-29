@@ -287,6 +287,14 @@ class CoordinatorCompanyTests(unittest.TestCase):
         app = self.db.get(Application, "mine")
         identifier = app.placement_letter["faculty_letter_id"]
         path = "/faculty-letters/" + identifier
+        self.assertEqual(response.headers["X-AIMS-Letter-Id"], identifier)
+        tracked = self.client.get(url + "/tracking")
+        self.assertEqual(tracked.status_code, 200, tracked.text)
+        self.assertEqual([(row["id"], row["student_count"]) for row in tracked.json()], [(identifier, 2)])
+        self.assertNotIn("mine", [item["id"] for item in self.client.get(url + "/eligible?unassigned_only=true").json()])
+        self.as_coordinator("c2")
+        self.assertEqual(self.client.get(url + "/tracking").json(), [])
+        self.as_coordinator("c1")
         self.client.app.include_router(coordinator.router, prefix='/coordinator')
         queue = self.client.get('/coordinator/review-queue?limit=1')
         self.assertEqual(queue.status_code, 200, queue.text)
@@ -295,7 +303,7 @@ class CoordinatorCompanyTests(unittest.TestCase):
         self.assertEqual({item['endorsement']['faculty_letter_id'] for item in applications}, {identifier})
         self.assertEqual(self.client.post(url, json=selection).content, response.content)
         self.assertEqual(self.db.query(FacultyLetter).count(), 1)
-        for person in ("c2", "dean1"):
+        for person in ("c1", "c2", "dean1"):
             notices = self.db.query(Notification).filter_by(user_id=person).all()
             self.assertEqual([json.loads(n.data).get("letter_id") for n in notices], [identifier])
         self.as_coordinator("dean2")
@@ -319,6 +327,9 @@ class CoordinatorCompanyTests(unittest.TestCase):
             self.assertEqual([notice.title for notice in alerts], ["Letter of Intent in progress",
                               "Letter of Intent ready for your signature"])
         self.as_coordinator("c1")
+        complete = self.db.query(Notification).filter_by(user_id="c1", title="Letter of Intent signatures complete").one()
+        self.assertIn("ready for pickup", complete.message)
+        self.assertEqual(json.loads(complete.data)["company_id"], app.company_id)
         with TemporaryDirectory() as temp, patch.object(settings, "ASSET_DIR", temp):
             with pymupdf.open() as pdf:
                 pdf.new_page().insert_text((50, 50), "Unrelated Company\nThis placement letter lists student 9907284101.")

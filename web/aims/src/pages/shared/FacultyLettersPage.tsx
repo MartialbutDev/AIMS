@@ -28,13 +28,13 @@ function status(letter: Letter) {
   if (letter.voided_at) return 'Voided'
   if (letter.signed_file) return letter.signed_pdf_confirmed_at ? 'Signed PDF confirmed' : 'Signed PDF awaiting confirmation'
   if (letter.can_sign) return 'Ready for your signature'
-  if (!letter.next_role) return 'Awaiting signed PDF'
+  if (!letter.next_role) return 'All signatures recorded'
   const next = letter.steps.find(step => step.role === letter.next_role)
   return next ? 'With ' + roleLabel(next) : 'Awaiting signature'
 }
 
-export function FacultyLettersPage({ embeddedLetterId, onLetterChange }: {
-  embeddedLetterId?: string; onLetterChange?: () => void
+export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsibleTimeline = false }: {
+  embeddedLetterId?: string; onLetterChange?: () => void; collapsibleTimeline?: boolean
 } = {}) {
   const [params] = useSearchParams()
   const identifier = embeddedLetterId ?? params.get('letter')
@@ -54,6 +54,7 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange }: {
   const selected = detail?.id === identifier ? detail : null
   const canEditCopy = selected?.is_coordinator && !selected.next_role && !selected.voided_at && !selected.forwarded_count
   const reviewNext = canEditCopy && selected?.signed_pdf_version && !selected.signed_pdf_confirmed_at
+  const signaturesComplete = selected && !selected.voided_at && !selected.next_role && !selected.signed_file
   const actionsDisabled = busy || loading || !!loadError
 
   function reload() {
@@ -133,6 +134,16 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange }: {
     </button>
   </form>
 
+  const timeline = selected && <ol className="faculty-timeline faculty-signing-steps" aria-label="Signature timeline">
+    {selected.steps.map(step => <li key={step.role} data-signed={!!step.signed_at}
+      aria-current={step.role === selected.next_role ? 'step' : undefined}>
+      <strong>{roleLabel(step)}</strong>
+      <span>{step.name}</span>
+      <small>{step.signed_at ? 'Signed ' + date(step.signed_at) : selected.voided_at ? 'Closed' :
+        step.role === selected.next_role ? 'Awaiting signature' : 'Upcoming'}</small>
+    </li>)}
+  </ol>
+
   return <div className={embeddedLetterId ? 'faculty-page faculty-page--embedded' : 'faculty-page'}>
     {!embeddedLetterId && <section className="panel faculty-panel">
       <div className="faculty-actions"><h1>Documents to Sign</h1>
@@ -168,7 +179,8 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange }: {
       <header className="faculty-letter-header">
         <div>
           {!embeddedLetterId && <h2>{selected.company_name}</h2>}
-          <span className="faculty-letter-status" data-state={selected.voided_at ? 'closed' : selected.signed_pdf_confirmed_at || selected.last_forwarded_at ? 'done' : 'pending'}>
+          <span className="faculty-letter-status" role="status"
+            data-state={selected.voided_at ? 'closed' : signaturesComplete || selected.signed_pdf_confirmed_at || selected.last_forwarded_at ? 'done' : 'pending'}>
             {selected.forwarded_count && selected.forwarded_count === selected.students.length ? 'Forwarded to company' : status(selected)}
           </span>
         </div>
@@ -178,22 +190,23 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange }: {
       {(selected.can_sign || selected.signed_by_viewer || reviewNext) && <div className="faculty-actions faculty-letter-primary">
         {selected.can_sign && <button className="primary-button" type="button" disabled={actionsDisabled} onClick={() => {
           if (window.confirm('Confirm that you personally signed the paper letter.')) {
-            void act(() => apiRequest(url + '/sign', { method: 'POST', body: JSON.stringify({ role: selected.next_role }) }), 'Paper signature recorded.')
+            void act(async () => {
+              const signed = await apiRequest<Letter>(url + '/sign', { method: 'POST', body: JSON.stringify({ role: selected.next_role }) })
+              setDetail(current => current?.id === signed.id ? { ...current, ...signed } : current)
+            }, 'Paper signature recorded.')
           }
-        }}>Document has been signed</button>}
+        }}>Done signing the letter</button>}
         {reviewNext && <button className="primary-button" type="button" disabled={actionsDisabled}
           onClick={() => setPreviewVersion(selected.signed_pdf_version ?? null)}>Preview signed PDF</button>}
-        {!selected.can_sign && selected.signed_by_viewer && <button className="faculty-signed-button" type="button" disabled>✓ Document signed</button>}
+        {!selected.can_sign && selected.signed_by_viewer && <button className="faculty-signed-button" type="button" disabled>
+          {selected.next_role ? 'Done signing! Wait for other stakeholders to sign.' : 'Done signing!'}
+        </button>}
       </div>}
-      <ol className="faculty-timeline faculty-signing-steps" aria-label="Signature timeline">
-        {selected.steps.map(step => <li key={step.role} data-signed={!!step.signed_at}
-          aria-current={step.role === selected.next_role ? 'step' : undefined}>
-          <strong>{roleLabel(step)}</strong>
-          <span>{step.name}</span>
-          <small>{step.signed_at ? 'Signed ' + date(step.signed_at) : selected.voided_at ? 'Closed' :
-            step.role === selected.next_role ? 'Awaiting signature' : 'Upcoming'}</small>
-        </li>)}
-      </ol>
+      {collapsibleTimeline ? <details className="faculty-disclosure">
+        <summary>Track Letter of Intent</summary>
+        {timeline}
+      </details> : timeline}
+      {signaturesComplete && selected.is_coordinator && <p>Ready for pickup at the Dean’s Office.</p>}
       {canEditCopy && !selected.signed_file && uploadForm}
       {!embeddedLetterId && <details className="faculty-disclosure"><summary>Students included ({selected.students.length})</summary>
         <ul>{selected.students.map(student => <li key={student.number}>{student.name} · {student.number}</li>)}</ul>

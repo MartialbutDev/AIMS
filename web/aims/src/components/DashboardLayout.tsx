@@ -58,8 +58,7 @@ const NAV_BY_ROLE = {
       slug: 'historical-students',
       icon: 'clock',
     },
-    { label: 'Applications', slug: 'applications', icon: 'briefcase' },
-    { label: 'Companies', slug: 'companies', icon: 'building' },
+    { label: 'Applications & Companies', slug: 'applications', icon: 'building' },
     { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
     { label: 'Direct placements', slug: 'direct-placements', icon: 'route' },
     { label: 'DTR corrections', slug: 'dtr-corrections', icon: 'clock-edit' },
@@ -132,8 +131,8 @@ function DashboardWorkspace({
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [mobileNavOpen, session.role])
 
-  const section =
-    location.pathname.split('/')[2] || 'dashboard'
+  const routeSection = location.pathname.split('/')[2] || 'dashboard'
+  const section = session.role === 'coordinator' && routeSection === 'companies' ? 'applications' : routeSection
 
   useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
 
@@ -168,6 +167,7 @@ function DashboardWorkspace({
     'direct-placements': session.role === 'career_center' ? 'Partnership review' : 'Direct placements',
     'document-templates': 'Approved forms',
     companies: 'Companies',
+    ...(session.role === 'coordinator' ? { applications: 'Applications & Companies' } : {}),
     'department-overview': 'Department Overview',
     'documents-to-sign': 'Documents to Sign',
     'moa-partners': 'MOA partners',

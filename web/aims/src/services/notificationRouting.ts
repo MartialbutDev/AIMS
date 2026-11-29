@@ -7,6 +7,9 @@ export function notificationDestination(data: Record<string, unknown> | null | u
   }
   if (data?.source === 'completion' && ['student','coordinator','company','dean','admin','career-center'].includes(root)) return `/${root}/completion`
   if (data?.source === 'faculty_letter' && ['coordinator', 'department-head', 'dean'].includes(root) && typeof data.letter_id === 'string') {
+    if (root === 'coordinator' && typeof data.company_id === 'string') {
+      return '/coordinator/applications?' + new URLSearchParams({ company: data.company_id, view: 'applicants', letter: data.letter_id })
+    }
     return '/' + root + '/documents-to-sign?letter=' + encodeURIComponent(data.letter_id)
   }
   if (data?.source === 'company_request') {

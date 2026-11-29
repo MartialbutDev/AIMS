@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icons'
 import { PROGRAM_CATALOG } from '../../services/academicRequirementsService'
-import { apiRequest, apiRequestBlob } from '../../services/apiClient'
+import { apiRequest, apiRequestFile } from '../../services/apiClient'
+import { FacultyLettersPage } from '../shared/FacultyLettersPage'
+import { ApplicationsPage } from './ApplicationsPage'
 import { PlacementLetter, type PlacementLetterState } from './PlacementLetter'
 import './coordinator-companies.css'
 
 const base = '/api/v1/coordinator/companies'
-const home = '/coordinator/companies'
+const home = '/coordinator/applications'
+const reviewsPath = home + '?view=reviews'
+const letterDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })
 const directoryPath = home + '?view=directory'
 const pageSize = 24
 type Company = { id: string; name: string; programs: string[] }
@@ -18,6 +22,7 @@ type Student = {
   can_select_for_letter: boolean; program_code?: string | null
 }
 type LetterStudent = Pick<Student, 'id' | 'name' | 'student_number'>
+type TrackedLetter = { id: string; created_at: string; student_count: number }
 type CompanyProfile = {
   industry: string | null; description: string | null; address: string | null
   ustp_coverage: string | null; nature_of_partnership: string | null
@@ -82,9 +87,16 @@ export function CoordinatorCompaniesPage() {
   const companyId = params.get('company')
   const focusApplication = params.get('application') || ''
   const view = params.get('view')
+  const focusLetter = params.get('letter') || ''
+  if (view === 'reviews') return <>
+    <Link className="co-company-back" to={companyId ? home + '?' + new URLSearchParams({ company: companyId, view: 'applicants' }) : home}>
+      ← {companyId ? 'Company applications' : 'Applications & Companies'}
+    </Link>
+    <ApplicationsPage key={companyId || 'review-queue'} companyId={companyId || undefined} />
+  </>
   return <main className="co-page co-companies">
-    {companyId ? (view === 'applicants' || focusApplication
-      ? <CompanyApplicants key={companyId + ':' + focusApplication} id={companyId} focusApplication={focusApplication} />
+    {companyId ? (view === 'applicants' || focusApplication || focusLetter
+      ? <CompanyApplicants key={companyId + ':' + focusApplication + ':' + focusLetter} id={companyId} focusApplication={focusApplication} focusLetter={focusLetter} />
       : <ActivePartnerProfile id={companyId} back={params.get('from') === 'directory' ? directoryPath : home} />)
       : view === 'directory' ? <CompanyDirectory /> : <CompanyOverview />}
   </main>
@@ -96,7 +108,20 @@ function CompanyOverview() {
   const strip = useRef<HTMLDivElement>(null)
   const scroll = (direction: number) => strip.current?.scrollBy({ left: direction * Math.max(strip.current.clientWidth * .7, 200), behavior: 'smooth' })
   return <>
-    <header className="co-company-title"><h1>Companies</h1></header>
+    <header className="co-company-heading co-company-title-row">
+      <h1>Applications &amp; Companies</h1>
+      <Link className="co-company-button" to={reviewsPath}>Review records</Link>
+    </header>
+    <section className="co-company-panel" aria-labelledby="co-chosen-companies">
+      <div className="co-company-heading">
+        <h2 id="co-chosen-companies">Companies your students applied to</h2>
+        {chosen.data && <span>AY {chosen.data.academic_year} · Semester {chosen.data.semester}</span>}
+      </div>
+      <Message error={chosen.error} loading={!chosen.data} refresh={() => void chosen.refresh()} />
+      {chosen.data && (chosen.data.items.length ? <div className="co-company-grid">
+        {chosen.data.items.map(company => <CompanyCard key={company.id} company={company} total={company.total} />)}
+      </div> : <p>Your assigned students have no applications for this term.</p>)}
+    </section>
     <section className="co-company-panel" aria-labelledby="co-active-companies">
       <div className="co-company-heading">
         <h2 id="co-active-companies">Active CITC partners</h2>
@@ -112,16 +137,6 @@ function CompanyOverview() {
           <button type="button" onClick={() => scroll(1)} aria-label="Scroll companies right"><span aria-hidden="true">→</span></button>
         </div>}
       </> : <p>No active partners have CITC coverage recorded.</p>)}
-    </section>
-    <section className="co-company-panel" aria-labelledby="co-chosen-companies">
-      <div className="co-company-heading">
-        <h2 id="co-chosen-companies">Companies your students applied to</h2>
-        {chosen.data && <span>AY {chosen.data.academic_year} · Semester {chosen.data.semester}</span>}
-      </div>
-      <Message error={chosen.error} loading={!chosen.data} refresh={() => void chosen.refresh()} />
-      {chosen.data && (chosen.data.items.length ? <div className="co-company-grid">
-        {chosen.data.items.map(company => <CompanyCard key={company.id} company={company} total={company.total} />)}
-      </div> : <p>Your assigned students have no applications for this term.</p>)}
     </section>
   </>
 }
@@ -205,12 +220,14 @@ function ActivePartnerProfile({ id, back }: { id: string; back: string }) {
   </>
 }
 
-function CompanyApplicants({ id, focusApplication }: { id: string; focusApplication: string }) {
+function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; focusApplication: string; focusLetter: string }) {
   const path = base + '/' + encodeURIComponent(id)
   const [page, setPage] = useState(0)
   const query = new URLSearchParams({ offset: String(page * pageSize), limit: String(pageSize) })
   if (focusApplication) query.set('focus_application', focusApplication)
   const { data, error: loadError, refresh } = useCompanyData<CompanyDetail>(path + '?' + query)
+  const letters = useCompanyData<TrackedLetter[]>(path + '/letters/tracking')
+  const [trackedId, setTrackedId] = useState('')
   const [selectedId, setSelectedId] = useState(focusApplication)
   const [letterSelection, setLetterSelection] = useState<LetterStudent[]>([])
   const [letterProgram, setLetterProgram] = useState('')
@@ -220,8 +237,9 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
   const pending = useRef(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const selected = data?.items.find(student => student.id === selectedId && student.letter)
-  const letterOptions = data?.items.filter(student => student.letter?.generated_at) ?? []
+  const letterOptions = data?.items.filter(student => student.letter?.generated_at && !student.letter.faculty_letter_id) ?? []
+  const selected = letterOptions.find(student => student.id === selectedId)
+  const trackedLetter = trackedId || letters.data?.find(letter => letter.id === focusLetter)?.id || letters.data?.[0]?.id
 
   async function change(action: () => Promise<string>) {
     if (pending.current) return
@@ -250,14 +268,16 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
       if (selectedId === student.id) setSelectedId('')
       setLetterSelection(previous => previous.filter(item => item.id !== student.id))
       if (page && data?.items.length === 1) setPage(page - 1)
+      void letters.refresh()
       return result.message
     })
   }
 
   function selectAllStudents() {
     return change(async () => {
-      const program = letterProgram ? '?program=' + encodeURIComponent(letterProgram) : ''
-      const eligible = await apiRequest<LetterStudent[]>(path + '/letters/eligible' + program)
+      const options = new URLSearchParams({ unassigned_only: 'true' })
+      if (letterProgram) options.set('program', letterProgram)
+      const eligible = await apiRequest<LetterStudent[]>(path + '/letters/eligible?' + options)
       setLetterSelection(eligible)
       return eligible.length ? '' : 'No students are currently eligible for the group letter.'
     })
@@ -265,7 +285,7 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
 
   function generateLetter() {
     return change(async () => {
-      const blob = await apiRequestBlob(path + '/letters', {
+      const { blob, headers } = await apiRequestFile(path + '/letters', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ application_ids: letterSelection.map(student => student.id) }),
@@ -279,26 +299,27 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
       link.download = 'group-letter-of-intent-and-endorsement.docx'
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      return 'Group letter downloaded. Follow signatures in Documents to Sign.'
+      setLetterSelection([])
+      setTrackedId(headers.get('X-AIMS-Letter-Id') || '')
+      await letters.refresh()
+      return 'Letter generated and downloaded.'
     })
   }
 
   return <>
-    <Link className="co-company-back" to={home}>← Companies</Link>
+    <Link className="co-company-back" to={home}>← Applications &amp; Companies</Link>
     <Message error={loadError} loading={!data} refresh={() => void refresh()} />
     {data && <>
       <header className="co-company-title"><h1>{data.name}</h1>{data.programs.length > 0 && <p>{data.programs.join(' · ')}</p>}</header>
-      {data.profile && <CompanyInformation profile={data.profile} />}
-      <dl className="co-company-stats">{totals.map(([key, title]) => <div key={key}><dt>{title}</dt><dd>{data[key]}</dd></div>)}</dl>
+      <dl className="co-company-stats" aria-label="Application statistics">{totals.map(([key, title]) => <div key={key}><dt>{title}</dt><dd>{data[key]}</dd></div>)}</dl>
       {error && <p className="co-company-message" role="alert">{error}</p>}
       {message && <p className="co-company-message" role="status">{message}</p>}
       <div className="co-company-detail">
         <section className="co-company-panel co-company-letters">
-          <h2>Group Letter of Intent</h2>
-          <Link to="/coordinator/documents-to-sign">Documents to Sign</Link>
+          <h2>Letter of Intent</h2>
           <p aria-live="polite">{letterSelection.length ? letterSelection.length + ' selected' : 'Select students to include in one Word letter.'}</p>
           <button type="button" className="co-company-primary" disabled={busy || !letterSelection.length} onClick={() => void generateLetter()}>
-            <Icon name="file" size={17} /> Download group letter
+            <Icon name="file" size={17} /> Generate Letter of Intent
           </button>
           <label>Letter program<select disabled={busy} value={letterProgram} onChange={event => {
             setLetterProgram(event.target.value)
@@ -317,6 +338,17 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
             </details>
             <button type="button" disabled={busy} onClick={() => setLetterSelection([])}>Clear selection</button>
           </>}
+          <Message error={letters.error} loading={!letters.data} refresh={() => void letters.refresh()} />
+          {(letters.data?.length || 0) > 1 && <label>Choose a letter to track
+            <select value={trackedLetter} onChange={event => setTrackedId(event.target.value)}>
+              {!letters.data?.some(letter => letter.id === trackedLetter) && <option value={trackedLetter}>Opened letter</option>}
+              {letters.data?.map(letter => <option key={letter.id} value={letter.id}>
+                {letterDate.format(new Date(letter.created_at))} · {letter.student_count} {letter.student_count === 1 ? 'student' : 'students'}
+              </option>)}
+            </select>
+          </label>}
+          {trackedLetter && <FacultyLettersPage key={trackedLetter} embeddedLetterId={trackedLetter} collapsibleTimeline
+            onLetterChange={() => { void refresh(); void letters.refresh() }} />}
           {letterOptions.length > 0 && <label>Individual letter and signatures
             <select value={selectedId} disabled={busy} onChange={event => setSelectedId(event.target.value)}>
               <option value="">Select a student</option>
@@ -326,7 +358,9 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
           {selected?.letter && <PlacementLetter key={selected.id} id={selected.id} state={selected.letter} company={data.name} student={{ name: selected.name, number: selected.student_number }} refresh={refresh} readOnly={selected.letter_read_only} />}
         </section>
         <section className="co-company-panel">
-          <h2>Assigned students</h2>
+          <div className="co-company-heading"><h2>Assigned students</h2>
+            <Link className="co-company-button" to={reviewsPath + '&company=' + encodeURIComponent(id)}>Review applications</Link>
+          </div>
           {data.items.length ? <div className="co-company-students" tabIndex={0} aria-label="Assigned student applications">
             {data.items.map(student => <article key={student.id} className="co-company-student">
               <div>
@@ -364,6 +398,7 @@ function CompanyApplicants({ id, focusApplication }: { id: string; focusApplicat
           <Pagination page={page} total={data.total} onChange={next => { setPage(next); setRemoval(null); setSelectedId('') }} />
         </section>
       </div>
+      {data.profile && <CompanyInformation profile={data.profile} />}
     </>}
   </>
 }

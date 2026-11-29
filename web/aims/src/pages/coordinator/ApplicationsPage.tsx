@@ -60,10 +60,10 @@ function Status({ value }: { value: string }) {
   return <span className={`co-review-status co-review-status--${value}`}>{label(value)}</span>
 }
 
-export function ApplicationsPage() {
+export function ApplicationsPage({ companyId }: { companyId?: string }) {
   const [queue, setQueue] = useState<CoordinatorReviewQueue>(EMPTY_QUEUE)
   const [tab, setTab] = useState<ReviewTab>('applications')
-  const [filter, setFilter] = useState<ReviewFilter>('pending')
+  const [filter, setFilter] = useState<ReviewFilter>(companyId ? 'all' : 'pending')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -113,12 +113,13 @@ export function ApplicationsPage() {
   const records = useMemo(() => {
     const query = search.trim().toLowerCase()
     return queue[tab].filter((item) => {
+      if (companyId && (!('company_id' in item) || item.company_id !== companyId)) return false
       const searchable = JSON.stringify(item).toLowerCase()
       if (query && !searchable.includes(query)) return false
       const pending = isPending(item.status, tab) || ('acceptance_letter' in item && item.acceptance_letter?.status === 'pending')
       return filter === 'all' || (filter === 'pending' ? pending : !pending)
     })
-  }, [queue, tab, filter, search])
+  }, [queue, tab, filter, search, companyId])
 
   const applicationPanels = useMemo(() => {
     if (tab !== 'applications') return []
@@ -201,8 +202,8 @@ export function ApplicationsPage() {
             student={{ name: item.student_name }}
             refresh={() => refresh(false)}
             draftDestination={item.company_id
-              ? '/coordinator/companies?' + new URLSearchParams({ company: item.company_id, view: 'applicants', application: item.id })
-              : '/coordinator/companies'}
+              ? '/coordinator/applications?' + new URLSearchParams({ company: item.company_id, view: 'applicants', application: item.id })
+              : '/coordinator/applications'}
           />}
           {isPending(item.status, 'applications') && !item.endorsement.combined && <p className="co-review-hint">Endorsement letter: {item.endorsement.ready ? 'Coordinator content review recorded' : label(item.endorsement.status)}. {item.endorsement.ready ? 'Check that the letter names this company before forwarding.' : 'Student uploads the letter in mobile; review it under Document review → Internship documents, then refresh this queue.'} OCR extracts text only and does not authenticate signatures.</p>}
           {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
@@ -225,29 +226,29 @@ export function ApplicationsPage() {
     <main className="co-page co-review-page">
       <header className="co-review-header">
         <div>
-          <h1>Internship review center</h1><ActivityViewed categories={[activityCategory]} ready={!loading && !error} recordIds={records.map(item => item.id)} revision={lastUpdated?.getTime()} />
-          <p>Review applications, verify daily time records, and assess weekly journals for your assigned students.</p>
+          <h1>{companyId ? 'Review company applications' : 'Internship review center'}</h1><ActivityViewed categories={[activityCategory]} ready={!loading && !error} recordIds={records.map(item => item.id)} revision={lastUpdated?.getTime()} />
+          {!companyId && <p>Review applications, verify daily time records, and assess weekly journals for your assigned students.</p>}
           {lastUpdated && <span className="co-review-updated">Last refreshed {lastUpdated.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>}
         </div>
         <button className="co-button co-button-outline" type="button" onClick={() => void refresh()} disabled={loading || !!busy}>
           <Icon name="arrow" size={16} /> {loading ? 'Refreshing…' : 'Refresh records'}
         </button>
       </header>
-      <CompanyRequestsPanel role="coordinator" />
+      {!companyId && <CompanyRequestsPanel role="coordinator" />}
 
       {error && <div className="co-review-alert co-review-alert--error" role="alert">{error}</div>}
       {notice && <div className="co-review-alert co-review-alert--success" role="status">{notice}</div>}
 
-      <div className="co-review-summary" aria-label="Review overview">
+      {!companyId && <div className="co-review-summary" aria-label="Review overview">
         <div className="co-review-summary-total"><small>Total awaiting review</small><strong>{totalPending}</strong><span>Across all review categories</span></div>
         <div><small>Applications awaiting decision</small><strong>{counts.applications}</strong><span>{queue.applications.length} records loaded</span></div>
         <div><small>Submitted DTRs</small><strong>{counts.dtrs}</strong><span>{queue.dtrs.length} records loaded</span></div>
         <div><small>Journals awaiting review</small><strong>{counts.journals}</strong><span>{queue.journals.length} records loaded</span></div>
-      </div>
+      </div>}
 
       <section className="co-review-panel" aria-label="Student review records">
         <div className="co-review-toolbar">
-          <div className="workspace-page-tabs" role="group" aria-label="Review category">
+          {!companyId && <div className="workspace-page-tabs" role="group" aria-label="Review category">
             {(['applications', 'dtrs', 'journals'] as const).map((value) => (
               <button key={value} type="button" aria-pressed={tab === value}
                 onClick={() => { setTab(value); setFilter('pending'); setExpandedId(null); setOpenLetterId(null) }}>
@@ -256,7 +257,7 @@ export function ApplicationsPage() {
                 <ActivityBadges compact categories={[value === 'dtrs' ? 'attendance' : value]} />
               </button>
             ))}
-          </div>
+          </div>}
           <div className="co-review-filters">
             <label className="co-review-search">
               <Icon name="search" size={16} />
@@ -269,7 +270,7 @@ export function ApplicationsPage() {
               <option value="all">All records</option>
             </select>
           </div>
-          <div className="co-review-result-count" aria-live="polite">Showing {records.length} of {queue[tab].length} loaded {TAB_LABELS[tab].toLowerCase()}</div>
+          <div className="co-review-result-count" aria-live="polite">Showing {records.length} of {companyId ? queue.applications.filter(item => item.company_id === companyId).length : queue[tab].length} loaded {TAB_LABELS[tab].toLowerCase()}</div>
         </div>
 
         {loading ? (

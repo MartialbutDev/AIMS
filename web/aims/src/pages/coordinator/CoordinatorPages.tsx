@@ -15,7 +15,6 @@ import { CoordinatorDashboardPage } from './CoordinatorDashboardPage'
 import { StudentsPage } from './StudentsPage'
 import { HistoricalStudentsPage } from './HistoricalStudentsPage'
 import { CoordinatorCompaniesPage } from './CoordinatorCompaniesPage'
-import { ApplicationsPage } from './ApplicationsPage'
 import { InternshipDocumentReviewPage } from './InternshipDocumentReviewPage'
 import { NotificationsPage } from './NotificationsPage'
 
@@ -67,10 +66,8 @@ export function CoordinatorPages({
       )
 
     case 'companies':
-      return <CoordinatorCompaniesPage />
-
     case 'applications':
-      return <ApplicationsPage />
+      return <CoordinatorCompaniesPage />
 
     case 'document-verification':
       return <InternshipDocumentReviewPage />

@@ -13,13 +13,16 @@
 .co-company-tile:hover { border-color: #ac8100; background: #fffbeb; }
 .co-company-tile span { font-size: .85rem; }
 .co-company-icon { padding: .45rem; width: fit-content; display: inline-flex; border-radius: 8px; background: #ededf6; }
-.co-companies button, .co-company-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: fit-content; min-height: 42px; padding: .55rem .8rem; border: 1px solid #ccd3e3; border-radius: 8px; background: #fff; color: #0b0b2f; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
-.co-companies button:disabled { opacity: .62; cursor: default; }
+.co-companies button:where(:not(.faculty-page button)), .co-company-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; width: fit-content; min-height: 42px; padding: .55rem .8rem; border: 1px solid #ccd3e3; border-radius: 8px; background: #fff; color: #0b0b2f; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.co-companies button:where(:not(.faculty-page button)):disabled { opacity: .62; cursor: default; }
 .co-companies button.co-company-primary { background: #0b0b2f; color: #fff; border-color: #0b0b2f; }
 .co-companies button.co-company-remove { color: #9d242e; border-color: #e7c4c9; }
 .co-companies :is(a,button,input,textarea,select,[tabindex]):focus-visible { outline: 2px solid #b78100; outline-offset: 2px; }
 .co-company-scroll-actions, .co-company-pagination, .co-company-row-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .co-company-scroll-actions { justify-content: flex-end; }
+.co-company-letters .faculty-signing-steps { grid-template-columns: 1fr; }
+.co-company-letters .faculty-signed-button { text-align: left; max-width: 100%; }
+.co-company-letters .faculty-form input[type='checkbox'], .co-company-letters .signed-pdf-review__confirm input { width: auto; min-height: 0; }
 .co-company-back { justify-self: start; font-weight: 650; color: #191945; }
 .co-company-profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .85rem 1.25rem; }
 .co-company-profile div { min-width: 0; }
@@ -32,7 +35,7 @@
 .co-company-stats div { display: grid; gap: .4rem; padding: .82rem; border: 1px solid #dce1ec; border-top: 3px solid #0b0b2f; border-radius: 12px; background: #fff; }
 .co-company-stats dt { font-size: .85rem; }
 .co-company-stats dd { margin: 0; font-size: 1.5rem; font-weight: 750; }
-.co-company-detail { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr); align-items: start; gap: 1rem; }
+.co-company-detail { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; gap: 1rem; }
 .co-company-students { display: grid; gap: .65rem; max-block-size: 38rem; overflow: auto; padding: .2rem .3rem; }
 .co-company-student { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .7rem; padding: .85rem; border: 1px solid #dce1ec; border-radius: 10px; }
 .co-company-student p { margin-top: .35rem; font-size: .85rem; }

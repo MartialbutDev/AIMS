@@ -168,6 +168,7 @@ def detail(company_id: str, offset: int = Query(0, ge=0), limit: int = Query(30,
                 "letter": letter_state(db, row) if row.placement_letter is not None else None,
                 "letter_read_only": not designation or row.status not in REVIEW,
                 "can_select_for_letter": designation and row.status in REVIEW and row.placement_letter is not None
+                    and not any((row.placement_letter or {}).get(key) for key in ("faculty_letter_id", "signed_file", "signatures"))
                     and bool(codes.get(row.student_id)) and bool((students[row.student_id].student_id or "").strip()),
             } for row in page]}
 
@@ -223,14 +224,41 @@ class LetterSelection(BaseModel):
     application_ids: list[str] = Field(min_length=1)
 
 
+@router.get("/{company_id}/letters/tracking")
+def company_letters(company_id: str, response: Response, db: Session = Depends(get_db),
+                    actor: User = Depends(coordinator)):
+    term = get_current_academic_term(db)
+    response.headers["Cache-Control"] = "private, no-store"
+    if not faculty_signing.available(db):
+        return []
+    active = scoped(db, actor, term).filter(Application.company_id == company_id,
+                                            Application.status != Status.WITHDRAWN)
+    linked = active.with_entities(Application.placement_letter["faculty_letter_id"].as_string()).statement
+    created_at = FacultyLetter.data["created_at"].as_string()
+    rows = db.query(FacultyLetter).filter(
+        FacultyLetter.id.in_(linked), FacultyLetter.coordinator_id == actor.id,
+        FacultyLetter.academic_year == term[0], FacultyLetter.semester == term[1],
+    ).order_by(created_at.desc(), FacultyLetter.id).all()
+    return [{"id": row.id, "created_at": row.data["created_at"],
+             "student_count": len(row.data["roster"])} for row in rows]
+
+
 @router.get("/{company_id}/letters/eligible")
 def eligible_letter_students(company_id: str, response: Response, program: str | None = None,
+                             unassigned_only: bool = False,
                              db: Session = Depends(get_db), actor: User = Depends(coordinator)):
     term = get_current_academic_term(db)
     require_designation(db, actor, term)
     response.headers["Cache-Control"] = "private, no-store"
     roster = {}
-    applicants = letter_applications(db, actor, term, company_id).with_entities(
+    query = letter_applications(db, actor, term, company_id)
+    if unassigned_only:
+        query = query.filter(
+            Application.placement_letter["faculty_letter_id"].as_string().is_(None),
+            Application.placement_letter["signed_file"].as_string().is_(None),
+            func.coalesce(Application.placement_letter["signatures"].as_string(), "{}") == "{}",
+        )
+    applicants = query.with_entities(
         Application.id, User.id, User.student_id, User.first_name, User.middle_name, User.last_name,
     ).all()
     student_ids = {row[1] for row in applicants}
@@ -298,7 +326,9 @@ def generate_letters(company_id: str, payload: LetterSelection,
         letter = faculty_signing.create_letter(db, actor, term, applications, values, students)
     content = render_word_template(letter.data["values"], letter.data["roster"], dual=letter.data["dual"])
     db.commit()
-    return word_download(content, "group-letter-of-intent-and-endorsement.docx")
+    response = word_download(content, "group-letter-of-intent-and-endorsement.docx")
+    response.headers["X-AIMS-Letter-Id"] = letter.id
+    return response
 
 
 def full_name(user):

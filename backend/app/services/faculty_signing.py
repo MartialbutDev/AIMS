@@ -72,8 +72,10 @@ def serialize(letter, actor):
 
 
 def alert(db, letter, recipients, title, message):
-    enqueue(db, set(recipients), "application", title, message,
-            {"source": "faculty_letter", "letter_id": letter.id})
+    data = {"source": "faculty_letter", "letter_id": letter.id}
+    if company_id := letter.data.get("company_id"):
+        data["company_id"] = company_id
+    enqueue(db, set(recipients), "application", title, message, data)
 
 
 def create_letter(db, actor, term, applications, values, roster):
@@ -107,6 +109,7 @@ def create_letter(db, actor, term, applications, values, roster):
     letter = FacultyLetter(academic_year=term[0], semester=term[1], coordinator_id=actor.id,
         company_name=values["company_name"], data={
             "created_at": issued, "program": program, "department_head_id": head.id, "dean_id": dean.id,
+            "company_id": applications[0].company_id,
             "values": {**values, "department_head": faculty_name(head), "dean": faculty_name(dean)},
             "roster": roster, "application_ids": [app.id for app in applications],
             "steps": [{"role": role, "user_id": user.id, "name": faculty_name(user)} for role, user in route],
@@ -118,6 +121,6 @@ def create_letter(db, actor, term, applications, values, roster):
         app.placement_letter = {"generated_at": issued, "generated_by": actor.id,
             "faculty_letter_id": letter.id, "signature_roles": [role for role, _ in route],
             "group_roster": len(applications) > 1, "signatures": {}}
-    alert(db, letter, {head.id, dean.id} - {actor.id}, "Letter of Intent in progress",
+    alert(db, letter, {actor.id, head.id, dean.id}, "Letter of Intent in progress",
           "A letter has been generated. Open Documents to Sign to follow its progress.")
     return letter

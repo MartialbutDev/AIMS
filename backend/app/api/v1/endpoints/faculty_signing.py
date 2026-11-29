@@ -127,7 +127,7 @@ def confirm_signature(identifier: str, body: SignatureTurn, db: Session = Depend
                    "The previous signature was recorded. Open Documents to Sign to review the letter.")
     else:
         flow.alert(db, row, {row.coordinator_id}, "Letter of Intent signatures complete",
-                   "Upload the signed PDF in Documents to Sign.")
+                   "The letter has been signed by all required signers and is ready for pickup at the Dean’s Office.")
     db.commit()
     return flow.serialize(row, actor)
 
