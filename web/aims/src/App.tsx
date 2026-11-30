@@ -29,6 +29,7 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
     'completion',
     'users',
     'company-access',
+    'companies-directory',
     'activity-history',
     'coordinators',
     'assignments',
@@ -72,6 +73,7 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
 
   career_center: [
     'dashboard',
+    'company-access',
     'completion',
     'companies',
     'applications',

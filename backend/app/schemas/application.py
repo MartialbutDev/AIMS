@@ -30,7 +30,7 @@ class ApplicationCreate(ApplicationBase):
 class ApplicationUpdate(BaseModel):
     status: Optional[ApplicationStatus] = None
     interview_date: Optional[datetime] = None
-    feedback: Optional[str] = None
+    feedback: Optional[str] = Field(None, max_length=2000)
 
 
 class DocumentSummary(BaseModel):
@@ -48,6 +48,7 @@ class AcceptanceLetterSummary(BaseModel):
     status: Literal["missing", "pending", "verified", "rejected"] = "missing"
     submission_id: Optional[str] = None
     review_notes: Optional[str] = None
+    group_copy: bool = False
 
 
 class StartScheduleInput(BaseModel):
@@ -80,7 +81,15 @@ class ApplicationResponse(BaseModel):
     acceptance_letter_status: Optional[str] = None
     acceptance_letter: Optional[AcceptanceLetterSummary] = None
     start_schedule: Optional[StartScheduleSummary] = None
+    deployment_id: Optional[str] = None
+    completion_certificate_available: bool = False
+    deployment_status: Optional[str] = None
+    deployment_date: Optional[date] = None
     signed_placement_letter_available: bool = False
+    student_letter_status: Optional[str] = None
+    coordinator_id: Optional[str] = None
+    coordinator_name: Optional[str] = None
+    faculty_letter_id: Optional[str] = None
     status: ApplicationStatus
     applied_date: datetime
     updated_date: Optional[datetime] = None

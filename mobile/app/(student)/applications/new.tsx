@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState, useCallback, useEffect, useRef } from "react";
+import { ActionResultContent, type ActionResult } from "../../../src/components/ActionResultModal";
 import {
   ActivityIndicator,
   Alert,
@@ -80,6 +81,7 @@ export default function NewApplicationScreen() {
 
   const [loading, setLoading] = useState(false);
   const [companyOpen, setCompanyOpen] = useState(false);
+  const [submissionResult, setSubmissionResult] = useState<ActionResult | null>(null);
   const [reviewVisible, setReviewVisible] = useState(false);
   const [expandedDocument, setExpandedDocument] = useState<"resume" | "application_letter" | null>(null);
   const submissionGuard = useRef(false);
@@ -182,7 +184,7 @@ export default function NewApplicationScreen() {
     const expanded = expandedDocument === type;
 
     return <View style={styles.documentField}>
-      <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>{label}{isResume ? " *" : " (optional)"}</Text>
+      <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>{label}{isResume ? " *" : ""}</Text>
       {approved.length > 0 ? <>
         <TouchableOpacity
           accessibilityRole="button"
@@ -249,14 +251,11 @@ export default function NewApplicationScreen() {
 
       setCompanyOpen(false);
       setReviewVisible(false);
-      Alert.alert("Application submitted", "Your coordinator will prepare the placement letter.", [
-        { text: "Continue to application steps", onPress: () => router.replace({ pathname: '/(student)/applications/[id]', params: { id: response.data.id } }) },
-        {
-          text: "View Applications",
-          onPress: () => router.push("/(student)/applications"),
-        },
-        { text: "OK", style: "default" },
-      ]);
+      setSubmissionResult({ title: 'Application submitted', detail: companies.find(company => company.id === selectedCompany)?.name,
+        nextStep: 'Your coordinator will prepare the Letter of Intent.', action: { label: 'View application', onPress: () => {
+          router.replace({ pathname: '/(student)/applications/[id]', params: { id: response.data.id } });
+        } }, secondary: [{ label: 'View all applications', onPress: () => router.replace('/(student)/applications') }],
+      });
 
       setSelectedCompany("");
       setPosition("");
@@ -268,11 +267,9 @@ export default function NewApplicationScreen() {
         return;
       }
       if (error.response?.status === 409) { setEligibilityRevision(value => value + 1); void fetchCompanies(); }
-      Alert.alert(
-        "Error",
-        error.response?.data?.detail ||
-          "Failed to submit application. Please try again."
-      );
+      const detail = error.response?.data?.detail;
+      setSubmissionResult({ title: 'Application could not be submitted', status: 'rejected',
+        detail: typeof detail === 'string' ? detail : 'Check your application details and try again.' });
     } finally {
       submissionGuard.current = false;
       setLoading(false);
@@ -384,8 +381,9 @@ export default function NewApplicationScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={isFocused && companyOpen} transparent animationType="fade" onRequestClose={closeCompany}>
-        <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(16, insets.bottom) }]}
+      <Modal visible={isFocused && (companyOpen || !!submissionResult)} transparent animationType="fade"
+        onRequestClose={submissionResult ? () => setSubmissionResult(null) : closeCompany}>
+        {submissionResult ? <ActionResultContent result={submissionResult} close={() => setSubmissionResult(null)} /> : <KeyboardAvoidingView style={[styles.modalOverlay, { paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(16, insets.bottom) }]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View accessibilityViewIsModal style={[styles.modalPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={[styles.modalHeader, { borderColor: colors.border }]}>
@@ -438,7 +436,7 @@ export default function NewApplicationScreen() {
               </TouchableOpacity>}
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingView>}
       </Modal>
     </View>
   );

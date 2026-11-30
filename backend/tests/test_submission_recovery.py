@@ -7,11 +7,12 @@ from unittest.mock import patch
 
 import pymupdf
 
-from app.api.v1.endpoints import journals
+from app.api.v1.endpoints import coordinator, coordinator_reminders, journals
 from app.core import file_storage
-from app.models.document import Document
+from app.models.document import Document, DocumentType
 from app.models.dtr import DTR
-from app.models.journal import Journal
+from app.models.journal import Journal, JournalStatus
+from app.models.notification import Notification
 from app.models.submission_receipt import SubmissionReceipt
 from app.routers import documents
 from app.services import attendance_review, ocr_service
@@ -57,6 +58,63 @@ class SubmissionRecoveryTests(TestCase):
             files={"file": attachment},
             headers={"Idempotency-Key": key},
         )
+
+    def test_coordinator_reviews_a_partial_week_and_student_can_complete_it(self):
+        self.client.app.include_router(coordinator.router, prefix="/coordinator")
+        self.client.app.include_router(coordinator_reminders.router, prefix="/coordinator")
+        self.enterContext(patch.object(coordinator_reminders, "get_current_academic_term", return_value=("2026-2027", "1")))
+        ids = []
+        for _ in range(3):
+            submission = self.submit_journal(str(uuid4()))
+            self.assertEqual(submission.status_code, 201, submission.text)
+            ids.append(submission.json()["id"])
+
+        contract_pdf = journal_pdf()
+        (self.root / "contract.pdf").write_bytes(contract_pdf)
+        self.db.add(Document(id="contract", uploaded_by="s1", type=DocumentType.INTERNSHIP_CONTRACT,
+                             academic_year="2026-2027", semester="1", file_path="contract.pdf",
+                             original_filename="contract.pdf", verification_status="verified"))
+        self.db.commit()
+        contract_path = "/coordinator/students/s1/documents/contract/file"
+        journal_path = f"/coordinator/students/s1/journals/{ids[0]}/file"
+        review_path = "/coordinator/journal-review/s1/weeks/1"
+        self.fixture.as_user("c2")
+        self.assertEqual(self.client.get("/coordinator/journal-review?review=unchecked").json()["items"], [])
+        self.assertEqual(self.client.put(review_path, json={"journal_ids": ids}).status_code, 404)
+        self.assertEqual(self.client.get(contract_path).status_code, 404)
+        self.assertEqual(self.client.get(journal_path).status_code, 404)
+        self.fixture.as_user("c1")
+        self.assertEqual(self.client.get(contract_path).content, contract_pdf)
+        journal_preview = self.client.get(journal_path)
+        self.assertEqual(journal_preview.status_code, 200)
+        self.assertTrue(journal_preview.content.startswith(b"%PDF-"))
+        queue = self.client.get("/coordinator/journal-review?review=unchecked&search=s1%20Fixture")
+        self.assertEqual(queue.status_code, 200, queue.text)
+        self.assertEqual([(item["id"], item["unchecked"]) for item in queue.json()["items"]], [("s1", 3)])
+        self.assertEqual(self.client.put(review_path, json={"journal_ids": ids[:2]}).status_code, 409)
+        self.db.expire_all()
+        self.assertTrue(all(self.db.get(Journal, entry).status == JournalStatus.SUBMITTED for entry in ids))
+
+        result = self.client.put(review_path, json={"journal_ids": ids})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json(), {"approved": 3})
+        self.db.expire_all()
+        self.assertTrue(all(self.db.get(Journal, entry).status == JournalStatus.APPROVED for entry in ids))
+        self.assertEqual(self.client.get("/coordinator/journal-review?review=unchecked").json()["items"], [])
+        self.assertEqual(self.client.get("/coordinator/journal-review?review=checked").json()["items"][0]["checked"], 3)
+        reminder = self.client.post("/coordinator/students/s1/reminders", json={
+            "category": "journals", "reason": "missing", "title": "Week 1 journal reminder",
+            "message": "Please submit 2 more journal entries for Week 1.",
+        })
+        self.assertEqual(reminder.status_code, 200, reminder.text)
+        self.assertEqual(self.db.get(Notification, reminder.json()["id"]).user_id, "s1")
+
+        self.fixture.as_user("s1")
+        for _ in range(2):
+            self.assertEqual(self.submit_journal(str(uuid4())).status_code, 201)
+        self.assertEqual(self.submit_journal(str(uuid4())).status_code, 409)
+        self.assertEqual(self.db.query(Journal).count(), 5)
+        self.assertEqual(len(list((self.root / "journal_uploads").glob("*.pdf"))), 5)
 
     def test_journal_rejects_mislabeled_corrupt_and_locked_files(self):
         for label, attachment, detail in (

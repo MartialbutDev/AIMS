@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy import inspect, or_
 
 from app.models.faculty_signing import FacultyLetter
+from app.models.application import Application
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
 from app.models.user import User, UserRole
 from app.services.academic_requirements import student_programs
@@ -71,11 +72,16 @@ def serialize(letter, actor):
     }
 
 
-def alert(db, letter, recipients, title, message):
+def alert(db, letter, recipients, title, message, *, exclude_actor=True, action=None):
     data = {"source": "faculty_letter", "letter_id": letter.id}
-    if company_id := letter.data.get("company_id"):
+    if action:
+        data["action"] = action
+    company_id = letter.data.get("company_id")
+    if not company_id and (ids := letter.data.get("application_ids")):
+        company_id = db.query(Application.company_id).filter(Application.id == ids[0]).scalar()
+    if company_id:
         data["company_id"] = company_id
-    enqueue(db, set(recipients), "application", title, message, data)
+    enqueue(db, set(recipients), "application", title, message, data, exclude_actor=exclude_actor)
 
 
 def create_letter(db, actor, term, applications, values, roster):
@@ -122,5 +128,5 @@ def create_letter(db, actor, term, applications, values, roster):
             "faculty_letter_id": letter.id, "signature_roles": [role for role, _ in route],
             "group_roster": len(applications) > 1, "signatures": {}}
     alert(db, letter, {actor.id, head.id, dean.id}, "Letter of Intent in progress",
-          "A letter has been generated. Open Documents to Sign to follow its progress.")
+          "A letter has been generated. Open Documents to Sign to follow its progress.", exclude_actor=False)
     return letter

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   listAttendanceAbsences, requestAttendanceAbsence, reviewAttendanceAbsence, type AttendanceAbsence,
 } from '../../services/attendanceAbsenceService'
+import { FormDialog } from '../../components/FormDialog'
 import './attendance-absences.css'
 
 const statusLabels = { pending: 'Pending supervisor review', approved: 'Approved', declined: 'Declined' }
@@ -70,9 +71,11 @@ export function AttendanceAbsences(props: Props) {
     <div className="attendance-absence-heading">
       <h2>Absence requests</h2>
       {props.role === 'student' && props.active && items && !editing &&
-        <button type="button" className="primary-button" onClick={() => setEditing(true)}>Request absence</button>}
+        <button type="button" className="primary-button" onClick={() => { setEditing(true); setFeedback(null) }}>Request absence</button>}
     </div>
-    {editing && <form className="attendance-absence-form" onSubmit={submit} aria-label="Request absence">
+    {editing && <FormDialog title="Request absence" busy={busy} close={() => { setEditing(false); setFeedback(null) }}>
+      <form className="attendance-absence-form" onSubmit={submit}>
+      {feedback?.error && <p role="alert">{feedback.text}</p>}
       <p>Use Emergency absence for illness or a missed shift you could not report earlier.</p>
       <div className="attendance-absence-fields">
         <label>Absence type<select name="kind" defaultValue="" required disabled={busy}><option value="" disabled>Select absence type</option><option value="planned">Planned absence</option><option value="emergency">Emergency absence</option></select></label>
@@ -83,10 +86,10 @@ export function AttendanceAbsences(props: Props) {
         <button className="primary-button" disabled={busy}>Send request</button>
         <button type="button" onClick={() => { setEditing(false); setFeedback(null) }} disabled={busy}>Cancel</button>
       </div>
-    </form>}
-    {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    </form></FormDialog>}
+    {!editing && feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {!items && (feedback ? <button type="button" onClick={() => setRevision(value => value + 1)}>Retry absence requests</button> : <p role="status">Loading absence requests…</p>)}
-    {items?.length === 0 && !editing && <p>No absence requests yet.</p>}
+    {items?.length === 0 && <p>No absence requests yet.</p>}
     {items && items.length > 0 && <ul>
       {items.map(item => <li key={item.id}>
         <div className="attendance-absence-heading">

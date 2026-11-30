@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react'
-import { CompanyAccessPage } from './CompanyAccessPage'
+import { ActiveCompaniesPage } from './ActiveCompaniesPage'
 import { ActivityHistory } from './ActivityHistory'
 
 import type { UserSession } from '../../types/auth'
@@ -294,8 +294,9 @@ export function AdminPages({
     case 'activity-history':
       content = <ActivityHistory />
       break
+    case 'companies-directory':
     case 'company-access':
-      content = <CompanyAccessPage onManageAccounts={() => onNavigate('users')} />
+      content = <ActiveCompaniesPage />
       break
 
     case 'coordinators':

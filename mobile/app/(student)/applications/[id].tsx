@@ -16,12 +16,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTheme } from "../../../src/context/ThemeContext";
 import api from "../../../src/services/api";
+import { completionService } from "../../../src/services/completion.service";
 import { openPrivateFile } from "../../../src/services/privateFile.service";
 import { notificationService } from "../../../src/services/notification.service";
 import { ApplicationJourney } from "../../../src/components/ApplicationJourney";
 
 interface ApplicationDetail {
   id: string;
+  completion_certificate_available?: boolean;
+  deployment_id?: string | null;
   company_id: string;
   company_name: string;
   position: string;
@@ -29,6 +32,7 @@ interface ApplicationDetail {
   applied_date: string;
   cover_letter?: string;
   application_letter_id?: string | null;
+  student_letter_status?: "signed" | "uploaded" | "sent" | null;
   feedback?: string;
 }
 
@@ -151,6 +155,7 @@ export default function ApplicationDetailScreen() {
   }
 
   const statusColor = getStatusColor(application.status);
+  const certificateDeploymentId = application.completion_certificate_available ? application.deployment_id : null;
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
@@ -183,7 +188,7 @@ export default function ApplicationDetailScreen() {
               style={styles.statusIcon}
             />
             <Text style={[styles.statusText, { color: statusColor }]}>
-              {getStatusLabel(application.status)}
+              {application.completion_certificate_available ? "Completed" : getStatusLabel(application.status)}
             </Text>
           </View>
         </View>
@@ -195,6 +200,34 @@ export default function ApplicationDetailScreen() {
           </View>
         </View>
 
+        {certificateDeploymentId && (
+          <TouchableOpacity accessibilityRole="button" style={[styles.infoRow, { backgroundColor: colors.card, minHeight: 44 }]}
+            onPress={() => void completionService.certificate(certificateDeploymentId).catch(error => {
+              Alert.alert("Certificate of Completion", error instanceof Error ? error.message : "Could not open the certificate.");
+            })}>
+            <View style={styles.infoItem}>
+              <Ionicons name="document-text-outline" size={18} color={colors.accent} />
+              <Text style={[styles.infoText, { color: colors.accent }]}>View Certificate of Completion</Text>
+            </View>
+          </TouchableOpacity>
+        )}
+
+        {application.student_letter_status === "signed" && (
+          <TouchableOpacity accessibilityRole="button" style={[styles.infoRow, { backgroundColor: colors.card, minHeight: 44 }]}
+            onPress={() => Alert.alert("Letter of Intent signed", "Wait for your coordinator to tell you where and when to pick up your letter.")}>
+            <Text style={[styles.infoText, { color: colors.accent }]}>View letter pickup instructions</Text>
+          </TouchableOpacity>
+        )}
+        {application.student_letter_status === "uploaded" && (
+          <View style={[styles.infoRow, { backgroundColor: colors.card }]}>
+            <Text style={[styles.infoText, { color: colors.textPrimary }]}>Signed Letter of Intent uploaded. Your coordinator will send it to the company.</Text>
+          </View>
+        )}
+        {application.student_letter_status === "sent" && (
+          <View style={[styles.infoRow, { backgroundColor: colors.card }]}>
+            <Text style={[styles.infoText, { color: colors.textPrimary }]}>Letter of Intent has been sent. Check this application for the company’s decision.</Text>
+          </View>
+        )}
         <ApplicationJourney applicationId={application.id} />
 
         {application.application_letter_id && (

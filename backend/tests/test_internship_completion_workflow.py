@@ -71,7 +71,8 @@ class CompletionTests(unittest.TestCase):
         return self.client.post(self.base+'/request',json={'version':self.version(),'note':'Please review my internship.'})
     def company(self,**changes):
         self.as_user('hte',UserRole.HTE_SUPERVISOR)
-        data={'version':str(self.version()),'start_date':self.start.isoformat(),'end_date':service.today().isoformat(),'hours':'16','note':'Confirmed company records.'}
+        data={'version':str(self.version()),'start_date':self.start.isoformat(),'end_date':service.today().isoformat(),'hours':'16','note':'Confirmed company records.',
+              'performance_score':'93','evaluation_comment':'Private workplace evaluation.'}
         data.update(changes)
         return self.client.post(self.base+'/company-confirmation',data=data,files={'certificate':('certificate.pdf',self.pdf,'application/pdf')})
     def action(self,name,**payload):
@@ -79,7 +80,7 @@ class CompletionTests(unittest.TestCase):
         method=self.client.put if name=='grade' else self.client.post
         return method(self.base+'/'+name,json={'version':self.version(),**payload})
     def completed(self):
-        for response in [self.request(),self.company(),self.action('approve')]:self.assertEqual(response.status_code,200,response.text)
+        for response in [self.request(),self.company(),self.action('acknowledge'),self.action('archive')]:self.assertEqual(response.status_code,200,response.text)
 
     def test_approval_archives_without_grade_and_retires_grade_actions(self):
         self.assertTrue(self.detail().json()['checklist']['ready_to_request'])
@@ -234,17 +235,17 @@ class CompletionTests(unittest.TestCase):
         self.as_user('s2',UserRole.STUDENT)
         self.assertEqual(self.client.get(path).status_code,404)
 
-    def test_tampered_company_certificate_blocks_approval(self):
+    def test_tampered_company_certificate_blocks_acknowledgment(self):
         self.request();self.company()
         service.certificate_path(self.db.query(Case).one().company_confirmation).write_bytes(b'changed')
-        self.assertEqual(self.action('approve').status_code,409)
+        self.assertEqual(self.action('acknowledge').status_code,409)
 
     def test_notifications_reach_correct_parties_without_grades(self):
         self.db.info['workflow_notifications']=True
         self.request()
         recipients={n.user_id for n in self.db.query(Notification)}
         self.assertEqual(recipients,{'c1','hte'})
-        self.company();self.action('approve')
+        self.company();self.action('acknowledge');self.action('archive')
         for n in self.db.query(Notification):
             data=json.loads(n.data or '{}')
             if data.get('source')=='completion':
@@ -253,6 +254,108 @@ class CompletionTests(unittest.TestCase):
                 self.assertTrue(data.get('route','').endswith('/completion') or data.get('web_path','').endswith('/completion'))
         released=[n for n in self.db.query(Notification) if json.loads(n.data or '{}').get('action')=='grade_released']
         self.assertEqual(released,[])
+
+    def test_workplace_evaluation_is_private_and_archive_requires_acknowledgment(self):
+        self.assertEqual(self.request().status_code, 200)
+        self.assertEqual(self.company(performance_score='101').status_code, 422)
+        self.assertEqual(self.company(evaluation_comment='   ').status_code, 422)
+        self.assertEqual(self.company().status_code, 200)
+
+        self.as_user('s1', UserRole.STUDENT)
+        student_record = self.detail().json()
+        privacy = json.dumps(student_record)
+        self.assertNotIn('performance_score', privacy)
+        self.assertNotIn('evaluation_comment', privacy)
+        self.assertNotIn('Private workplace evaluation.', privacy)
+        self.assertEqual(self.client.get(self.base+'/certificate').status_code, 200)
+
+        self.as_user('hte', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.client.post(self.base+'/archive', json={'version': self.version()}).status_code, 409)
+        self.as_user('c1', UserRole.COORDINATOR)
+        self.assertEqual(self.detail().json()['company_confirmation']['performance_score'], 93)
+        result = self.action('acknowledge')
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()['status'], 'acknowledged')
+        self.assertEqual(self.db.get(service.Deployment, self.deployment.id).status, DeploymentStatus.DEPLOYED)
+        alerts = [row for row in self.db.query(Notification) if json.loads(row.data or '{}').get('action') == 'acknowledged']
+        self.assertEqual({row.user_id for row in alerts}, {'hte'})
+        self.assertEqual(alerts[0].title, 'Student ready to archive')
+
+        self.as_user('hte2', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.client.post(self.base+'/archive', json={'version': result.json()['version']}).status_code, 404)
+        self.as_user('hte', UserRole.HTE_SUPERVISOR)
+        archived = self.client.post(self.base+'/archive', json={'version': self.version()})
+        self.assertEqual(archived.status_code, 200, archived.text)
+        self.assertEqual(archived.json()['status'], 'completed')
+        self.assertEqual(self.db.query(Case).one().approved_by, 'c1')
+
+    def test_student_certificate_can_be_reused_for_company_evaluation(self):
+        self.assertEqual(self.request().status_code, 200)
+        upload_path = self.base + '/student-certificate'
+        data = {'version': self.version()}
+        files = {'certificate': ('certificate.pdf', self.pdf, 'application/pdf')}
+        self.as_user('s2', UserRole.STUDENT)
+        self.assertEqual(self.client.post(upload_path, data=data, files=files).status_code, 404)
+        self.as_user('s1', UserRole.STUDENT)
+        self.assertEqual(self.client.post(upload_path, data=data, files={'certificate': ('invalid.pdf', b'wrong format')}).status_code, 422)
+        submitted = self.client.post(upload_path, data=data, files=files)
+        self.assertEqual(submitted.status_code, 200, submitted.text)
+        self.assertTrue(submitted.json()['student_certificate_submitted'])
+        self.assertEqual(self.client.post(upload_path, data=data, files=files).json()['version'], submitted.json()['version'])
+        self.assertEqual(self.client.get(self.base + '/certificate').content, self.pdf)
+        self.as_user('c1', UserRole.COORDINATOR)
+        self.assertEqual(self.client.get(self.base + '/certificate').content, self.pdf)
+
+        self.as_user('hte', UserRole.HTE_SUPERVISOR)
+        self.assertTrue(self.detail().json()['student_certificate_submitted'])
+        confirmation = self.client.post(self.base + '/company-confirmation', data={
+            'version': submitted.json()['version'], 'start_date': self.start.isoformat(),
+            'end_date': service.today().isoformat(), 'hours': '16', 'performance_score': '94',
+            'evaluation_comment': 'Verified by the workplace supervisor.',
+        })
+        self.assertEqual(confirmation.status_code, 200, confirmation.text)
+        self.assertEqual(confirmation.json()['company_confirmation']['certificate_source'], 'student')
+        self.assertEqual(self.client.get(self.base + '/certificate').content, self.pdf)
+        self.assertEqual(self.action('acknowledge').status_code, 200)
+        self.assertEqual(self.action('archive').status_code, 200)
+
+    def test_career_directory_progress_is_grouped_and_read_only(self):
+        path = '/completion/career-directory'
+
+        def directory():
+            self.as_user('career', UserRole.CAREER_CENTER)
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        def student(status):
+            result = directory()
+            self.assertEqual((result['academic_year'], result['semester']), ('2026-2027', '1'))
+            program = next(program for program in result['programs'] if program['code'] == 'BSIT')
+            first = next(row for row in program['coordinators'] if row['id'] == 'c1')
+            second = next(row for row in program['coordinators'] if row['id'] == 'c2')
+            self.assertEqual([row['id'] for row in first['students']], ['s1'])
+            self.assertEqual([row['id'] for row in second['students']], ['s2'])
+            record = first['students'][0]
+            self.assertEqual(record['stage'], status)
+            return record
+
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.deployment.status = DeploymentStatus.PRE_DEPLOYMENT
+        self.db.commit()
+        self.assertIsNone(student('pre_deployment')['deployment_id'])
+        self.deployment.status = DeploymentStatus.DEPLOYED
+        self.db.commit()
+        self.assertEqual(student('active')['deployment_id'], self.deployment.id)
+        self.assertEqual(self.request().status_code, 200)
+        student('completion_requested')
+        self.assertEqual(self.company().status_code, 200)
+        student('awaiting_acknowledgment')
+        self.assertEqual(self.action('acknowledge').status_code, 200)
+        student('ready_to_archive')
+        self.assertEqual(self.action('archive').status_code, 200)
+        self.assertIsNotNone(student('completed')['completed_at'])
+        self.assertNotIn('Private workplace evaluation', json.dumps(directory()))
 
     def test_missing_schema_returns_503_without_creating_tables(self):
         Event.__table__.drop(self.f.engine);Case.__table__.drop(self.f.engine)

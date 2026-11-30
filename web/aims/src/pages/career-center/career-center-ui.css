@@ -608,84 +608,8 @@
    MODAL BACKDROP
    ============================================================ */
 
-.cc-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(17, 29, 51, 0.55);
-  backdrop-filter: blur(4px);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
-}
-
-/* ============================================================
-   MODAL CONTAINER
-   ============================================================ */
-
-.cc-modal {
-  background: #fff;
-  width: min(760px, 100%);
-  max-height: min(90vh, 950px);
-  border-radius: 19px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 25px 80px rgba(12, 23, 48, 0.25);
-  color: #17233b;
-}
-
-.cc-modal-header {
-  padding: 25px 29px 21px;
-  border-bottom: 1px solid #edf0f6;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 15px;
-}
-
-.cc-modal-header h2 {
-  margin: 8px 0 5px;
-  font-size: 23px;
-  font-weight: 800;
-}
-
-.cc-modal-header p {
-  margin: 0;
-  font-size: 12px;
-  color: #8792a5;
-}
-
-.cc-modal-close {
-  border: 0;
-  background: #f2f4f8;
-  color: #66728a;
-  font-size: 24px;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-.cc-modal-close:hover {
-  background: #e9edf5;
-}
-
-/* ============================================================
-   MODAL CONTENT AND FORM
-   ============================================================ */
-
-.cc-modal form,
-.cc-modal > .cc-modal-content {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.cc-modal form {
-  display: flex;
-  flex-direction: column;
-}
+.cc-company-dialog { width: min(64rem, calc(100% - 2rem)); }
+.cc-company-dialog .aims-form-dialog-body { padding: 0; }
 
 .cc-modal-content {
   padding: 25px 29px;
@@ -1004,15 +928,6 @@
     grid-template-columns: 1fr;
   }
 
-  .cc-modal-backdrop {
-    padding: 8px;
-  }
-
-  .cc-modal {
-    max-height: 96vh;
-  }
-
-  .cc-modal-header,
   .cc-modal-content,
   .cc-modal-footer {
     padding-left: 17px;

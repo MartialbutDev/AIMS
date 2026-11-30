@@ -5,7 +5,7 @@ import math
 import uuid
 
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Literal
 
 from fastapi import (
     APIRouter,
@@ -14,13 +14,14 @@ from fastapi import (
     Query,
     status,
 )
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.assignment_access import (
     ensure_coordinator_student_access,
     get_current_academic_term,
+    student_coordinator_ids,
 )
 from app.core.security import get_current_user, require_role
 
@@ -40,6 +41,7 @@ from app.schemas.application import (
 )
 from app.schemas.pagination import PaginatedResponse
 from app.services.acceptance_letter import acceptance_state
+from app.services.placement_letter import notify_company_letter, record_forwarding, student_letter_status
 from app.services.notification_service import NotificationService
 from app.services.deployment_service import DeploymentService, attendance_available, manila_today, start_schedule_for
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
@@ -57,6 +59,7 @@ def _to_response(
     deployment: InternshipDeployment | None = None,
     include_return_reason: bool = False,
     student_view: bool = False,
+    coordinator_name: str | None = None,
 ) -> ApplicationResponse:
     letter = acceptance_state(application)
     placement = application.placement_letter or {}
@@ -67,7 +70,14 @@ def _to_response(
         application
     ).model_copy(
         update={"start_schedule": StartScheduleSummary.model_validate(schedule) if schedule else None,
+                "deployment_id": deployment.id if deployment else None,
+                "deployment_status": deployment.status.value if deployment else None,
+                "deployment_date": deployment.deployment_date if deployment else None,
                 "acceptance_letter_status": letter["status"] if letter else None,
+                "coordinator_id": application.endorsed_by,
+                "coordinator_name": coordinator_name,
+                "faculty_letter_id": placement.get("faculty_letter_id") if coordinator_name else None,
+                "student_letter_status": student_letter_status(application) if student_view else None,
                 "signed_placement_letter_available": bool(placement.get("sent_at") and not (student_view and placement.get("group_roster"))),
                 "student_email": application.student.email if application.student else None, "company_name": company_name, "student_name": f"{application.student.first_name} {application.student.last_name}" if application.student else None}
     )
@@ -435,6 +445,14 @@ async def get_my_applications(
 
     items, total = _paginate(query, page, limit)
     companies = _company_name_map(db, items)
+    from app.services import completion_service as completion
+    certified = set()
+    if items and completion.tables_available(db):
+        certified = {row[0] for row in db.query(InternshipDeployment.application_id).join(
+            completion.Case, completion.Case.deployment_id == InternshipDeployment.id,
+        ).filter(InternshipDeployment.application_id.in_([item.id for item in items]),
+                 completion.Case.status.in_(('company_confirmed', 'acknowledged', 'completed')),
+                 completion.Case.company_confirmation.isnot(None)).all()}
 
     return PaginatedResponse[ApplicationResponse](
         items=[
@@ -442,7 +460,7 @@ async def get_my_applications(
                 application,
                 companies.get(application.company_id),
                 student_view=True,
-            )
+            ).model_copy(update={"completion_certificate_available": application.id in certified})
             for application in items
         ],
         total=total,
@@ -500,6 +518,11 @@ async def get_all_applications(
 async def get_hte_applications(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    focus_application: str | None = Query(None, max_length=36),
+    coordinator_id: str | None = Query(None, max_length=36),
+    company_id: str | None = Query(None, max_length=36),
+    acceptance_eligible: bool = False,
+    view: Literal["all", "applicants", "progress"] = "all",
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -532,20 +555,38 @@ async def get_hte_applications(
                 ApplicationStatus.REJECTED,
             ]),
         )
-        .order_by(Application.applied_date.desc())
     )
-
+    if company_id:
+        query = query.filter(Application.company_id == company_id)
+    if coordinator_id:
+        query = query.filter(Application.endorsed_by == (None if coordinator_id == "unrecorded" else coordinator_id))
+    if view != "all":
+        query = query.filter(Application.status == ApplicationStatus.ACCEPTED if view == "progress"
+                             else Application.status != ApplicationStatus.ACCEPTED)
+    if acceptance_eligible:
+        query = query.filter(
+            Application.status.in_((ApplicationStatus.ENDORSED, ApplicationStatus.INTERVIEW)) |
+            ((Application.status == ApplicationStatus.ACCEPTED) &
+             func.coalesce(Application.acceptance_letter["status"].as_string(), "missing").in_(("missing", "rejected")))
+        )
+    if focus_application:
+        query = query.order_by(case((Application.id == focus_application, 0), else_=1))
+    query = query.order_by(Application.applied_date.desc(), Application.id)
     items, total = _paginate(query, page, limit)
     companies = _company_name_map(db, items)
     deployments = {record.application_id: record for record in db.query(InternshipDeployment).filter(
         InternshipDeployment.application_id.in_([item.id for item in items]),
     )}
 
+    coordinator_ids = {item.endorsed_by for item in items if item.endorsed_by}
+    names = {user.id: " ".join(filter(None, (user.first_name, user.middle_name, user.last_name)))
+             for user in db.query(User).filter(User.id.in_(coordinator_ids))}
     return PaginatedResponse[ApplicationResponse](
         items=[
             _to_response(
                 application,
                 companies.get(application.company_id),
+                coordinator_name=names.get(application.endorsed_by),
                 deployment=deployments.get(application.id),
                 include_return_reason=True,
             )
@@ -556,6 +597,43 @@ async def get_hte_applications(
         limit=limit,
         total_pages=math.ceil(total / limit),
     )
+
+
+def company_predeployment_record(db, actor, application_id):
+    if actor.role != UserRole.HTE_SUPERVISOR:
+        raise HTTPException(403, "Company Supervisor access required.")
+    application = _get_application(db, application_id)
+    _require_hte_company_access(db, actor, application.company_id)
+    _require_current_application(application)
+    deployment = db.query(InternshipDeployment).filter_by(application_id=application.id).first()
+    if application.status != ApplicationStatus.ACCEPTED or not deployment or deployment.status == DeploymentStatus.CANCELLED:
+        raise HTTPException(404, "Internship progress is unavailable for this application.")
+    return deployment
+
+
+@router.get("/{application_id}/company-pre-deployment")
+def company_predeployment(application_id: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    from app.services.company_predeployment import shared_documents
+
+    deployment = company_predeployment_record(db, actor, application_id)
+    checklist = DeploymentService.get_checklist(db, deployment)
+    return {"deployment_id": deployment.id, "status": deployment.status.value, "deployment_date": deployment.deployment_date,
+            "ready": checklist["ready_for_deployment"],
+            "documents": [{"id": document.id, "label": label} for document, label in shared_documents(db, checklist)]}
+
+
+@router.get("/{application_id}/company-pre-deployment/files/{document_id}")
+def company_predeployment_file(application_id: str, document_id: str,
+                               db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    from app.routers.documents import _document_file
+    from app.services.company_predeployment import shared_documents
+
+    deployment = company_predeployment_record(db, actor, application_id)
+    checklist = DeploymentService.get_checklist(db, deployment)
+    for document, _ in shared_documents(db, checklist):
+        if document.id == document_id:
+            return _document_file(document)
+    raise HTTPException(404, "Approved document not available.")
 
 
 @router.get('/eligibility')
@@ -627,15 +705,59 @@ async def get_application(
         )
 
     deployment = db.query(InternshipDeployment).filter_by(application_id=application.id).first()
-    return _to_response(application, _get_company_name(db, application.company_id), deployment=deployment,
-                        include_return_reason=current_user.role in (UserRole.COORDINATOR, UserRole.HTE_SUPERVISOR),
-                        student_view=current_user.role == UserRole.STUDENT)
+    response = _to_response(application, _get_company_name(db, application.company_id), deployment=deployment,
+                            include_return_reason=current_user.role in (UserRole.COORDINATOR, UserRole.HTE_SUPERVISOR),
+                            student_view=current_user.role == UserRole.STUDENT)
+    if deployment and current_user.role == UserRole.STUDENT:
+        from app.services import completion_service as completion
+        if completion.tables_available(db):
+            case = completion.case_for(db, deployment)
+            response.completion_certificate_available = bool(
+                case and case.status in ('company_confirmed', 'acknowledged', 'completed') and case.company_confirmation
+            )
+    return response
 
 
 # ============================================================
 # COORDINATOR: REVIEW AND ENDORSE
 # HTE: INTERVIEW / ACCEPT / REJECT
 # ============================================================
+
+def prepare_coordinator_forwarding(db, application, actor):
+    DeploymentService.require_application_eligibility(
+        db, application.student_id, application.academic_year, application.semester, application.id)
+    intake_service.require_placement_moa(db, application.company_id)
+    direct_service.ensure_application_ready(db, application)
+    record_forwarding(db, application, actor)
+    application.endorsed_by = actor.id
+    application.endorsed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def accept_company_application(db, application, actor):
+    """Accept one open application with its student and application rows locked."""
+    if application.status not in (ApplicationStatus.ENDORSED, ApplicationStatus.INTERVIEW):
+        raise HTTPException(409, "Only forwarded or interviewed applicants can be accepted.")
+    year, semester = application.academic_year, application.semester
+    DeploymentService.require_application_eligibility(db, application.student_id, year, semester, application.id)
+    direct_service.require_no_direct_conflict(db, application.student_id, year, semester, application.id)
+    intake_service.require_capacity(db, application.company_id, year, semester, new_application=False)
+    direct_service.ensure_application_ready(db, application)
+    if db.query(Application.id).filter(
+        Application.student_id == application.student_id, Application.academic_year == year,
+        Application.semester == semester, Application.status == ApplicationStatus.ACCEPTED,
+        Application.id != application.id,
+    ).first():
+        raise HTTPException(409, "Student already has an accepted application for this semester.")
+    application.decided_by = actor.id
+    application.decided_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    application.updated_date = application.decided_at
+    application.status = ApplicationStatus.ACCEPTED
+    if application.placement_letter is not None:
+        application.acceptance_letter = {}
+    direct_service.application_changed(db, application, actor.id)
+    db.flush()
+    DeploymentService.create_for_accepted_application(db, application)
+
 
 @router.put(
     "/{application_id}",
@@ -658,10 +780,13 @@ async def update_application_status(
 
     updates = update_data.model_dump(exclude_unset=True)
 
-    if set(updates) != {"status"} or updates["status"] is None:
+    decline = current_user.role == UserRole.HTE_SUPERVISOR and updates.get("status") == ApplicationStatus.REJECTED
+    reason = (updates.get("feedback") or "").strip() if decline else ""
+    if (set(updates) - ({"status", "feedback"} if decline else {"status"})
+            or updates.get("status") is None or (decline and not reason)):
         raise HTTPException(
             status_code=422,
-            detail="Only a valid application status may be updated",
+            detail="Enter a reason for declining this application." if decline else "Only a valid application status may be updated",
         )
 
     try:
@@ -707,17 +832,14 @@ async def update_application_status(
                     detail="Invalid Coordinator status transition",
                 )
 
-            if requested_status in (ApplicationStatus.REVIEWING, ApplicationStatus.ENDORSED):
+            if requested_status == ApplicationStatus.REVIEWING:
                 DeploymentService.require_application_eligibility(db, application.student_id,
                     application.academic_year, application.semester, application.id)
 
             if requested_status == ApplicationStatus.ENDORSED:
-                from app.services.placement_letter import record_forwarding
-                intake_service.require_placement_moa(db, application.company_id)
-                direct_service.ensure_application_ready(db, application)
-                record_forwarding(db, application, current_user)
-                application.endorsed_by = current_user.id
-                application.endorsed_at = datetime.utcnow()
+                prepare_coordinator_forwarding(db, application, current_user)
+                if application.placement_letter is not None:
+                    notify_company_letter(db, application)
 
         else:
             _require_hte_company_access(
@@ -746,58 +868,27 @@ async def update_application_status(
                     detail="Invalid HTE application status transition",
                 )
 
-            if requested_status in (ApplicationStatus.INTERVIEW, ApplicationStatus.ACCEPTED):
+            if requested_status == ApplicationStatus.INTERVIEW:
                 DeploymentService.require_application_eligibility(db, application.student_id,
                     application.academic_year, application.semester, application.id)
-            if requested_status == ApplicationStatus.ACCEPTED:
-                direct_service.require_no_direct_conflict(db, application.student_id, application.academic_year, application.semester, application.id)
-                intake_service.require_capacity(db, application.company_id, application.academic_year, application.semester, new_application=False)
-            if requested_status in (ApplicationStatus.INTERVIEW, ApplicationStatus.ACCEPTED):
                 direct_service.ensure_application_ready(db, application)
-
-            if requested_status in (
-                ApplicationStatus.ACCEPTED,
-                ApplicationStatus.REJECTED,
-            ):
+            if requested_status == ApplicationStatus.REJECTED:
                 application.decided_by = current_user.id
-                application.decided_at = datetime.utcnow()
+                application.decided_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
-                if requested_status == ApplicationStatus.ACCEPTED:
-                    db.query(User).filter(User.id == application.student_id).with_for_update().one()
-                    already_accepted = (
-                        db.query(Application)
-                        .filter(
-                            Application.student_id
-                            == application.student_id,
-                            Application.academic_year
-                            == application.academic_year,
-                            Application.semester
-                            == application.semester,
-                            Application.status
-                            == ApplicationStatus.ACCEPTED,
-                            Application.id != application.id,
-                        )
-                        .first()
-                    )
-
-                    if already_accepted:
-                        raise HTTPException(
-                            status_code=409,
-                            detail=(
-                                "Student already has an accepted "
-                                "application for this semester"
-                            ),
-                        )
-
-        application.status = requested_status
-        direct_service.application_changed(db, application, current_user.id)
-        application.updated_date = func.now()
+        if decline:
+            application._company_decline_notified = True
+            application.feedback = reason
+            recipients = student_coordinator_ids(db, application.student_id, application.academic_year, application.semester)
+            enqueue(db, set(recipients) | {application.student_id}, "application", "Application declined by company",
+                    reason, {"source": "company_application_decision", "application_id": application.id, "status": "rejected"})
 
         if requested_status == ApplicationStatus.ACCEPTED:
-            if application.placement_letter is not None:
-                application.acceptance_letter = {}
-            db.flush()
-            DeploymentService.create_for_accepted_application(db, application)
+            accept_company_application(db, application, current_user)
+        else:
+            application.status = requested_status
+            direct_service.application_changed(db, application, current_user.id)
+            application.updated_date = func.now()
 
         db.commit()
         db.refresh(application)
@@ -811,12 +902,8 @@ async def update_application_status(
         application.company_id,
     )
 
-    _notify_application_status(
-        db,
-        application,
-        application.status,
-        company_name,
-    )
+    if not decline and (requested_status != ApplicationStatus.ENDORSED or application.placement_letter is None):
+        _notify_application_status(db, application, application.status, company_name)
 
     return _to_response(application, company_name)
 
@@ -992,4 +1079,5 @@ def get_application_journey(application_id: str, db: Session = Depends(get_db),
             'is_current_term': (application.academic_year, application.semester) == _current_term(),
             'endorsement': endorsement, 'acceptance_letter': acceptance, 'checklist': checklist,
             'start_schedule': StartScheduleSummary.model_validate(schedule) if schedule else None,
+            'deployment_id': deployment.id if deployment else None,
             'deployment_status': deployment.status.value if deployment else None}

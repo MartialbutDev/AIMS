@@ -297,8 +297,8 @@ export default function StudentLayout() {
         style={[
           styles.content,
           {
-            // The student layout owns the top inset; child screens must not add it again.
-            paddingTop: insets.top,
+            // The full-screen upload owns its own insets.
+            paddingTop: pathname === '/documents/upload' ? 0 : insets.top,
             backgroundColor: colors.background,
           },
         ]}
@@ -308,7 +308,10 @@ export default function StudentLayout() {
             headerShown: false,
             animation: "slide_from_right",
           }}
-        />
+        >
+          <Stack.Screen name="journals/new" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="documents/upload" options={{ presentation: 'fullScreenModal' }} />
+        </Stack>
       </View>
 
       {!shouldHideTabBar && (

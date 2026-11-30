@@ -17,20 +17,24 @@ export function useStudentLoad<T>(loader: () => Promise<T>, dependencies: unknow
     // The caller explicitly supplies request identities; loaderRef avoids inline function loops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision, ...dependencies])
-  return { data, error, loading, refresh }
+  return { data, setData, error, loading, refresh }
 }
-export function useStudentAction(refresh?: () => void) {
+export type DocumentUploadOutcome = { status: 'verified' | 'pending' | 'rejected'; feedback?: StudentFeedback }
+
+export function useStudentAction(refresh?: () => void, onDocumentOutcome?: (outcome: DocumentUploadOutcome) => void) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('')
   const pending = useRef(false)
   const documentUpload = useRef<'documents' | 'onboarding' | undefined>(undefined)
   const [unconfirmed, setUnconfirmed] = useState<SubmissionUnconfirmedError | null>(null)
-  async function run(action: () => Promise<unknown>, success = 'Saved successfully.', upload?: 'documents' | 'onboarding') {
+  const lastSuccess = useRef<string | ((result: unknown) => void)>('Submission recorded.')
+  async function run<T>(action: () => Promise<T>, success: string | ((result: T) => void) = 'Saved successfully.', upload?: 'documents' | 'onboarding') {
     if (pending.current || unconfirmed) return false
     documentUpload.current = upload
-    return execute(action, success)
+    lastSuccess.current = typeof success === 'string' ? success : result => success(result as T)
+    return execute(action, lastSuccess.current)
   }
 
-  async function execute(action: () => Promise<unknown>, success: string) {
+  async function execute(action: () => Promise<unknown>, success: string | ((result: unknown) => void)) {
     if (pending.current) return false
     pending.current = true; setBusy(true); setError(''); setMessage('')
     try {
@@ -39,10 +43,15 @@ export function useStudentAction(refresh?: () => void) {
       const rejected = typeof result === 'object' && result !== null && 'status' in result && result.status === 'rejected'
       const feedback = documentUpload.current && result && typeof result === 'object' && 'student_feedback' in result
         ? result.student_feedback as StudentFeedback | undefined : undefined
-      if (feedback?.reason) {
+      const status = typeof result === 'object' && result !== null && 'status' in result ? result.status : null
+      if (documentUpload.current === 'documents' && onDocumentOutcome && (status === 'verified' || status === 'pending' || status === 'rejected')) {
+        onDocumentOutcome({ status, feedback })
+      } else if (feedback?.reason) {
         const message = [feedback.status_label, feedback.reason, feedback.next_action].filter(Boolean).join(' ')
         if (rejected) setError(message)
         else setMessage(message)
+      } else if (typeof success === 'function') {
+        success(result)
       } else {
         setMessage(rejected ? 'Document rejected. Check its review result.' : success)
       }
@@ -62,6 +71,6 @@ export function useStudentAction(refresh?: () => void) {
     } finally { pending.current = false; setBusy(false) }
   }
 
-  const retrySubmission = unconfirmed ? () => execute(unconfirmed.retry, 'Submission recorded.') : undefined
+  const retrySubmission = unconfirmed ? () => execute(unconfirmed.retry, lastSuccess.current) : undefined
   return { busy: busy || Boolean(unconfirmed), retrying: busy, error, message, run, setError, retrySubmission }
 }

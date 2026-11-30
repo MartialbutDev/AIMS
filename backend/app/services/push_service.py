@@ -159,12 +159,20 @@ def phone_preview(notification):
         return REMINDER_PREVIEWS[kind]
     if source == 'onboarding':
         return onboarding_message(data.get('document_kind'), status)
+    if source == 'student_placement_letter':
+        if data.get('action') == 'sent':
+            return ('Letter of Intent has been sent', 'Check Applications for the company’s decision.')
+        if data.get('action') == 'uploaded':
+            return ('Signed Letter of Intent uploaded', 'Check Applications for the forwarding status.')
+        return ('Letter of Intent signed', 'Check Applications for pickup instructions.')
     if source == 'application' and data.get('action') == 'coordinator_removed':
         return ('Internship application removed', 'Open Applications to view the update from your coordinator.')
     if source == 'company_request' and status in company_requests.MESSAGES:
         return company_requests.MESSAGES[status]
     if source == 'deployment' and status == 'deployed':
         return ('Internship start confirmed', 'Open AIMS to see your confirmed date and reporting instructions.')
+    if source == 'completion' and data.get('action') == 'company_confirmed':
+        return ('Certificate of Completion available', 'Open AIMS to view your certificate.')
     if source == 'completion' and value(data.get('action')) == 'completed':
         return ('Internship completion approved', 'View your completed record in AIMS.')
     if kind == 'document' and value(data.get('action')) == 'approval_revoked':

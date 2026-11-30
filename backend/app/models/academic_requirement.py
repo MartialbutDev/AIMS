@@ -4,6 +4,12 @@ from sqlalchemy import Column, String, Integer, Boolean, DateTime, JSON, Text, U
 from app.core.database import Base
 
 
+class InstitutionSetting(Base):
+    __tablename__ = "institution_settings"
+    id = Column(Integer, primary_key=True)
+    school_name = Column(String(250), nullable=False)
+
+
 class AcademicRequirement(Base):
     __tablename__ = 'academic_requirements'
     __table_args__ = (

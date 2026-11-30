@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_internship_completion_workflow as fixtures
-from app.api.v1.endpoints import activity_history, auth, companies, company_access, company_monitoring, company_supervisors
+from app.api.v1.endpoints import academic_requirements, activity_history, auth, companies, company_access, company_monitoring, company_supervisors
 from app.core.mailer import _link_with_token
 from app.models.company_supervisor_invitation import CompanySupervisorInvitation
 from app.models.user import User, UserRole
@@ -30,26 +30,37 @@ class CompanyAccessTests(unittest.TestCase):
         self.client.app.include_router(company_monitoring.router, prefix='/company')
         self.term_patch = patch.object(company_monitoring, 'get_current_academic_term', return_value=('2026-2027', '1'))
         self.term_patch.start()
-        self.root = '/admin/company-access'
-        self.admin()
+        self.root = '/career-center/company-access'
+        self.career_center()
 
     def tearDown(self):
         self.term_patch.stop()
         self.f.tearDown()
 
-    def admin(self):
-        self.f.as_user('admin', UserRole.ADMIN)
+    def career_center(self):
+        self.f.as_user('career', UserRole.CAREER_CENTER)
 
     def grant(self, supervisor='hte2', company='partner'):
         return self.client.post(self.root, json={'supervisor_id': supervisor, 'company_id': company})
 
-    def test_every_route_is_administrator_only(self):
-        for id, role in [('s1', UserRole.STUDENT), ('c1', UserRole.COORDINATOR), ('dean1', UserRole.DEAN), ('career', UserRole.CAREER_CENTER), ('hte', UserRole.HTE_SUPERVISOR)]:
+    def test_every_route_is_career_center_only(self):
+        for id, role in [('s1', UserRole.STUDENT), ('c1', UserRole.COORDINATOR), ('dean1', UserRole.DEAN), ('admin', UserRole.ADMIN), ('hte', UserRole.HTE_SUPERVISOR)]:
             self.f.as_user(id, role)
             for method, path, body in [('GET', '', None), ('GET', '/options', None), ('POST', '', {'supervisor_id': 'hte2', 'company_id': 'partner'}), ('DELETE', '/hte-partner', None)]:
                 response = self.client.request(method, self.root+path, **({'json': body} if body else {}))
                 self.assertEqual(response.status_code, 403, (role, method, response.text))
         self.assertEqual(self.db.query(Link).count(), 3)
+
+    def test_official_school_name_is_writable_only_by_admin(self):
+        from app.core.security import get_current_user
+        self.client.app.dependency_overrides[get_current_user] = lambda: self.db.get(User, self.f.f.actor.id)
+        self.client.app.include_router(academic_requirements.router)
+        path = '/academic-requirements/school'
+        self.assertEqual(self.client.put(path, json={'school_name': 'Example College'}).status_code, 403)
+        self.f.as_user('admin', UserRole.ADMIN)
+        self.assertEqual(self.client.put(path, json={'school_name': 'Example College'}).json()['school_name'], 'Example College')
+        self.f.as_user('hte', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.client.get(path).json()['school_name'], 'Example College')
 
     def test_options_only_include_active_company_accounts_and_companies(self):
         self.db.get(User, 'hte2').is_active = False
@@ -88,14 +99,14 @@ class CompanyAccessTests(unittest.TestCase):
         self.f.as_user('hte2', UserRole.HTE_SUPERVISOR)
         self.assertEqual(self.client.get('/company/interns').json()['total'], 0)
         self.assertEqual(self.client.get(self.f.base).status_code, 404)
-        self.admin()
+        self.career_center()
         link = self.grant().json()['link']
         self.f.as_user('hte2', UserRole.HTE_SUPERVISOR)
         self.assertEqual(self.client.get('/company/interns').json()['total'], 1)
         self.assertEqual(self.client.get('/company/interns/'+self.f.deployment.id).status_code, 200)
         self.assertEqual(self.client.get(self.f.base).status_code, 200)
         self.assertEqual(self.client.get('/applications/hte').json()['total'], 1)
-        self.admin()
+        self.career_center()
         self.client.delete(self.root+'/'+link['id'])
         self.f.as_user('hte2', UserRole.HTE_SUPERVISOR)
         self.assertEqual(self.client.get('/company/interns').json()['total'], 0)

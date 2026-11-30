@@ -24,6 +24,14 @@ def enqueue(db, recipients, kind, title, message, data=None, scope=None, exclude
                             title=title[:255], message=message, data=json.dumps(payload), is_read=False))
 
 
+ATTENDANCE_EVENT_LABELS = {
+    'clock_in': ('Student clocked in', 'clocked in'),
+    'break_start': ('Student started a break', 'started a break'),
+    'break_end': ('Student ended a break', 'ended a break'),
+    'clock_out': ('Student clocked out', 'clocked out'),
+}
+
+
 def capture(db, flush_context, instances):
     if not db.info.get('workflow_notifications'): return
     changes = list(db.new) + list(db.dirty) + list(db.deleted)
@@ -50,6 +58,14 @@ def capture(db, flush_context, instances):
         staff = scope.coordinators[sid]
         student_name = ' '.join([scope.users[sid].first_name, scope.users[sid].last_name]) if sid in scope.users else 'A student'
         if getattr(obj, '_coordinator_company_removal', False): continue
+        if name == 'DTR' and (action := obj.__dict__.pop('_attendance_event', None)):
+            supervisors = scope.monitoring_users(sid, obj.date) & scope.roles['hte_supervisor']
+            title, description = ATTENDANCE_EVENT_LABELS[action]
+            emit(staff | supervisors, 'dtr', title,
+                 f'{student_name} {description} for {obj.date:%b %d, %Y}.',
+                 source='attendance_event', action=action, student_id=sid,
+                 dtr_id=obj.id, deployment_id=obj.deployment_id)
+            continue
         if name in {'Application', 'DTR', 'Journal'}:
             if not changed('status') and not (name == 'Journal' and changed('feedback')): continue
             status = value(obj.status) or ('pending' if name != 'Journal' else 'draft')
@@ -65,6 +81,12 @@ def capture(db, flush_context, instances):
                 if status == 'accepted': recipients |= scope.deans[sid]
             if name == 'Application' and status in {'endorsed', 'interview', 'accepted', 'withdrawn', 'rejected'}:
                 recipients |= scope.supervisors[obj.company_id]
+            if name == 'Application' and status == 'endorsed' and (obj.placement_letter or {}).get('sent_at'):
+                recipients.discard(sid)
+                recipients.difference_update(scope.supervisors[obj.company_id])
+            if name == 'Application' and (getattr(obj, '_company_decline_notified', False)
+                                          or getattr(obj, '_company_acceptance_notified', False)):
+                recipients.difference_update({sid} | staff)
             # Company monitoring is read-only: school review remains with the coordinator.
             emit(recipients, kind, f'{name if name != "DTR" else "DTR"}: {status.replace("_", " ")}',
                  f'{student_name} — {kind} status is now {status.replace("_", " ")}. Open the related record for details.',
@@ -115,6 +137,7 @@ def capture(db, flush_context, instances):
                 message = f'Confirmed start date for {student_name}: {start:%B} {start.day}, {start.year}. Attendance opens on that date.'
             emit({sid} | staff | scope.deans[sid] | scope.supervisors[obj.company_id], 'application',
                  title, message, source='deployment', status=status, student_id=sid, deployment_id=obj.id,
+                 application_id=obj.application_id,
                  start_date=obj.deployment_date.isoformat() if obj.deployment_date else None)
         elif name == 'CoordinatorStudentAssignment':
             if not changed('coordinator_id'): continue

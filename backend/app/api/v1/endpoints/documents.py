@@ -478,6 +478,9 @@ def review_document(
             .replace(tzinfo=None)
         )
 
+        if payload.decision == "verified":
+            from app.services.company_predeployment import notify_company_if_ready
+            notify_company_if_ready(db, document.uploaded_by, academic_year, semester, document_type=document.type)
         db.commit()
         db.refresh(document)
 

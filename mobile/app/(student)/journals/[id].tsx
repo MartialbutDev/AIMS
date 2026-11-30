@@ -2,13 +2,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -17,6 +18,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openPrivateFile } from "../../../src/services/privateFile.service";
 import { useTheme } from "../../../src/context/ThemeContext";
 import { journalService, Journal } from "../../../src/services/journal.service";
+import { ActionResultContent, type ActionResult } from "../../../src/components/ActionResultModal";
+import { FormSheet } from "../../../src/components/FormSheet";
+import { ActionButton } from "../../../src/components/account/AccountUI";
+import { submissionErrorMessage } from "../../../src/services/submissionRecovery";
+import { journalResult } from "../../../src/utils/studentSubmissionResults";
 
 const statusColors: Record<string, string> = {
   draft: "#6B7280",
@@ -43,6 +49,13 @@ export default function JournalDetailScreen() {
   const [journal, setJournal] = useState<Journal | null>(null);
   const [opening, setOpening] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState('');
+  const [summary, setSummary] = useState('');
+  const [editorMessage, setEditorMessage] = useState('');
+  const [editorError, setEditorError] = useState('');
+  const saving = useRef(false);
 
   const load = useCallback(
     async (showSpinner = true) => {
@@ -80,36 +93,40 @@ export default function JournalDetailScreen() {
     }
   };
 
-  const handleSubmit = () => {
-    if (!journal) return;
-    Alert.alert(
-      "Submit Journal",
-      "Submit this journal for coordinator review? You won't be able to edit it after this.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Submit",
-          onPress: async () => {
-            try {
-              setSubmitting(true);
-              await journalService.updateJournal(journal.id, {
-                status: "submitted",
-              });
-              Alert.alert("Success", "Journal submitted for review");
-              await load(false);
-            } catch (error: any) {
-              Alert.alert(
-                "Error",
-                error.response?.data?.detail || "Failed to submit journal"
-              );
-            } finally {
-              setSubmitting(false);
-            }
-          },
-        },
-      ]
-    );
-  };
+  function openEditor() {
+    if (!journal || journal.status !== 'draft') return;
+    setTitle(journal.title);
+    setSummary(journal.summary ?? '');
+    setEditorMessage('');
+    setEditorError('');
+    setEditing(true);
+  }
+
+  function closeResult() {
+    setResult(null);
+    if (journal?.status !== 'draft') setEditing(false);
+  }
+
+  async function saveDraft(submit: boolean) {
+    if (!journal || journal.status !== 'draft' || saving.current || title.trim().length < 2) return;
+    saving.current = true;
+    setSubmitting(true);
+    setEditorError('');
+    setEditorMessage('');
+    try {
+      const saved = await journalService.updateJournal(journal.id, {
+        title: title.trim(), summary: summary.trim(), ...(submit ? { status: 'submitted' } : {}),
+      });
+      setJournal(saved);
+      if (submit) setResult(journalResult(saved.week));
+      else setEditorMessage('Draft saved.');
+    } catch (error) {
+      setEditorError(submissionErrorMessage(error, 'Could not save the journal. Please try again.'));
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
+  }
 
   const handleDelete = () => {
     if (!journal) return;
@@ -135,7 +152,11 @@ export default function JournalDetailScreen() {
   };
 
   const handleReplaceFile = async () => {
-    if (!journal) return;
+    if (!journal || journal.status !== 'draft' || saving.current) return;
+    saving.current = true;
+    setSubmitting(true);
+    setEditorError('');
+    setEditorMessage('');
     try {
       const DocumentPicker = await import("expo-document-picker");
       const result = await DocumentPicker.getDocumentAsync({
@@ -148,25 +169,22 @@ export default function JournalDetailScreen() {
       if (!asset) return;
 
       if (!asset.name.toLowerCase().endsWith(".pdf")) {
-        Alert.alert("Invalid file", "Please select a PDF file only.");
+        setEditorError('Choose a PDF file.');
         return;
       }
 
-      setSubmitting(true);
-      await journalService.replaceFile(
+      const saved = await journalService.replaceFile(
         journal.id,
         asset.uri,
         asset.name,
         asset.mimeType
       );
-      Alert.alert("Success", "Journal file replaced");
-      await load(false);
-    } catch (error: any) {
-      Alert.alert(
-        "Error",
-        error.response?.data?.detail || "Failed to replace file"
-      );
+      setJournal(saved);
+      setResult(journalResult(saved.week, true));
+    } catch (error) {
+      setEditorError(submissionErrorMessage(error, 'Could not replace the PDF. Please try again.'));
     } finally {
+      saving.current = false;
       setSubmitting(false);
     }
   };
@@ -345,24 +363,6 @@ export default function JournalDetailScreen() {
             </TouchableOpacity>
           </View>
 
-          {isEditable && (
-            <TouchableOpacity
-              style={[styles.replaceButton, { borderColor: colors.border }]}
-              onPress={handleReplaceFile}
-              disabled={submitting}
-            >
-              <Ionicons
-                name="swap-horizontal-outline"
-                size={18}
-                color={colors.accent}
-              />
-              <Text
-                style={[styles.replaceButtonText, { color: colors.accent }]}
-              >
-                Replace PDF
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* Feedback */}
@@ -425,30 +425,7 @@ export default function JournalDetailScreen() {
         {/* Actions for drafts */}
         {isEditable && (
           <>
-            <TouchableOpacity
-              style={[styles.submitButton,
-                { backgroundColor: colors.primary },
-                submitting && styles.submitButtonDisabled, isDark && { backgroundColor: Boolean(submitting) ? colors.surfaceTertiary : colors.accent }]}
-              onPress={handleSubmit}
-              disabled={submitting}
-              activeOpacity={0.85}
-            >
-              {submitting ? (
-                <ActivityIndicator color={isDark ? (Boolean(submitting) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
-              ) : (
-                <>
-                  <Ionicons
-                    name="send-sharp"
-                    size={20}
-                    color={isDark ? (Boolean(submitting) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"}
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text style={[styles.submitButtonText, isDark && { color: (Boolean(submitting) ? colors.textSecondary : colors.onAccent) }]}>
-                    Submit for Review
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            <ActionButton title="Edit draft" onPress={openEditor} disabled={submitting} />
 
             <TouchableOpacity
               style={styles.deleteButton}
@@ -460,11 +437,28 @@ export default function JournalDetailScreen() {
           </>
         )}
       </ScrollView>
+      {editing && <FormSheet title={result ? 'Journal update' : `Edit week ${journal.week} draft`} busy={submitting}
+        close={result ? closeResult : () => setEditing(false)}>
+        {result ? <ActionResultContent result={result} close={closeResult} embedded /> : <>
+          {!!editorError && <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{editorError}</Text>}
+          {!!editorMessage && <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{editorMessage}</Text>}
+          <Text style={{ color: colors.textPrimary }}>Title</Text>
+          <TextInput accessibilityLabel="Journal title" value={title} onChangeText={setTitle} maxLength={255} editable={!submitting}
+            style={[styles.editorInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.card }]} />
+          <Text style={{ color: colors.textPrimary }}>Summary</Text>
+          <TextInput accessibilityLabel="Journal summary" value={summary} onChangeText={setSummary} maxLength={500} editable={!submitting} multiline
+            style={[styles.editorInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.card }]} />
+          <ActionButton title="Replace PDF" onPress={() => void handleReplaceFile()} disabled={submitting} secondary />
+          <ActionButton title="Save draft" onPress={() => void saveDraft(false)} disabled={submitting || title.trim().length < 2} secondary />
+          <ActionButton title="Submit for review" onPress={() => void saveDraft(true)} disabled={submitting || title.trim().length < 2} />
+        </>}
+      </FormSheet>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  editorInput: { minHeight: 46, padding: 12, borderWidth: 1, borderRadius: 10 },
   container: { flex: 1 },
   centerContent: {
     flex: 1,
@@ -556,17 +550,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  replaceButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    marginTop: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  replaceButtonText: { fontSize: 14, fontWeight: "600" },
 
   // Summary
   summaryText: {
@@ -600,20 +583,6 @@ const styles = StyleSheet.create({
   metadataLabel: { fontSize: 11, marginBottom: 2 },
   metadataValue: { fontSize: 12 },
 
-  // Submit / delete
-  submitButton: {
-    flexDirection: "row",
-    paddingVertical: 16,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  submitButtonDisabled: { opacity: 0.6, shadowOpacity: 0, elevation: 0 },
-  submitButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
   deleteButton: {
     flexDirection: "row",
     justifyContent: "center",

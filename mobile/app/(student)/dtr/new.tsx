@@ -23,7 +23,9 @@ import * as Location from "expo-location";
 
 import { useTodaySchedule } from '../../../src/hooks/useTodaySchedule';
 import { useTheme } from "../../../src/context/ThemeContext";
-import { dtrService } from "../../../src/services/dtr.service";
+import { dtrService, type DTR } from "../../../src/services/dtr.service";
+import { ActionResultModal } from "../../../src/components/ActionResultModal";
+import { attendanceResult } from "../../../src/utils/studentSubmissionResults";
 
 export default function NewDTRScreen() {
   const { colors, isDark } = useTheme();
@@ -34,6 +36,7 @@ export default function NewDTRScreen() {
   const [tasks, setTasks] = useState("");
   const [imageIn, setImageIn] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [recorded, setRecorded] = useState<DTR | null>(null);
 
   const [location, setLocation] = useState<{
     latitude: number;
@@ -183,31 +186,9 @@ export default function NewDTRScreen() {
         name: imageInName,
       });
 
-      const response = await dtrService.createDTR(formData);
-      
-      Alert.alert(
-        "✅ Time-In Recorded!",
-        `Your clock-in was recorded.\n\n📍 ${location.address}\n\nYou can now Time-Out when your shift is done.`,
-        [
-          { 
-            text: "View DTR", 
-            onPress: () => router.push(`/(student)/dtr/${response.id}` as any)
-          },
-          { 
-            text: "OK", 
-            style: "default" 
-          }
-        ]
-      );
-      
-      setTasks("");
-      setImageIn(null);
-      setLocation(null);
-      
-      router.push("/(student)/dtr");
-      
+      showRecorded(await dtrService.createDTR(formData));
     } catch (error) {
-      if (showSubmissionRecovery(error, () => router.replace("/(student)/dtr"))) return;
+      if (showSubmissionRecovery(error, () => router.replace("/(student)/dtr"), undefined, data => showRecorded(data as DTR))) return;
       refreshSchedule();
       const errorMessage = submissionErrorMessage(error, "Failed to record Time-In. Please try again.");
       Alert.alert("Error", errorMessage);
@@ -216,6 +197,14 @@ export default function NewDTRScreen() {
       setIsSubmitting(false);
     }
   };
+
+  function showRecorded(record: DTR) {
+    setRecorded(record);
+    setTasks('');
+    setImageIn(null);
+    setLocation(null);
+    setCaptureToken(null);
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -341,6 +330,10 @@ export default function NewDTRScreen() {
           <Text style={[styles.infoText, { color: colors.textSecondary }]}>After clocking in, you can record your Time-Out later.</Text>
         </View>
       </ScrollView>
+      {recorded && <ActionResultModal close={() => setRecorded(null)} result={{
+        ...attendanceResult('in', recorded),
+        action: { label: 'View attendance', onPress: () => router.replace('/(student)/dtr') },
+      }} />}
     </View>
   );
 }

@@ -137,6 +137,7 @@ class AttendanceException(AttendanceExceptionInput):
 
 class MonitoringDetail(BaseModel):
     intern: Intern
+    archive_version: int | None = None
     records_available: bool
     notice: str | None = None
     reminder_schedule: AttendanceSchedule | None = None
@@ -311,6 +312,12 @@ def get_intern(
         approved_hours=None, remaining_hours=None, progress_percent=None,
         attendance_page=attendance_page, journal_page=journal_page, limit=limit,
     )
+
+    from app.services import completion_service as completion
+    if deployment.status == DeploymentStatus.DEPLOYED and completion.tables_available(db):
+        case = completion.case_for(db, deployment)
+        if case and case.status == 'acknowledged':
+            result.archive_version = case.version
 
     # Legacy DTRs/journals have no deployment/company foreign key. Never guess
     # ownership when the student has more than one deployment in this term,

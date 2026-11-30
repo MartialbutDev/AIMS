@@ -3,6 +3,7 @@ import { apiRequest, apiRequestBlob } from './apiClient'
 export interface AcceptanceLetterState {
   status: 'missing' | 'pending' | 'verified' | 'rejected'
   submission_id: string | null
+  group_copy?: boolean
   review_notes: string | null
 }
 
@@ -14,6 +15,13 @@ export function uploadAcceptanceLetter(id: string, file: File) {
   const body = new FormData()
   body.set('file', file)
   return apiRequest<AcceptanceLetterState>(base(id), { method: 'POST', body })
+}
+
+export function acceptApplicantsWithLetter(applicationIds: string[], file: File) {
+  const body = new FormData()
+  for (const id of applicationIds) body.append('application_ids', id)
+  body.set('file', file)
+  return apiRequest<{ count: number; submission_id: string }>('/api/v1/applications/batch-acceptance-letter', { method: 'POST', body })
 }
 
 export function reviewAcceptanceLetter(id: string, submission_id: string, decision: 'verified' | 'rejected', notes: string) {

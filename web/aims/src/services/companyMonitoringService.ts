@@ -40,6 +40,7 @@ export interface AttendanceScheduleException {
 }
 
 export interface CompanyInternDetail {
+  archive_version?: number | null
   intern: CompanyIntern
   records_available: boolean
   notice: string | null

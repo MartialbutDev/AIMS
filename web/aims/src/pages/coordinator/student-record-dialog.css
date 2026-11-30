@@ -41,6 +41,11 @@
 .sr-photo-summary button { margin-left:auto; }
 .sr-journal header > span:first-child { font-size:11px; color:#7b661d; font-weight:700; }
 .sr-journal h3 { font-size:16px; margin:16px 0 10px; }
+.sr-review-actions { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e5e6ef; }
+.sr-review-actions .sr-form-actions { justify-content: flex-start; flex-wrap: wrap; }
+.sr-review-actions > p { margin: 8px 0 0; }
+.sr-form-actions .sr-reject { color: #9d2626; border-color: #edcaca; background: #fff5f5; }
+.sr-form-actions button:disabled { opacity: .6; cursor: not-allowed; }
 .sr-empty { color:#777991; font-size:13px; text-align:center; padding:40px 20px; line-height:1.8; }
 .sr-previews { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; }
 .sr-previews-paired { grid-template-columns:repeat(2,minmax(0,1fr)); }

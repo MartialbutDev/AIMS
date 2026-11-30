@@ -23,6 +23,7 @@ from app.models.application import ApplicationStatus
 from app.models.user import User, UserRole
 from app.services.placement_ocr import check_signed_pdf
 from app.services.placement_letter import (
+    notify_student_letter,
     SIGNERS, SignedPdfConfirmation, confirm_signed_pdf, letter_state, now, replace_signed_pdf, require_pdf_version,
 )
 
@@ -313,6 +314,8 @@ def signature(application_id: str, payload: Signature, db: Session = Depends(get
     if not letter.get("generated_at") or len(signatures) >= len(SIGNERS) or payload.signer != SIGNERS[len(signatures)]:
         raise HTTPException(409, "Generate the letter and record paper signatures in order.")
     app.placement_letter = {**letter, "signatures": {**signatures, payload.signer: {"at": now(), "recorded_by": actor.id}}}
+    if payload.signer == SIGNERS[-1]:
+        notify_student_letter(db, app)
     db.commit()
     return letter_state(db, app)
 
@@ -324,8 +327,10 @@ def upload_signed(application_id: str, file: UploadFile, db: Session = Depends(g
     if not all(signer in letter.get("signatures", {}) for signer in SIGNERS):
         raise HTTPException(409, "Record all three paper signatures before uploading.")
     relative, path = write_signed_pdf(read_signed_pdf(file))
-    app.placement_letter = replace_signed_pdf(letter, relative, actor)
     try:
+        app.placement_letter = replace_signed_pdf(letter, relative, actor)
+        if not letter.get("signed_file"):
+            notify_student_letter(db, app, uploaded=True)
         db.commit()
     except Exception:
         path.unlink(missing_ok=True)

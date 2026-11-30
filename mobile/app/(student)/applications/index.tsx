@@ -24,6 +24,7 @@ import { SkeletonApplicationList } from "../../../src/components/common/Skeleton
 
 interface Application {
   id: string;
+  completion_certificate_available?: boolean;
   company_id: string;
   company_name: string;
   position: string;
@@ -172,7 +173,7 @@ export default function ApplicationsScreen() {
           <Text
             style={[styles.statusText, { color: statusColors[item.status] }]}
           >
-            {statusLabels[item.status]}
+            {item.completion_certificate_available ? "Completed" : statusLabels[item.status]}
           </Text>
         </View>
       </View>

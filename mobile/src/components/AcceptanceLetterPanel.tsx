@@ -9,6 +9,7 @@ import { openPrivateFile } from '../services/privateFile.service'
 export interface AcceptanceLetterState {
   status: 'missing' | 'pending' | 'verified' | 'rejected'
   submission_id: string | null
+  group_copy?: boolean
   review_notes: string | null
 }
 
@@ -65,7 +66,8 @@ export function AcceptanceLetterPanel({ id, letter, readOnly, refresh }: {
     <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>Company Acceptance Letter</Text>
     <Text style={{ color: colors.textSecondary }}>{statusLabels[letter.status]}</Text>
     {!!letter.review_notes && <Text style={{ color: colors.textPrimary }}>{letter.review_notes}</Text>}
-    {!!letter.submission_id && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => {
+    {letter.group_copy && <Text style={{ color: colors.textSecondary }}>Ask your coordinator for your individual copy of the Acceptance Letter.</Text>}
+    {!!letter.submission_id && !letter.group_copy && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => {
       void openPrivateFile(path + '/file', 'document').catch(e => setError(e instanceof Error ? e.message : 'Could not open your letter.'))
     }}><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>View uploaded letter</Text></TouchableOpacity>}
     {canUpload && <>

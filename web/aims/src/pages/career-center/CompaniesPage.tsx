@@ -6,6 +6,7 @@ import { inviteCompanySupervisor } from '../../services/companySupervisorService
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icons'
+import { FormDialog } from '../../components/FormDialog'
 import {
   createCareerCompany,
   exportCareerCompanies,
@@ -850,59 +851,8 @@ export function CompaniesPage({
         </article>
       </section>
 
-      {dialog && (
-        <div
-          className="cc-modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeDialog()
-          }}
-        >
-          <section
-            className="cc-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              dialog === 'create'
-                ? 'Add Company'
-                : dialog === 'edit'
-                  ? 'Edit Company'
-                  : 'Company Details'
-            }
-          >
-            <header className="cc-modal-header">
-              <div>
-                <span className="cc-section-kicker">
-                  {dialog === 'create'
-                    ? 'NEW PARTNERSHIP'
-                    : dialog === 'edit'
-                      ? 'UPDATE PARTNERSHIP'
-                      : 'COMPANY PROFILE'}
-                </span>
-                <h2>
-                  {dialog === 'create'
-                    ? 'Add Company'
-                    : dialog === 'edit'
-                      ? 'Edit Company'
-                      : selected?.name}
-                </h2>
-                <p>
-                  {dialog === 'view'
-                    ? 'Review registered company and agreement information.'
-                    : 'Maintain accurate company and MOA records.'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className="cc-modal-close"
-                onClick={closeDialog}
-                aria-label="Close dialog"
-                disabled={saving}
-              >
-                ×
-              </button>
-            </header>
-
+      {dialog && <FormDialog title={dialog === 'create' ? 'Add Company' : dialog === 'edit' ? 'Edit Company' : selected?.name || 'Company Details'}
+        wide className="cc-company-dialog" busy={saving} close={closeDialog}>
             {dialog === 'view' && selected ? (
               <div className="cc-modal-content">
                 <div className="cc-detail-top">
@@ -1204,9 +1154,7 @@ export function CompaniesPage({
                 </footer>
               </form>
             )}
-          </section>
-        </div>
-      )}
+      </FormDialog>}
     </main>
   )
 }

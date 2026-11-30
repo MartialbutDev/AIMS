@@ -1,0 +1,18 @@
+.company-school-card.outline-button {
+  justify-self: start; min-height: 64px; padding: .85rem 1rem; border-top: 3px solid #101132; border-radius: 14px; text-align: left;
+}
+.company-coordinator-picker, .company-letter-preview { display: grid; gap: .7rem; min-width: 0; }
+.company-coordinator-picker .outline-button, .company-applicant-row { text-align: left; justify-content: start; }
+.company-letter-preview iframe { width: 100%; height: clamp(17rem, 48vh, 32rem); border: 1px solid #dce1ec; border-radius: 10px; }
+.company-batch-row { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.company-batch-row .company-applicant-row { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.account-form .company-batch-check { display: flex; align-items: center; gap: .6rem; }
+.company-batch-row input[type='checkbox'], .company-batch-check input[type='checkbox'] { inline-size: 1.15rem; block-size: 1.15rem; flex: none; accent-color: #111232; }
+.company-batch-form { padding-top: 1rem; border-top: 1px solid #dce1ec; }
+.company-decision-actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.company-progress { display: grid; gap: .65rem; justify-items: start; min-width: 0; border-top: 1px solid #dce1ec; padding-top: 1rem; }
+.company-progress :is(h3, h4, p) { margin: 0; }
+.company-progress button { max-width: 100%; text-align: left; }
+.company-certificate-progress { width: 100%; }
+.company-certificate-progress .completion-form { width: 100%; }
+.company-certificate-progress .completion-form label { min-width: 0; }

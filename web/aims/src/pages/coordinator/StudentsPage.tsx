@@ -1,10 +1,12 @@
 import { StudentRosterImport } from './StudentRosterImport'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { StudentJournalReview } from './InternshipJournalsPage'
 import { Icon } from '../../components/Icons'
-import { StudentRecordDialog } from './StudentRecordDialog'
+import { StudentRecordDialog, type StudentRecordCategory } from './StudentRecordDialog'
 import { DeploymentApprovalPanel } from './DeploymentApprovalPanel'
-import type { ReminderCategory } from '../../services/coordinatorReminderService'
+import { StudentCompletionPanel } from './StudentCompletionPanel'
 import {
   getCoordinatorStudentDetail,
   getCoordinatorStudents,
@@ -30,8 +32,8 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
   )
 }
 
-function StudentDetails({ detail }: { detail: CoordinatorStudentDetail }) {
-  const [section, setSection] = useState<ReminderCategory | null>(null)
+function StudentDetails({ detail, onRefresh, openJournals }: { detail: CoordinatorStudentDetail; onRefresh: (detail: CoordinatorStudentDetail) => void; openJournals: () => void }) {
+  const [section, setSection] = useState<StudentRecordCategory | null>(null)
   const { student, journey } = detail
   const fullName = student.first_name + ' ' + student.last_name
   const verified = detail.document_statuses.filter(item => item.status === 'verified').length
@@ -61,16 +63,19 @@ function StudentDetails({ detail }: { detail: CoordinatorStudentDetail }) {
     <section className="sr-summary-grid" aria-label="Student review sections">
       <button type="button" onClick={() => setSection('documents')}><span className="sr-summary-icon"><Icon name="file" size={23} /></span><strong>Required documents</strong><ActivityBadges categories={['documents']} studentId={student.id} academicYear={detail.academic_year} semester={detail.semester} /><span>{verified} of {detail.document_statuses.length} verified</span><small>Checklist, status, and file previews <Icon name="arrow" size={15} /></small></button>
       <button type="button" onClick={() => setSection('dtr')}><span className="sr-summary-icon"><Icon name="clock" size={23} /></span><strong>DTR summary & photos</strong><ActivityBadges categories={['attendance']} studentId={student.id} academicYear={detail.academic_year} semester={detail.semester} /><span>{journey.pending_dtr_count} awaiting review Â· {journey.rejected_dtr_count} rejected</span><small>Attendance, work logs, and photo pairs <Icon name="arrow" size={15} /></small></button>
-      <button type="button" onClick={() => setSection('journals')}><span className="sr-summary-icon"><Icon name="book" size={23} /></span><strong>Internship journals</strong><ActivityBadges categories={['journals']} studentId={student.id} academicYear={detail.academic_year} semester={detail.semester} /><span>{detail.journals.filter(item => item.status !== 'draft').length} submitted or reviewed</span><small>Weekly reflections and journal previews <Icon name="arrow" size={15} /></small></button>
+      <button type="button" onClick={openJournals}><span className="sr-summary-icon"><Icon name="book" size={23} /></span><strong>Internship journals</strong><ActivityBadges categories={['journals']} studentId={student.id} academicYear={detail.academic_year} semester={detail.semester} /><span>{detail.journals.filter(item => item.status !== 'draft').length} submitted or reviewed</span><small>Weekly reflections and journal previews <Icon name="arrow" size={15} /></small></button>
     </section>
-    <DeploymentApprovalPanel key={`deployment-${student.id}`} studentId={student.id} studentName={fullName} />
-    {section && <StudentRecordDialog key={student.id + section} detail={detail} category={section} onClose={() => setSection(null)} />}
+    {detail.completion_deployment_id ? <StudentCompletionPanel key={detail.completion_deployment_id} deploymentId={detail.completion_deployment_id} />
+      : <DeploymentApprovalPanel key={`deployment-${student.id}`} studentId={student.id} studentName={fullName} />}
+    {section && <StudentRecordDialog key={student.id + section} detail={detail} category={section} onClose={() => setSection(null)} onRefresh={onRefresh} />}
   </div>
 }
 
 export function StudentsPage() {
   const [students, setStudents] = useState<CoordinatorStudent[]>([])
-  const [selectedId, setSelectedId] = useState('')
+  const [params, setParams] = useSearchParams()
+  const journalStudentId = params.get('section') === 'journals' ? params.get('student') : null
+  const [selectedId, setSelectedId] = useState(journalStudentId ?? '')
   const [detail, setDetail] = useState<CoordinatorStudentDetail | null>(null)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -88,9 +93,7 @@ export function StudentsPage() {
         setStudents((existing) => page === 1 ? result.items : [...existing, ...result.items])
         setTotal(result.total)
         setTotalPages(result.total_pages)
-        setSelectedId((currentId) => result.items.some((student) => student.id === currentId)
-          ? currentId
-          : result.items[0]?.id ?? '')
+        setSelectedId((currentId) => currentId || (result.items[0]?.id ?? ''))
       })
       .catch((loadError: unknown) => {
         if (current) setError(loadError instanceof Error ? loadError.message : 'Could not load students.')
@@ -100,7 +103,7 @@ export function StudentsPage() {
   }, [page, search, rosterVersion])
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!selectedId || journalStudentId) return
     let current = true
     getCoordinatorStudentDetail(selectedId)
       .then((studentDetail) => {
@@ -112,7 +115,7 @@ export function StudentsPage() {
         setError(loadError instanceof Error ? loadError.message : 'Could not load student details.')
       })
     return () => { current = false }
-  }, [selectedId])
+  }, [selectedId, journalStudentId])
 
   function searchStudents(value: string) {
     setStudents([])
@@ -135,6 +138,15 @@ export function StudentsPage() {
     setSelectedId(studentId)
   }
 
+  if (journalStudentId) {
+    const linkedJournal = params.get('journal')
+    return <StudentJournalReview key={`${journalStudentId}:${linkedJournal ?? ''}`} studentId={journalStudentId}
+      linkedJournal={linkedJournal} back={() => {
+        selectStudent(journalStudentId)
+        setParams({}, { replace: true })
+      }} />
+  }
+
   return (
     <section className="workspace-page coordinator-workspace">
       <div className="workspace-page-heading"><div><h1>Students</h1><p>Review student documents, applications, internship hours, DTR photos, and weekly journals.</p></div><span className="coordinator-student-count">{total.toLocaleString()} students</span></div>
@@ -148,7 +160,8 @@ export function StudentsPage() {
         </aside>
         <div className="coordinator-detail-column">
           {selectedId && detail?.student.id !== selectedId && !error && <div className="panel empty-state">Loading selected studentâ€¦</div>}
-          {detail?.student.id === selectedId && <StudentDetails key={detail.student.id} detail={detail} />}
+          {detail?.student.id === selectedId && <StudentDetails key={detail.student.id} detail={detail} onRefresh={setDetail}
+            openJournals={() => setParams({ student: detail.student.id, section: 'journals' })} />}
           {!selectedId && !isLoadingList && <div className="panel empty-state">Select a student to view their internship record.</div>}
         </div>
       </div>

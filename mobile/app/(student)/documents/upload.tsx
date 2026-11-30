@@ -1,5 +1,5 @@
 import * as Sharing from 'expo-sharing';
-import { documentLabel, uploadFileError } from '../../../src/utils/applicationFlow';
+import { uploadFileError } from '../../../src/utils/applicationFlow';
 // app/(student)/documents/upload.tsx
 import { submitWithRecovery, showSubmissionRecovery, submissionErrorMessage, SubmissionUnconfirmedError } from "../../../src/services/submissionRecovery";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,7 +22,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../../src/context/ThemeContext";
 import { useDocumentPicker } from "../../../src/hooks/useDocumentPicker";
 import api from "../../../src/services/api";
-import { documentFeedback, documentUploadError, feedbackMessage } from "../../../src/utils/documentFeedback";
+import { documentFeedback, documentUploadError } from "../../../src/utils/documentFeedback";
+import { DocumentUploadResult, type DocumentUploadResponse } from "../../../src/components/DocumentUploadResult";
 
 interface DocumentType {
   value: string;
@@ -64,8 +65,12 @@ export default function UploadDocumentScreen() {
     isPDF,
   } = useDocumentPicker();
 
+  type DraftUpload = { file: NonNullable<typeof selectedFile>; type: string };
+  const [queued, setQueued] = useState<DraftUpload[]>([]);
+  const [results, setResults] = useState<{ name: string; status: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   const uploadGuard = useRef(false), unknownSubmission = useRef(false);
+  const [outcome, setOutcome] = useState<DocumentUploadResponse | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [showHelp, setShowHelp] = useState(false), [showTypes, setShowTypes] = useState(false);
   const locked = uploading || unconfirmed;
@@ -189,81 +194,83 @@ export default function UploadDocumentScreen() {
     }
   };
 
+  async function addAnother() {
+    if (locked || identifying) return;
+    if (selectedFile) {
+      if (!selectedType || fileError) return;
+      setQueued(current => [...current, { file: selectedFile, type: selectedType }]);
+      resetFile();
+    }
+    await pickAnyFile();
+  }
+
+  async function send(item: DraftUpload) {
+    const data = new FormData();
+    data.append('file', { uri: item.file.uri, name: item.file.name, type: item.file.type || 'application/octet-stream' } as any);
+    data.append('document_type', item.type);
+    return submitWithRecovery<DocumentUploadResponse>('/documents/upload', data, {
+      timeout: 120000,
+      onUploadProgress: event => {
+        if (event.total) setUploadProgress(Math.round(event.loaded * 100 / event.total));
+      },
+    });
+  }
+
   const handleUpload = async () => {
-    if (uploadGuard.current || unknownSubmission.current) return;
-    if (fileError) { Alert.alert("Choose another file", fileError); return; }
-    if (!selectedFile) {
-      Alert.alert("Error", "Please select a document to upload");
-      return;
+    if (uploadGuard.current || unknownSubmission.current || identifying || fileError || (selectedFile && !selectedType)) return;
+    const items = selectedFile ? [...queued, { file: selectedFile, type: selectedType }] : queued;
+    if (!items.length) return;
+    const single = items.length === 1 && !queued.length;
+    if (!single) {
+      setQueued(items);
+      setResults([]);
+      resetFile();
     }
-
-    if (!selectedType) {
-      Alert.alert("Error", "Please select a document type");
-      return;
-    }
-
     uploadGuard.current = true;
     setUploading(true);
-    setUploadProgress(0);
-
+    let index = 0;
+    async function drain(retry?: () => Promise<{ data: unknown }>): Promise<{ data: unknown }> {
+      for (; index < items.length; index++) {
+        const item = items[index];
+        let result: DocumentUploadResponse;
+        try {
+          const response = retry ? await retry() : await send(item);
+          result = response.data as DocumentUploadResponse;
+        } catch (error) {
+          if (error instanceof SubmissionUnconfirmedError) throw new SubmissionUnconfirmedError(() => drain(error.retry));
+          unknownSubmission.current = false;
+          uploadGuard.current = false;
+          setUnconfirmed(false);
+          throw error;
+        }
+        retry = undefined;
+        if (single) return { data: result };
+        const feedback = documentFeedback(result.status, result.student_feedback, result.document?.version_status);
+        setResults(current => [...current, { name: item.file.name, status: feedback.status_label }]);
+        setQueued(current => current.slice(1));
+      }
+      return { data: null };
+    }
+    function finish(data: unknown) {
+      if (single) showUploadResult(data as DocumentUploadResponse);
+      else {
+        unknownSubmission.current = false;
+        uploadGuard.current = false;
+        setUnconfirmed(false);
+      }
+    }
     try {
-      const formData = new FormData();
-
-      const fileUri = selectedFile.uri;
-      const fileName = selectedFile.name;
-      const fileType = selectedFile.type || "application/octet-stream";
-
-      const fileToUpload: any = {
-        uri: fileUri,
-        name: fileName,
-        type: fileType,
-      };
-
-      formData.append("file", fileToUpload);
-      formData.append("document_type", selectedType);
-
-      const response = await submitWithRecovery<any>("/documents/upload", formData, {
-        timeout: 120000,
-        onUploadProgress: (progressEvent: any) => {
-          if (progressEvent.total) {
-            const percentCompleted = Math.round(
-              (progressEvent.loaded * 100) / progressEvent.total
-            );
-            setUploadProgress(percentCompleted);
-          }
-        },
-      });
-
-
-      // ✅ Safe navigation — only navigate if the backend returned a document ID
-      const docId: string | undefined = response.data?.document?.id;
-
-      const buttons: any[] = [];
-      if (typeof applicationId === 'string' && applicationId) {
-        buttons.push({ text: 'Return to application steps', onPress: () => router.dismissTo({ pathname: '/(student)/applications/[id]', params: { id: applicationId } }) });
-      }
-      if (docId) {
-        buttons.push({
-          text: "View Document",
-          onPress: () => router.push(`/(student)/documents/${docId}` as any),
-        });
-      }
-      buttons.push({ text: "OK", style: "default" });
-
-      const statusTitle = documentLabel(response.data.status, response.data.document?.version_status, response.data.document?.is_current_approved);
-      const feedback = documentFeedback(response.data.status, response.data.student_feedback, response.data.document?.version_status);
-      Alert.alert(statusTitle, feedbackMessage(feedback), buttons);
-      if (response.data.status !== 'rejected') {
-        resetFile(); setSelectedType(presetType);
-      }
-    } catch (error: any) {
+      const { data } = await drain();
+      finish(data);
+    } catch (error) {
       if (error instanceof SubmissionUnconfirmedError) {
-        unknownSubmission.current = true; setUnconfirmed(true);
-        showSubmissionRecovery(error, () => router.replace("/(student)/documents"),
-          "We couldn’t confirm your upload. Check Documents before trying again."); return;
+        unknownSubmission.current = true;
+        setUnconfirmed(true);
+        showSubmissionRecovery(error, () => router.replace('/(student)/documents'),
+          'We could not confirm your upload. Retry the same submission or check Documents.', finish);
+        return;
       }
-      const detail = submissionErrorMessage(error, "Couldn’t upload the document. Please try again.");
-      const alert = documentUploadError(detail);
+      const alert = documentUploadError(submissionErrorMessage(error, 'Could not upload the document. Please try again.'));
       Alert.alert(alert.title, alert.message);
     } finally {
       if (!unknownSubmission.current) uploadGuard.current = false;
@@ -271,6 +278,19 @@ export default function UploadDocumentScreen() {
       setUploadProgress(0);
     }
   };
+
+  function showUploadResult(result: DocumentUploadResponse) {
+    unknownSubmission.current = false;
+    uploadGuard.current = false;
+    setUnconfirmed(false);
+    setOutcome(result);
+    if (result.status !== 'rejected') {
+      resetFile();
+      setSelectedType(presetType);
+    }
+  }
+
+  const uploadDisabled = locked || identifying || (!selectedFile && !queued.length) || (!!selectedFile && (!selectedType || !!fileError));
 
   const renderFilePreview = () => {
     if (!selectedFile) return null;
@@ -440,12 +460,13 @@ export default function UploadDocumentScreen() {
   };
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top', 'bottom']} style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar style={isDark ? "light" : "dark"} />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close upload" disabled={uploading}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(student)/documents')} style={styles.backButton}>
+          <Ionicons name="close-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
           Upload Document
@@ -543,7 +564,14 @@ export default function UploadDocumentScreen() {
 
         {!!fileError && <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 21, marginBottom: 12 }}>{fileError}</Text>}
         {unconfirmed && <View style={{ padding: 14, backgroundColor: colors.card, marginBottom: 12 }}><Text style={{ color: colors.textPrimary, lineHeight: 21 }}>Check Documents before starting another upload.</Text><TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/(student)/documents')} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent, fontWeight: '600' }}>View documents</Text></TouchableOpacity></View>}
-        {!selectedFile && <Text style={{ color: colors.textSecondary, marginBottom: 10 }}>Choose a file to upload.</Text>}
+        {queued.map((item, index) => <View key={index} style={{ paddingVertical: 8 }}>
+          <Text style={{ color: colors.textPrimary }}>{item.file.name} · {documentTypes.find(entry => entry.value === item.type)?.label || item.type}</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={locked} onPress={() => setQueued(current => current.filter((_, position) => index !== position))} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: colors.accent }}>Remove</Text>
+          </TouchableOpacity>
+        </View>)}
+        {results.map((item, index) => <Text key={index} accessibilityLiveRegion="polite" style={{ color: colors.textPrimary, paddingVertical: 8 }}>{item.name} · {item.status}</Text>)}
+        {!selectedFile && !queued.length && <Text style={{ color: colors.textSecondary, marginBottom: 10 }}>Choose a file to upload.</Text>}
         {selectedFile && !selectedType && <Text style={{ color: colors.textSecondary, marginBottom: 10 }}>Select the document type.</Text>}
         {uploading && uploadProgress > 0 && (
           <View style={styles.progressSection}>
@@ -561,20 +589,24 @@ export default function UploadDocumentScreen() {
           </View>
         )}
 
+        <TouchableOpacity accessibilityRole="button" disabled={locked || identifying || (!!selectedFile && (!selectedType || !!fileError))}
+          onPress={() => void addAnother()} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={{ color: colors.accent, fontWeight: '700' }}>Upload another document</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.uploadButton,
             { backgroundColor: colors.primary },
-            (!selectedFile || !selectedType || locked || !!fileError || identifying) && styles.uploadButtonDisabled, isDark && { backgroundColor: Boolean(!selectedFile || !selectedType || locked || !!fileError || identifying) ? colors.surfaceTertiary : colors.accent }]}
+            (uploadDisabled) && styles.uploadButtonDisabled, isDark && { backgroundColor: uploadDisabled ? colors.surfaceTertiary : colors.accent }]}
           onPress={handleUpload}
-          disabled={!selectedFile || !selectedType || locked || !!fileError || identifying}
+          disabled={uploadDisabled}
           activeOpacity={0.8}
         >
           {uploading ? (
-            <ActivityIndicator color={isDark ? (Boolean(!selectedFile || !selectedType || locked || !!fileError || identifying) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
+            <ActivityIndicator color={isDark ? (uploadDisabled ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
           ) : (
             <>
-              <Ionicons name="cloud-upload-outline" size={24} color={isDark ? (Boolean(!selectedFile || !selectedType || locked || !!fileError || identifying) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
-              <Text style={[styles.uploadButtonText, isDark && { color: (Boolean(!selectedFile || !selectedType || locked || !!fileError || identifying) ? colors.textSecondary : colors.onAccent) }]}>Upload Document</Text>
+              <Ionicons name="cloud-upload-outline" size={24} color={isDark ? (uploadDisabled ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
+              <Text style={[styles.uploadButtonText, isDark && { color: uploadDisabled ? colors.textSecondary : colors.onAccent }]}>Upload document</Text>
             </>
           )}
         </TouchableOpacity>
@@ -582,6 +614,15 @@ export default function UploadDocumentScreen() {
       </ScrollView>
 
       <Dropdown />
+      {outcome && <DocumentUploadResult result={outcome} close={() => setOutcome(null)}
+        openDocument={outcome.document?.id ? () => {
+          setOutcome(null);
+          router.push({ pathname: '/(student)/documents/[id]', params: { id: outcome.document!.id } });
+        } : undefined}
+        returnToApplication={applicationId ? () => {
+          setOutcome(null);
+          router.dismissTo({ pathname: '/(student)/applications/[id]', params: { id: applicationId } });
+        } : undefined} />}
     </SafeAreaView>
   );
 }

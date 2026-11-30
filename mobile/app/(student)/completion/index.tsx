@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
+import { ActionResultModal, type ActionResult } from '../../../src/components/ActionResultModal'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ScrollView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import * as DocumentPicker from 'expo-document-picker'
 import { useTheme } from '../../../src/context/ThemeContext'
 import { completionService as service } from '../../../src/services/completion.service'
 import type { CompletionList, CompletionRecord } from '../../../src/services/completion.service'
@@ -26,6 +28,9 @@ export default function CompletionScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const [selectedCertificate, setSelectedCertificate] = useState<{ uri: string; name: string } | null>(null)
+  const submittingCertificate = useRef(false)
+  const [requestResult, setRequestResult] = useState<ActionResult | null>(null)
   const selectedId = useRef(archiveId)
   const sequence = useRef(0)
   const active = useRef(false)
@@ -54,7 +59,7 @@ export default function CompletionScreen() {
   async function select(id: string) {
     if (busy) return
     const request = ++sequence.current
-    selectedId.current = id; setLoading(true); setError(''); setSelected(null); setNote('')
+    selectedId.current = id; setSelectedCertificate(null); setLoading(true); setError(''); setSelected(null); setNote('')
     try { const detail = await service.detail(id); if (active.current && request === sequence.current) setSelected(detail) }
     catch (e) { if (active.current && request === sequence.current) setError(message(e)) }
     finally { if (active.current && request === sequence.current) setLoading(false) }
@@ -66,10 +71,36 @@ export default function CompletionScreen() {
     try {
       const result = await service.request(selected.deployment_id, selected.version, note.trim())
       if (!active.current) return
-      setSelected(result); setNote(''); Alert.alert('Request submitted', 'Your company supervisor can now confirm your internship completion. Your coordinator makes the final decision.')
+      setSelected(result); setNote('')
+      setRequestResult({ title: 'Completion request sent', detail: result.company_name,
+        nextStep: 'Your company supervisor confirms completion first. Your coordinator gives final approval.' })
       void load()
     } catch (e) { if (active.current) setError(message(e)) }
     finally { if (active.current) setBusy(false) }
+  }
+
+  async function pickCertificate() {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true })
+      if (picked.canceled) return
+      const file = picked.assets[0]
+      if (file.size != null && file.size > 10 * 1024 * 1024) {
+        Alert.alert('Certificate of Completion', 'Choose a PDF that is 10 MB or smaller.')
+        return
+      }
+      setSelectedCertificate(file)
+    } catch (error) { Alert.alert('Certificate of Completion', message(error)) }
+  }
+
+  async function submitCertificate() {
+    if (!selected || !selectedCertificate || submittingCertificate.current || busy) return
+    submittingCertificate.current = true
+    setBusy(true)
+    try {
+      const result = await service.submitCertificate(selected.deployment_id, selected.version, selectedCertificate)
+      if (active.current) { setSelected(result); setSelectedCertificate(null) }
+    } catch (error) { if (active.current) Alert.alert('Could not submit certificate', message(error)) }
+    finally { submittingCertificate.current = false; setBusy(false) }
   }
 
   async function certificate(kind?: 'journals' | 'documents', recordId?: string, extension?: string) {
@@ -96,8 +127,19 @@ export default function CompletionScreen() {
           {selected.status === 'completed_legacy' && <Text style={[styles.paragraph, muted]}>This is an older completed internship. Its historical completion status is recorded in the archive.</Text>}
         </View>
         {selected.can_write && ['not_requested', 'returned'].includes(selected.status) && <View style={card}><Text style={[styles.subtitle, text]}>Request internship completion</Text><Text style={[styles.paragraph, muted]}>All checklist items except company confirmation must be satisfied before submitting.</Text><TextInput accessibilityLabel="Completion request note" multiline maxLength={2000} editable={!busy} value={note} onChangeText={setNote} placeholder="Optional note for your company and coordinator" placeholderTextColor={colors.textTertiary} style={[styles.input, text, { backgroundColor: colors.inputBackground, borderColor: colors.border }]} /><TouchableOpacity accessibilityRole="button" disabled={busy || !selected.checklist?.ready_to_request} onPress={() => Alert.alert('Submit completion request?', 'Your company supervisor and coordinator will review the request.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Submit', onPress: () => void sendRequest() }])} style={[styles.button, { backgroundColor: colors.accent, opacity: busy || !selected.checklist?.ready_to_request ? .45 : 1 }, isDark && { backgroundColor: Boolean(busy || !selected.checklist?.ready_to_request) ? colors.surfaceTertiary : colors.accent }]}><Text style={[{ color: colors.onAccent, fontWeight: '700' }, isDark && { color: (Boolean(busy || !selected.checklist?.ready_to_request) ? colors.textSecondary : colors.onAccent) }]}>{busy ? 'Submitting…' : selected.status === 'returned' ? 'Resubmit for review' : 'Request completion'}</Text></TouchableOpacity></View>}
-        {selected.status === 'requested' && <View style={card}><Text style={text}>Waiting for your company supervisor to confirm internship dates, hours and the completion certificate.</Text></View>}
-        {selected.status === 'company_confirmed' && <View style={card}><Text style={text}>Your company has confirmed completion. Your coordinator will review the checklist and make the final decision.</Text></View>}
+        {selected.status === 'requested' && <View style={card}>
+          <Text style={[styles.subtitle, text]}>Certificate of Completion</Text>
+          <Text style={text}>{selected.student_certificate_submitted
+            ? 'Certificate submitted. Your company supervisor will review it during evaluation.'
+            : 'You can submit the PDF your company issued or wait for your company to upload it.'}</Text>
+          {selected.can_write && <>
+            <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void pickCertificate()} style={styles.back}><Text style={{ color: colors.accent }}>{selectedCertificate?.name ?? 'Choose PDF (up to 10 MB)'}</Text></TouchableOpacity>
+            {selectedCertificate && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void submitCertificate()} style={[styles.button, { backgroundColor: colors.accent }]}><Text style={{ color: colors.onAccent }}>{busy ? 'Submitting…' : selected.student_certificate_submitted ? 'Replace certificate' : 'Submit certificate'}</Text></TouchableOpacity>}
+          </>}
+          {selected.student_certificate_submitted && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void certificate()} style={styles.back}><Text style={{ color: colors.accent }}>View submitted certificate</Text></TouchableOpacity>}
+        </View>}
+        {selected.status === 'company_confirmed' && <View style={card}><Text style={text}>Your company confirmed your certificate. Your coordinator will review your completion.</Text></View>}
+        {selected.status === 'acknowledged' && <View style={card}><Text style={text}>Your coordinator acknowledged your completion. Your record is ready to archive.</Text></View>}
         {selected.company_confirmation && <View style={card}><Text style={[styles.subtitle, text]}>Company confirmation</Text><Text style={muted}>{selected.company_confirmation.start_date} – {selected.company_confirmation.end_date}</Text><Text style={text}>{selected.company_confirmation.hours} confirmed hours</Text>{!!selected.company_confirmation.note && <Text style={text}>{selected.company_confirmation.note}</Text>}<TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void certificate()} style={styles.back}><Text style={{ color: colors.accent }}>Open Certificate of Completion</Text></TouchableOpacity></View>}
         <Text style={[styles.paragraph, muted]}>Check USTP PRISM for your official internship grade.</Text>
         {selected.status === 'completed' && <View style={card}><Text style={[styles.subtitle, text]}>Archived records</Text>
@@ -108,6 +150,7 @@ export default function CompletionScreen() {
         <View style={card}><Text style={[styles.subtitle, text]}>Decision history</Text>{selected.events?.length ? selected.events.map(event => <View style={[styles.history, { borderColor: colors.border }]} key={event.id}><Text style={[styles.badge, text]}>{human(event.action)}</Text><Text style={muted}>{event.actor_name} · {timestamp(event.created_at)}</Text>{!!event.reason && <Text style={[styles.paragraph, text]}>{event.reason}</Text>}</View>) : <Text style={muted}>No completion decisions yet.</Text>}</View>
       </>}
     </ScrollView>
+    {requestResult && <ActionResultModal result={requestResult} close={() => setRequestResult(null)} />}
   </SafeAreaView>
 }
 

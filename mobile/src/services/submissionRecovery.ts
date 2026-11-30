@@ -49,7 +49,7 @@ export async function submitWithRecovery<T>(path: string, form: FormData, config
   }
 }
 
-export function showSubmissionRecovery(error: unknown, openRecords: () => void, message?: string) {
+export function showSubmissionRecovery(error: unknown, openRecords: () => void, message?: string, onRecorded?: (data: unknown) => void) {
   if (!(error instanceof SubmissionUnconfirmedError)) return false;
   Alert.alert("Submission unconfirmed", message ?? error.message, [
     { text: "View records", style: "cancel", onPress: openRecords },
@@ -57,6 +57,7 @@ export function showSubmissionRecovery(error: unknown, openRecords: () => void, 
       text: "Retry submission",
       onPress: () => {
         void error.retry().then(({ data }) => {
+          if (onRecorded) { onRecorded(data); return; }
           const rejected = typeof data === "object" && data !== null && "status" in data && data.status === "rejected";
           const feedback = typeof data === "object" && data !== null && "student_feedback" in data
             ? data.student_feedback as StudentDocumentFeedback | undefined : undefined;
@@ -64,7 +65,7 @@ export function showSubmissionRecovery(error: unknown, openRecords: () => void, 
             feedback ? feedbackMessage(feedback) : rejected ? "Check Documents for the review result." : "AIMS has saved this submission.",
             [{ text: "View records", onPress: openRecords }]);
         }).catch(nextError => {
-          if (!showSubmissionRecovery(nextError, openRecords, message)) {
+          if (!showSubmissionRecovery(nextError, openRecords, message, onRecorded)) {
             Alert.alert("Couldn’t retry submission", submissionErrorMessage(nextError, "Refresh your records before trying again."),
               [{ text: "View records", onPress: openRecords }]);
           }

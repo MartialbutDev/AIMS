@@ -136,3 +136,24 @@ For a local/manual rehearsal only, set `writer_services` to `[]`, explicitly sto
 - [PostgreSQL logical dumps and consistency](https://www.postgresql.org/docs/current/backup-dump.html)
 - [GnuPG public-key encryption and recovery commands](https://www.gnupg.org/documentation/manuals/gnupg/Operational-GPG-Commands.html)
 - [systemd calendar timers and catch-up behavior](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+
+
+## Preparing an EC2 release without resolving dependencies on the server
+
+Reuse the active Python environment for a web-only release or when the backend requirement pins match that environment. For dependency changes, prepare the Linux wheel bundle on the workstation or build runner. The EC2 lock includes the current Python 3.14 Linux transitive pins. Refresh that lock from a clean, matching Linux environment whenever the backend pins change.
+
+From the backend directory on the workstation:
+
+```powershell
+.\venv\Scripts\python.exe ops/prepare_release_runtime.py prepare --requirements requirements.txt --lock ops/requirements-ec2.lock --bundle runtime-bundle
+```
+
+Copy the wheel bundle and the release's requirements and preparation script into a private release staging directory. On EC2, validate compatibility and hashes with the active Python executable. Use the same paths with `--venv /path/to/new/runtime` in place of `--verify-only` to stage the environment.
+
+```bash
+python3.14 prepare_release_runtime.py install --requirements requirements.txt --bundle runtime-bundle --verify-only
+```
+
+The installer uses the local hashed wheels and checks installed dependencies. It checks the release requirements fingerprint, Python version, architecture and available disk before creating the environment. The default free-space reserve is 256 MiB after staging the expanded wheels. Confirm additional space for the web bundle and the rollback copy before starting a release.
+
+Run the production configuration check and backend smoke tests from the candidate checkout before switching the service. Preserve the active systemd configuration, runtime and web build as the rollback. After switching, verify the database and storage health endpoints and the published web assets. If any check fails, restore the prior runtime and web entry point. Keep scheduled backups and PostgreSQL data outside release cleanup.

@@ -1,0 +1,38 @@
+.aims-form-dialog {
+  box-sizing: border-box;
+  width: min(38rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 0;
+  border: 1px solid #dde2ee;
+  border-radius: 1rem;
+  color: #101132;
+  background: #fff;
+  box-shadow: 0 20px 60px rgb(11 12 43 / 24%);
+}
+.aims-form-dialog-wide { width: min(72rem, calc(100% - 2rem)); }
+.aims-form-dialog::backdrop { background: rgb(9 10 35 / 57%); }
+.aims-form-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem clamp(1rem, 4vw, 1.5rem);
+  border-bottom: 1px solid #dde2ee;
+}
+.aims-form-dialog-wide > .aims-form-dialog-header { position: sticky; top: 0; z-index: 1; background: #fff; }
+.aims-form-dialog-header h2 { margin: 0; font-size: 1.25rem; }
+.aims-form-dialog-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  color: inherit;
+  background: #f2f3f8;
+  border: 1px solid #dde2ee;
+  border-radius: .6rem;
+  cursor: pointer;
+}
+.aims-form-dialog-body { padding: clamp(1rem, 4vw, 1.5rem); min-width: 0; }
+.aims-form-dialog-body input[type='file'] { max-width: 100%; }
+.aims-form-dialog-body li { overflow-wrap: anywhere; }
+.aims-form-dialog-body > :first-child { margin-top: 0; }

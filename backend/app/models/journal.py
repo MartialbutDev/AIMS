@@ -19,6 +19,9 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 
+JOURNAL_ENTRIES_PER_WEEK = 5
+
+
 class JournalStatus(str, PyEnum):
     DRAFT = "draft"
     SUBMITTED = "submitted"

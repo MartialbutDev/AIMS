@@ -40,10 +40,6 @@ const availableRoles: {
     label: roleLabels.career_center,
   },
   {
-    value: 'company',
-    label: 'Company Supervisor',
-  },
-  {
     value: 'admin',
     label: roleLabels.admin,
   },

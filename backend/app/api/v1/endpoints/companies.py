@@ -29,7 +29,7 @@ def with_intakes(db, rows):
     return [CompanyResponse.model_validate(row).model_copy(update={"intake": CompanyIntakeSummary.model_validate(states[row.id])}) for row in rows]
 
 
-COMPANY_MANAGER_ROLES = {"admin", "career_center"}
+COMPANY_MANAGER_ROLES = {"career_center"}
 MOA_EXPIRING_WITHIN_DAYS = 90
 
 
@@ -198,10 +198,7 @@ async def get_manageable_companies(
     current_user: User = Depends(require_company_manager),
 ):
     """
-    Management directory.
-
-    Includes active and inactive companies.
-    Only admin and career_center may access it.
+    Career Center directory, including active and inactive companies.
     """
     rows = (
         db.query(Company)
@@ -221,10 +218,10 @@ async def get_all_companies_admin(
     current_user: User = Depends(require_role("admin")),
 ):
     """
-    Backward-compatible administrator directory.
+    Active company directory for administrators.
     """
     rows = (
-        db.query(Company)
+        db.query(Company).filter(Company.is_active.is_(True))
         .order_by(Company.name.asc())
         .offset(skip)
         .limit(limit)
@@ -440,19 +437,19 @@ async def update_company(
 
 
 # ============================================================
-# DELETE COMPANY — ADMIN ONLY
+# DELETE COMPANY — CAREER CENTER ONLY
 # ============================================================
 
 @router.delete("/{company_id}")
 async def delete_company(
     company_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
+    current_user: User = Depends(require_company_manager),
 ):
     """
     Permanently delete a company.
 
-    Restricted to administrators.
+    Restricted to Career Center.
     """
     company = get_company_or_404(db, company_id)
 

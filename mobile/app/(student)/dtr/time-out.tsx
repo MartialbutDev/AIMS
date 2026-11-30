@@ -24,7 +24,9 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 
 import { useTheme } from "../../../src/context/ThemeContext";
-import { dtrService } from "../../../src/services/dtr.service";
+import { dtrService, type DTR } from "../../../src/services/dtr.service";
+import { ActionResultModal } from "../../../src/components/ActionResultModal";
+import { attendanceResult } from "../../../src/utils/studentSubmissionResults";
 
 export default function TimeOutDTRScreen() {
   const { colors, isDark } = useTheme();
@@ -32,6 +34,7 @@ export default function TimeOutDTRScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [loading, setLoading] = useState(false);
+  const [recorded, setRecorded] = useState<DTR | null>(null);
   const [imageOut, setImageOut] = useState<string | null>(null);
 
   const [location, setLocation] = useState<{
@@ -170,21 +173,9 @@ export default function TimeOutDTRScreen() {
         type: "image/jpeg",
       } as any);
 
-      await dtrService.recordTimeOut(id!, formData);
-
-      Alert.alert(
-        "✅ Time-Out Recorded!",
-        `Your clock-out was recorded.\n\n📍 ${location.address}\n\nYour DTR is awaiting company confirmation, then coordinator approval.`,
-        [
-          {
-            text: "View DTR",
-            onPress: () => router.replace(`/(student)/dtr/${id}` as any),
-          },
-        ],
-        { cancelable: false }
-      );
+      showRecorded(await dtrService.recordTimeOut(id!, formData));
     } catch (error) {
-      if (showSubmissionRecovery(error, () => router.replace("/(student)/dtr"))) return;
+      if (showSubmissionRecovery(error, () => router.replace("/(student)/dtr"), undefined, data => showRecorded(data as DTR))) return;
       const errorMessage = submissionErrorMessage(error, "Failed to record Time-Out. Please try again.");
       Alert.alert("Error", errorMessage);
     } finally {
@@ -192,6 +183,13 @@ export default function TimeOutDTRScreen() {
       setLoading(false);
     }
   };
+
+  function showRecorded(record: DTR) {
+    setRecorded(record);
+    setImageOut(null);
+    setLocation(null);
+    setCaptureToken(null);
+  }
 
   const canSubmit = !loading && !isCapturing && !isGettingLocation && !!imageOut && !!location;
 
@@ -393,6 +391,10 @@ export default function TimeOutDTRScreen() {
           </Text>
         </View>
       </ScrollView>
+      {recorded && <ActionResultModal close={() => setRecorded(null)} result={{
+        ...attendanceResult('out', recorded),
+        action: { label: 'View attendance record', onPress: () => router.replace({ pathname: '/(student)/dtr/[id]', params: { id: recorded.id } }) },
+      }} />}
     </View>
   );
 }

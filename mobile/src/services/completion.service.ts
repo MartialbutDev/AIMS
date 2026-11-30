@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing'
 export interface CompletionRecord {
   deployment_id: string; student_name: string; company_name: string; academic_year: string; semester: string
   status: string; version: number; can_write: boolean; submitted_at: string | null; approved_at: string | null
+  student_certificate_submitted?: boolean
   request_note?: string
   checklist?: { label: string; required_hours: number | null; approved_hours: number; dtr_count: number; journal_count: number; ready_to_request: boolean
     items: { key: string; label: string; met: boolean }[]
@@ -20,6 +21,14 @@ export const completionService = {
   async detail(id: string): Promise<CompletionRecord> { return (await api.get(`/completion/${encodeURIComponent(id)}`)).data },
   async request(id: string, version: number, note: string): Promise<CompletionRecord> {
     return (await api.post(`/completion/${encodeURIComponent(id)}/request`, { version, note })).data
+  },
+  async submitCertificate(id: string, version: number, file: { uri: string; name: string }): Promise<CompletionRecord> {
+    const body = new FormData()
+    body.append('version', String(version))
+    body.append('certificate', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob)
+    return (await api.post(`/completion/${encodeURIComponent(id)}/student-certificate`, body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })).data
   },
   async certificate(id: string, kind?: 'journals' | 'documents', recordId?: string, extension = '.pdf') {
     const token = await SecureStore.getItemAsync('access_token')

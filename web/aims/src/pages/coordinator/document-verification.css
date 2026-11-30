@@ -149,6 +149,49 @@
   overflow-wrap: anywhere;
 }
 
+.dv-review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.dv-review-file {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+.dv-review-file iframe {
+  width: 100%;
+  height: clamp(22rem, 68dvh, 52rem);
+  border: 1px solid #dce1ec;
+  border-radius: .65rem;
+}
+.dv-review-file img { display: block; max-width: 100%; max-height: 75dvh; object-fit: contain; }
+.dv-review-download { justify-self: start; }
+.dv-review-panel {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+  min-width: 0;
+}
+.dv-review-panel p { margin: 0; overflow-wrap: anywhere; }
+.dv-review-panel label, .dv-review-panel details { width: 100%; }
+.dv-review-panel label { display: grid; gap: .4rem; }
+.dv-review-panel :is(select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .55rem;
+  border: 1px solid #cbd4e2;
+  border-radius: .5rem;
+  font: inherit;
+}
+.dv-review-panel details { box-sizing: border-box; }
+@media (max-width: 760px) {
+  .dv-review-layout { grid-template-columns: minmax(0, 1fr); }
+  .dv-review-file iframe { height: 57dvh; min-height: 15rem; }
+}
 .dv-ocr strong {
   font-size: 0.9rem;
 }

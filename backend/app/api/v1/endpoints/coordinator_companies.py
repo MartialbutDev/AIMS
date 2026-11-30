@@ -158,6 +158,7 @@ def detail(company_id: str, offset: int = Query(0, ge=0), limit: int = Query(30,
     codes = academics.student_programs(db, term, assignments, student_ids=student_ids) if page else {}
     students = {user.id: user for user in db.query(User).filter(User.id.in_([row.student_id for row in page]))} if page else {}
     return {**company_card(company), **stats(counts), "profile": company_profile(company),
+            "coordinator_program": actor.department_program,
             "items": [{
                 "id": row.id, "name": " ".join(filter(None, (students[row.student_id].first_name,
                     students[row.student_id].middle_name, students[row.student_id].last_name))),

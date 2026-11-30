@@ -893,6 +893,9 @@ class DocumentService:
                     notes='Automatic content validation; no signature authentication.',
                     created_at=datetime.now(timezone.utc).replace(tzinfo=None)))
             db.flush()
+            if status == "verified" and doc_type_enum == DocumentType.INTERNSHIP_PLAN:
+                from app.services.company_predeployment import notify_company_if_ready
+                notify_company_if_ready(db, uploaded_by, academic_year, semester)
             result = {
                 "verified": status == "verified",
                 "status": status,

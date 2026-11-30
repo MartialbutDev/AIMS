@@ -1,0 +1,9 @@
+.student-completed-badge {
+  display: inline-flex;
+  padding: .35rem .7rem;
+  border-radius: 999px;
+  background: #e1f4e8;
+  color: #175834;
+  font-size: .85rem;
+  font-weight: 700;
+}

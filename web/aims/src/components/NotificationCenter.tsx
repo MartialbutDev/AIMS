@@ -121,7 +121,7 @@ export function NotificationCenter({ session, open, onOpenChange, onSettings }: 
   async function review(item: UserNotification) {
     await action(async () => {
       if (!item.isRead) await apiRequest(`/api/v1/notifications/${encodeURIComponent(item.id)}/read`, { method: 'PUT' })
-      const path = notificationDestination(item.data, item.type, root)
+      const path = notificationDestination(item.data, item.type, root, item.title)
       setExpanded(item.id)
       if (path && !path.endsWith('/notifications')) { onOpenChange(false); navigate(path) }
     })

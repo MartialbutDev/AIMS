@@ -44,7 +44,7 @@ export function NotificationsInbox() {
   async function open(item: UserNotification) {
     if (!item.isRead) await apiRequest(`/api/v1/notifications/${item.id}/read`, { method: 'PUT' })
     notificationChanged()
-    const path = notificationDestination(item.data, item.type, root)
+    const path = notificationDestination(item.data, item.type, root, item.title)
     if (path && !path.endsWith('/notifications')) navigate(path)
   }
   const switchTab = (next: typeof tab) => { setPage(0); setTab(next); setError('') }

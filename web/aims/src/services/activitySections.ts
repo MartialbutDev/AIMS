@@ -1,4 +1,3 @@
-import type { UserRole } from '../types/auth'
 import type { ActivityCategory } from '../components/ActivityIndicators'
 
 export const sectionCategories: Record<string, ActivityCategory[]> = {
@@ -12,9 +11,6 @@ export const sectionCategories: Record<string, ActivityCategory[]> = {
   'pre-deployment': ['deployment'], companies: ['company_access'],
 }
 
-export function activityCategoriesForSection(section: string, role: UserRole): ActivityCategory[] {
-  if (role === 'coordinator' && section === 'applications') {
-    return ['applications', 'attendance', 'journals']
-  }
+export function activityCategoriesForSection(section: string): ActivityCategory[] {
   return sectionCategories[section] || []
 }

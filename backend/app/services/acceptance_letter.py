@@ -13,6 +13,7 @@ def acceptance_state(application, *, include_unrecorded=True):
     return {
         "status": letter.get("status", "missing"),
         "submission_id": letter.get("submission_id"),
+        "group_copy": bool(letter.get("group_copy")),
         "review_notes": letter.get("review_notes"),
         "submitted_at": letter.get("submitted_at"),
     }

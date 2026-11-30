@@ -1,4 +1,5 @@
 import io
+import json
 import unittest
 import uuid
 from datetime import datetime
@@ -6,6 +7,8 @@ from unittest.mock import patch
 from openpyxl import load_workbook
 from app.api.v1.endpoints import dtr_corrections
 from app.models.dtr import DTR
+from app.models.notification import Notification
+from app.core.config import settings
 from app.schemas.dtr import DTRUpdate
 from app.services import attendance_review as review, reporting_scope
 from app.services.excel_service import ExcelExportService
@@ -39,6 +42,28 @@ class DTRBreakTests(unittest.TestCase):
         self.assertEqual(self.change(identifier,'start',lunch,12).status_code,200)
         self.assertEqual(self.change(identifier,'end',lunch,13).status_code,200)
         return identifier
+
+    def test_attendance_notices_reach_only_assigned_staff_once(self):
+        self.db.info.update(workflow_notifications=True, notification_actor_id='s1')
+        with patch.object(settings, 'CURRENT_ACADEMIC_YEAR', '2026-2027'), patch.object(settings, 'CURRENT_SEMESTER', '1'):
+            identifier = self.clock_in()
+            break_id = str(uuid.uuid4())
+            self.assertEqual(self.change(identifier, 'start', break_id, 12).status_code, 200)
+            self.assertEqual(self.change(identifier, 'start', break_id, 12, 10).status_code, 200)
+            self.assertEqual(self.change(identifier, 'end', break_id, 13).status_code, 200)
+            self.assertEqual(self.change(identifier, 'end', break_id, 13, 10).status_code, 200)
+            self.assertEqual(self.clock_out(identifier).status_code, 200)
+
+        notices = []
+        for notification in self.db.query(Notification).all():
+            payload = json.loads(notification.data or '{}')
+            if payload.get('dtr_id') == identifier:
+                notices.append((notification.user_id, payload.get('action'), payload.get('web_path')))
+        self.assertCountEqual(notices, [
+            (user, action, path)
+            for action in ('clock_in', 'break_start', 'break_end', 'clock_out')
+            for user, path in (('c1', '/coordinator/students'), ('hte', '/company/interns'))
+        ])
 
     def test_multiple_breaks_net_credit_and_export_agree(self):
         identifier = self.day_with_break(); rest = str(uuid.uuid4())

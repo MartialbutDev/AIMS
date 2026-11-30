@@ -26,7 +26,7 @@ from app.models.dean_coordinator_designation import DeanCoordinatorDesignation
 from app.models.coordinator_evaluation import CoordinatorEvaluation
 from app.models.document import Document, DocumentType
 from app.models.dtr import DTR, DTRStatus
-from app.models.journal import Journal, JournalStatus
+from app.models.journal import JOURNAL_ENTRIES_PER_WEEK, Journal, JournalStatus
 from app.models.user import User, UserRole
 from app.services.notification_service import NotificationService
 
@@ -441,6 +441,92 @@ async def list_historical_students(
     ]}
 
 
+@router.get("/journal-review")
+def list_journal_review_students(
+    review: Literal["all", "unchecked", "checked"] = "all",
+    page: int = Query(1, ge=1),
+    search: str = Query("", max_length=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("coordinator")),
+):
+    year, semester = _current_term()
+    assigned_ids = coordinator_student_ids(db, current_user, year, semester)
+    counts = (
+        db.query(
+            Journal.student_id,
+            func.count().filter(Journal.status.in_((JournalStatus.SUBMITTED, JournalStatus.REVIEWING))).label("unchecked"),
+            func.count().filter(Journal.status.in_((JournalStatus.APPROVED, JournalStatus.REJECTED))).label("checked"),
+        )
+        .filter(Journal.student_id.in_(assigned_ids), Journal.academic_year == year, Journal.semester == semester)
+        .group_by(Journal.student_id)
+        .subquery()
+    )
+    query = (
+        db.query(User, counts.c.unchecked, counts.c.checked)
+        .outerjoin(counts, counts.c.student_id == User.id)
+        .filter(User.id.in_(assigned_ids), User.role == UserRole.STUDENT)
+    )
+    if review != "all":
+        query = query.filter(counts.c[review] > 0)
+    if search.strip():
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            (User.first_name + " " + User.last_name).ilike(term) | User.student_id.ilike(term),
+        )
+
+    limit = 30
+    total = query.count()
+    rows = query.order_by(User.last_name, User.first_name, User.id).offset((page - 1) * limit).limit(limit).all()
+    return {
+        "academic_year": year,
+        "semester": semester,
+        "total_pages": math.ceil(total / limit),
+        "items": [
+            {
+                "id": student.id, "student_id": student.student_id,
+                "first_name": student.first_name, "last_name": student.last_name,
+                "unchecked": unchecked or 0, "checked": checked or 0,
+            }
+            for student, unchecked, checked in rows
+        ],
+    }
+
+
+class JournalWeekApproval(BaseModel):
+    journal_ids: list[str] = Field(min_length=1, max_length=JOURNAL_ENTRIES_PER_WEEK)
+
+
+@router.put("/journal-review/{student_id}/weeks/{week}")
+def approve_journal_week(
+    student_id: str,
+    week: int,
+    review: JournalWeekApproval,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("coordinator")),
+):
+    require_assigned_student(db, current_user, student_id, mode="write")
+    year, semester = _current_term()
+    entries = (
+        db.query(Journal).filter(
+            Journal.student_id == student_id, Journal.academic_year == year, Journal.semester == semester,
+            Journal.week == week, Journal.status.in_((JournalStatus.SUBMITTED, JournalStatus.REVIEWING)),
+        ).order_by(Journal.id).with_for_update().all()
+    )
+    if {entry.id for entry in entries} != set(review.journal_ids):
+        raise HTTPException(409, "The week's submissions changed. Refresh before approving.")
+    reviewed_at = datetime.utcnow()
+    for entry in entries:
+        entry.status = JournalStatus.APPROVED
+        entry.approved_date = reviewed_at
+        entry.updated_at = reviewed_at
+    db.commit()
+    for entry in entries:
+        _notify_safely(lambda: NotificationService.create_journal_notification(
+            db=db, user_id=student_id, journal_id=entry.id, status="approved", week=week,
+        ))
+    return {"approved": len(entries)}
+
+
 @router.get("/students/{student_id}")
 async def get_student_detail(
     student_id: str,
@@ -481,7 +567,7 @@ async def get_student_detail(
     journals = (
         db.query(Journal)
         .filter(Journal.student_id == student.id, Journal.academic_year == year, Journal.semester == semester)
-        .order_by(Journal.week.desc())
+        .order_by(Journal.week.desc(), Journal.created_at, Journal.id)
         .all()
     )
 
@@ -500,7 +586,17 @@ async def get_student_detail(
         )
 
     versions = annotate(db, documents)
+    from app.services import completion_service as completion
+    completion_deployment_id = None
+    if completion.tables_available(db):
+        completion_deployment_id = db.query(completion.Deployment.id).join(
+            completion.Case, completion.Case.deployment_id == completion.Deployment.id,
+        ).filter(completion.Deployment.student_id == student.id, completion.Deployment.academic_year == year,
+                 completion.Deployment.semester == semester,
+                 completion.Case.status.in_(('company_confirmed', 'acknowledged', 'completed')),
+        ).order_by(completion.Case.submitted_at.desc(), completion.Deployment.id).limit(1).scalar()
     return {
+        "completion_deployment_id": completion_deployment_id,
         "academic_year": _current_term()[0],
         "semester": _current_term()[1],
         "read_only": False,
@@ -564,6 +660,7 @@ async def get_student_detail(
             }
             for entry in dtrs
         ],
+        "journal_entries_per_week": JOURNAL_ENTRIES_PER_WEEK,
         "journals": [
             {
                 "id": journal.id,
@@ -950,7 +1047,7 @@ async def review_journal(
 ):
     entry = db.query(Journal).filter(
         Journal.id == journal_id
-    ).first()
+    ).with_for_update().first()
 
     if entry is None:
         raise HTTPException(

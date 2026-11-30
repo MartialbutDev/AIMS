@@ -1,10 +1,12 @@
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { FormEvent } from 'react'
+import { CompanyCompletionForm } from './CompanyCompletionForm'
+import { StudentCompletionCertificateUpload } from './StudentCompletionCertificateUpload'
 import type { UserRole } from '../../types/auth'
 import { completionService as service } from '../../services/completionService'
 import type { CompletionRecord, CompletionList } from '../../services/completionService'
+import { ActionResultDialog, type ActionResult } from '../student/ActionResultDialog'
 import './completion.css'
 
 const human = (text: string) => text.replace(/_/g, ' ')
@@ -14,7 +16,9 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : '
 export function CompletionPage({ role }: { role: UserRole }) {
   const [params] = useSearchParams()
   const archiveId = role === 'student' ? params.get('id') : null
-  const [filter, setFilter] = useState(archiveId ? 'completed' : 'all')
+  const completionId = archiveId || (role === 'student' || role === 'career_center' ? params.get('deployment') : null)
+  const archiveOnly = Boolean(archiveId || (role === 'career_center' && params.get('view') === 'archive' && !completionId))
+  const [filter, setFilter] = useState(archiveOnly ? 'completed' : 'all')
   const [page, setPage] = useState(1)
   const [list, setList] = useState<CompletionList | null>(null)
   const [selected, setSelected] = useState<CompletionRecord | null>(null)
@@ -23,6 +27,7 @@ export function CompletionPage({ role }: { role: UserRole }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [requestResult, setRequestResult] = useState<ActionResult | null>(null)
   const [revision, setRevision] = useState(0)
   const [reason, setReason] = useState('')
   const detailRequest = useRef(0)
@@ -55,33 +60,34 @@ export function CompletionPage({ role }: { role: UserRole }) {
   }, [])
 
   useEffect(() => {
-    if (!archiveId) return
-    setFilter('completed')
+    if (!completionId) return
+    setFilter(archiveOnly ? 'completed' : 'all')
     setPage(1)
-    void select(archiveId)
-  }, [archiveId, select])
+    void select(completionId)
+  }, [archiveOnly, completionId, select])
 
   async function act(action: string, extras: Record<string, unknown> = {}) {
     if (!selected || busy) return
-    if (['approve', 'reopen'].includes(action) && !window.confirm(
-      action === 'approve' ? 'Approve completion and archive the internship records?' :
+    if (['archive', 'reopen'].includes(action) && !window.confirm(
+      action === 'archive' ? 'Archive this completed internship?' :
         'Reopen this internship? Fresh company confirmation will be required.')) return
     setBusy(true); setError(''); setSuccess('')
     try {
       const record = await service.action(selected.deployment_id, action, { version: selected.version, ...extras })
       setSelected(record)
-      setReason(''); setRevision(v => v + 1); setSuccess('Saved: ' + human(action))
+      setReason(''); setRevision(v => v + 1)
+      if (role === 'student' && action === 'request') {
+        setRequestResult({ title: 'Completion request sent', detail: record.company_name,
+          nextStep: 'Your company supervisor confirms completion first. Your coordinator gives final approval.' })
+      } else setSuccess('Saved: ' + human(action))
     } catch (e) { setError(errorText(e)) }
     finally { setBusy(false) }
   }
 
-  async function confirm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!selected || busy) return
-    const body = new FormData(event.currentTarget)
-    body.set('version', String(selected.version))
+  async function confirm(body: FormData) {
+    if (!selected || busy) return
     setBusy(true); setError(''); setSuccess('')
     try { setSelected(await service.confirm(selected.deployment_id, body)); setRevision(v => v + 1); setSuccess('Company confirmation submitted.') }
-    catch (e) { setError(errorText(e)) }
     finally { setBusy(false) }
   }
 
@@ -97,8 +103,9 @@ export function CompletionPage({ role }: { role: UserRole }) {
   }
 
   const writable = selected?.can_write && !busy && !detailLoading
-  const pending = selected && ['requested', 'company_confirmed'].includes(selected.status)
+  const pending = selected && ['requested', 'company_confirmed', 'acknowledged'].includes(selected.status)
   return <section className="workspace-page completion-page">
+    {requestResult && <ActionResultDialog result={requestResult} onClose={() => setRequestResult(null)} />}
     <ActivityViewed categories={['completion']} ready={Boolean(selected) && !detailLoading} recordIds={selected ? [selected.deployment_id] : []} revision={selected?.version} />
     <header className="completion-heading"><div><h1>Completion & archive</h1><p>{role === 'company' ? 'Confirm workplace completion for your company’s interns.' : role === 'coordinator' ? 'Review final requirements and approve internship completion.' : 'View internship completion progress and completed records.'}</p></div><button className="outline-button" disabled={busy || loading || detailLoading} onClick={() => { setError(''); setRevision(v => v + 1); if (selected) void select(selected.deployment_id) }}>Refresh</button></header>
     {error && <p role="alert" className="completion-error">{error}</p>}
@@ -116,10 +123,17 @@ export function CompletionPage({ role }: { role: UserRole }) {
         {selected.request_note && <p><strong>Student request:</strong> {selected.request_note}</p>}
       </section>
       {role === 'student' && <section className="panel"><h3>Your completion request</h3><p>Complete the checklist, then ask your company and coordinator to confirm your internship.</p>{['not_requested', 'returned'].includes(selected.status) && <><label className="completion-field">Note to your reviewers<textarea value={reason} maxLength={2000} onChange={e => setReason(e.target.value)} /></label><button className="primary-button" disabled={!writable || !selected.checklist?.ready_to_request} onClick={() => void act('request', { note: reason })}>Request internship completion</button>{!selected.checklist?.ready_to_request && <p>Resolve the checklist items before requesting completion.</p>}</>}<p>Check USTP PRISM for your official internship grade.</p></section>}
-      <section className="panel"><h3>Company confirmation</h3>{selected.company_confirmation ? <><p>{selected.company_confirmation.start_date} – {selected.company_confirmation.end_date} · {selected.company_confirmation.hours} confirmed hours</p><p>{selected.company_confirmation.note}</p><button className="outline-button" disabled={busy} onClick={() => void openCertificate()}>View company certificate</button></> : <p>No company confirmation yet.</p>}
-        {role === 'company' && writable && selected.status === 'requested' && <form className="completion-form" onSubmit={event => void confirm(event)}><p>Confirm the internship based on your company’s records and attach the issued certificate.</p><label>Internship start<input type="date" name="start_date" required defaultValue={selected.deployment_date ?? ''} /></label><label>Internship end<input type="date" name="end_date" required /></label><label>Total hours confirmed<input name="hours" type="number" min={selected.checklist?.required_hours ?? undefined} step="0.01" max="10000" required /></label><label>Remarks<textarea name="note" maxLength={2000} /></label><label>Certificate of Completion (PDF, up to 10 MB)<input type="file" name="certificate" accept="application/pdf" required /></label><button className="primary-button" disabled={busy || selected.checklist?.required_hours == null}>Confirm company completion</button></form>}
+      {role === 'student' && selected.can_write && selected.status === 'requested' && <section className="panel">
+        <h3>Certificate of Completion</h3>
+        <StudentCompletionCertificateUpload key={selected.deployment_id} record={selected} onSubmitted={setSelected} />
+      </section>}
+      <section className="panel"><h3>Company confirmation</h3>
+        {role === 'coordinator' && selected.student_certificate_submitted && <p>Certificate submitted by the student. <button type="button" className="outline-button" disabled={busy} onClick={() => void openCertificate()}>View student certificate</button></p>}{selected.company_confirmation ? <><p>{selected.company_confirmation.start_date} – {selected.company_confirmation.end_date} · {selected.company_confirmation.hours} confirmed hours</p><p>{selected.company_confirmation.note}</p>
+        {(role === 'coordinator' || role === 'company') && selected.company_confirmation.performance_score != null && <p><strong>Workplace performance:</strong> {selected.company_confirmation.performance_score}/100 · {selected.company_confirmation.evaluation_comment}</p>}<button className="outline-button" disabled={busy} onClick={() => void openCertificate()}>View company certificate</button></> : <p>No company confirmation yet.</p>}
+        {role === 'company' && selected.can_write && selected.status === 'requested' && <CompanyCompletionForm key={selected.deployment_id} record={selected} busy={busy} onConfirm={confirm} />}
       </section>
-      {role === 'coordinator' && <section className="panel"><h3>Coordinator decision</h3>{pending && <><label className="completion-field">Reason for returning<textarea value={reason} disabled={!writable} maxLength={2000} onChange={e => setReason(e.target.value)} placeholder="Explain what needs correction (at least 10 characters)" /></label><div className="completion-actions"><button disabled={!writable || reason.trim().length < 10} onClick={() => void act('return', { reason })}>Return for correction</button><button className="primary-button" disabled={!writable || selected.status !== 'company_confirmed' || !selected.checklist?.ready_to_approve} onClick={() => void act('approve')}>Approve internship completion</button></div></>}
+      {role === 'coordinator' && <section className="panel"><h3>Coordinator decision</h3>{pending && <><label className="completion-field">Reason for returning<textarea value={reason} disabled={!writable} maxLength={2000} onChange={e => setReason(e.target.value)} placeholder="Explain what needs correction (at least 10 characters)" /></label><div className="completion-actions"><button disabled={!writable || reason.trim().length < 10} onClick={() => void act('return', { reason })}>Return for correction</button>{selected.status === 'company_confirmed' && <button className="primary-button" disabled={!writable || !selected.checklist?.ready_to_approve} onClick={() => void act('acknowledge')}>Acknowledge</button>}
+        {selected.status === 'acknowledged' && <button className="primary-button" disabled={!writable || !selected.checklist?.ready_to_approve} onClick={() => void act('archive')}>Archive student</button>}</div></>}
         {selected.status === 'completed' && <><label className="completion-field">Reason for reopening<textarea value={reason} disabled={!writable} maxLength={2000} onChange={e => setReason(e.target.value)} placeholder="Explain which internship records need correction" /></label><button disabled={!writable || reason.trim().length < 10} onClick={() => void act('reopen', { reason })}>Reopen for corrections</button></>}
         {selected.status === 'not_requested' && <p>The student must request completion from web or mobile before you can review it.</p>}
       </section>}

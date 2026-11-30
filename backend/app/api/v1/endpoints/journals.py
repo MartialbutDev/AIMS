@@ -32,7 +32,7 @@ from app.core.security import (
     require_role,
 )
 from app.models.user import User, UserRole
-from app.models.journal import Journal, JournalStatus
+from app.models.journal import JOURNAL_ENTRIES_PER_WEEK, Journal, JournalStatus
 from app.schemas.journal import JournalResponse, JournalUpdate
 from app.schemas.pagination import PaginatedResponse
 from app.services.notification_service import NotificationService
@@ -247,7 +247,11 @@ def create_journal(
             detail="Week must be between 1 and 52",
         )
 
-    existing = (
+    # Keyed requests already hold this lock through the submission receipt.
+    if submission_key is None:
+        db.query(User.id).filter(User.id == current_user.id).with_for_update().one()
+
+    entry_count = (
         db.query(Journal)
         .filter(
             Journal.student_id == current_user.id,
@@ -256,13 +260,13 @@ def create_journal(
             Journal.semester == semester,
             Journal.status != JournalStatus.REJECTED,
         )
-        .first()
+        .count()
     )
 
-    if existing:
+    if entry_count >= JOURNAL_ENTRIES_PER_WEEK:
         raise HTTPException(
-            status_code=400,
-            detail=f"Journal for week {week} already exists",
+            status_code=409,
+            detail=f"Week {week} already has {JOURNAL_ENTRIES_PER_WEEK} journal entries. Edit an existing draft or check its review status.",
         )
 
     relative_path = _save_journal_pdf(file)

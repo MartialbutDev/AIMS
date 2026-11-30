@@ -1,0 +1,20 @@
+.student-attendance-record-body { display: grid; gap: .95rem; }
+.student-attendance-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  margin: 0;
+}
+.student-attendance-summary > div { min-width: 0; border: 1px solid #dce2ed; border-radius: .75rem; background: #f6f7fb; padding: .85rem; }
+.student-attendance-summary dt, .student-attendance-timezone { color: #4a5875; font-size: .85rem; }
+.student-attendance-summary dt small { display: block; }
+.student-attendance-summary dd { margin: .35rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.student-attendance-record-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.student-attendance-record-actions button, .student-attendance-evidence button { min-height: 44px; }
+.student-attendance-record .student-attendance-timezone { margin-top: -.5rem; }
+.student-attendance-record .student-attendance-feedback, .student-attendance-record .student-attendance-next { margin: 0; overflow-wrap: anywhere; }
+.student-attendance-feedback p { margin: .35rem 0 0; }
+.student-attendance-evidence { border-top: 1px solid #dce2ed; }
+.student-attendance-evidence summary { cursor: pointer; padding: .75rem 0; font-weight: 650; }
+.student-attendance-evidence-body { display: grid; gap: .75rem; padding-top: .25rem; overflow-wrap: anywhere; }
+.student-attendance-evidence-body .sw-actions { display: flex; flex-wrap: wrap; gap: .65rem; }

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,13 +17,17 @@ from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAG
 from app.core.security import get_password_hash, require_role
 from app.models.coordinator_assignment import CoordinatorStudentAssignment
 from app.models.user import User, UserRole
+from app.schemas.user import StudentGender
 from app.services.ocr_service import OCRService
 from app.services.academic_requirements import PROGRAM_CATALOG, student_programs
 
 router = APIRouter()
 COLUMNS = ("student_id", "full_name", "program", "semester", "email")
 HEADERS = {"studentid": "student_id", "studentidno": "student_id", "studentnumber": "student_id",
-           "fullname": "full_name", "program": "program", "semester": "semester", "email": "email"}
+           "fullname": "full_name", "program": "program", "semester": "semester", "email": "email",
+           "gender": "gender", "contactnumber": "phone", "contactno": "phone",
+           "phone": "phone", "phonenumber": "phone", "mobile": "phone", "mobilenumber": "phone"}
+PROFILE_COLUMNS = ("gender", "phone")
 MAX_ROWS = 100
 
 
@@ -33,6 +37,18 @@ class StudentRow(BaseModel):
     program: str = Field(min_length=1, max_length=100)
     semester: str = Field(pattern=r"^[12]$")
     email: EmailStr
+    gender: StudentGender | None = None
+    phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("gender", "phone", mode="before")
+    @classmethod
+    def normalize_profile_field(cls, value):
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("gender", mode="before")
+    @classmethod
+    def normalize_gender(cls, value):
+        return value.lower() if isinstance(value, str) else value
 
 
 class ImportRequest(BaseModel):
@@ -75,8 +91,8 @@ def normalize_semester(value):
 def parse_csv(text):
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
     keys = [header_key(cell) for cell in next(reader, [])]
-    if len(keys) != len(COLUMNS) or set(keys) != set(COLUMNS):
-        raise HTTPException(422, "Use the five roster column headings shown on the import form.")
+    if len(keys) != len(set(keys)) or not set(COLUMNS) <= set(keys) <= set(COLUMNS + PROFILE_COLUMNS):
+        raise HTTPException(422, "Use the required roster headings shown on the import form. Gender and Contact Number may also be included.")
     for cells in reader:
         if not any(cell.strip() for cell in cells):
             continue
@@ -90,16 +106,19 @@ def parse_pdf(text):
     lines = [s.strip() for s in text.splitlines() if s.strip()]
     for index, line in enumerate(lines, 1):
         normalized = re.sub(r"[^a-z]", "", line.lower())
-        if normalized in {"studentidnofullnameprogramsemesteremail", "studentidfullnameprogramsemesteremail"}:
+        if re.fullmatch(r"student(?:id(?:no)?|number)fullnameprogramsemesteremail(?:gender(?:contact(?:number|no)|phone(?:number)?|mobile(?:number)?))?", normalized):
             continue
         cells = [v.strip() for v in re.split(r"\s*\|\s*|\s{2,}", line)]
-        if len(cells) != 5:
-            # Single-spaced scans can still be separated when the program is a code.
-            match = re.fullmatch(r"(\d+)\s+(.+?)\s+([A-Za-z]{2,12})\s+((?:Semester\s+)?[12](?:st|nd)?(?:\s+Semester)?)\s+(\S+@\S+)", line, re.I)
+        if len(cells) not in (5, 7):
+            # Scans with single spaces can still be separated using the program code and email.
+            match = re.fullmatch(
+                r"(\d+)\s+(.+?)\s+([A-Za-z]{2,12})\s+((?:Semester\s+)?[12](?:st|nd)?(?:\s+Semester)?)\s+(\S+@\S+)"
+                r"(?:\s+(male|female)\s+([+\d(][\d().\s-]*))?", line, re.I,
+            )
             if not match:
                 raise HTTPException(422, f"Could not separate PDF line {index}. Use a clearer table or upload CSV.")
-            cells = match.groups()
-        yield dict(zip(COLUMNS, cells))
+            cells = match.groups()[:5] if match.group(6) is None else match.groups()
+        yield dict(zip(COLUMNS + PROFILE_COLUMNS, cells))
 
 
 @router.post("/preview")
@@ -123,6 +142,8 @@ def preview(file: UploadFile, term=Depends(roster_term)):
             if len(rows) >= MAX_ROWS:
                 raise HTTPException(422, "Import up to 100 students at a time.")
             row["semester"] = normalize_semester(row["semester"])
+            row["gender"] = row.get("gender", "").lower()
+            row["phone"] = row.get("phone", "")
             validate_program(row["program"], term[3], len(rows) + 1)
             rows.append(row)
     except (UnicodeError, csv.Error) as exc:
@@ -181,7 +202,7 @@ def confirm(payload: ImportRequest, term=Depends(roster_term), db: Session = Dep
                 raise HTTPException(409, f"Row {number}: existing account or assignment. Ask an administrator to review it.")
             user = User(email=email, student_id=row.student_id, first_name=first, last_name=last,
                         hashed_password=get_password_hash(row.student_id), role=UserRole.STUDENT,
-                        is_active=True, is_verified=False)
+                        is_active=True, is_verified=False, gender=row.gender, phone=row.phone)
             db.add(user)
             db.flush()
             db.add(CoordinatorStudentAssignment(student_id=user.id, coordinator_id=coordinator_id,

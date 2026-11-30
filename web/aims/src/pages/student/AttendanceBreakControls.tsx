@@ -1,28 +1,42 @@
 import { useRef, useState } from 'react'
-import type { Dtr } from '../../services/studentService'
-import { studentWrite, filePath } from '../../services/studentService'
+import { ApiResponseError } from '../../services/apiClient'
+import { filePath, studentApi, type Dtr } from '../../services/studentService'
 
-export function AttendanceBreakControls({ record, onChange }: { record: Dtr; onChange: () => void }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
-  const sending = useRef(false), requestId = useRef('')
-  if (record.time_out || record.status !== 'pending') return null
+export function useAttendanceBreak(record: Dtr, onChange: (record: Dtr) => void) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [needsRefresh, setNeedsRefresh] = useState(false)
+  const sending = useRef(false)
+  const requestId = useRef('')
   const active = record.break_periods?.find(period => !period.ended_at)
-  async function changeBreak() {
-    if (sending.current) return
-    sending.current = true; setBusy(true); setError('')
-    if (!active && !requestId.current) requestId.current = crypto.randomUUID()
+  const path = `/dtr/${filePath(record.id)}`
+
+  async function update(refresh: boolean) {
+    if (sending.current || (needsRefresh && !refresh)) return
+    sending.current = true
+    setBusy(true)
+    setError('')
     try {
-      await studentWrite(`/dtr/${filePath(record.id)}/break`, { action: active ? 'end' : 'start', break_id: active?.id || requestId.current })
-      requestId.current = ''; onChange()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Break could not be saved. Check your connection and refresh attendance before retrying.')
-    } finally { sending.current = false; setBusy(false) }
+      if (!refresh && !active && !requestId.current) requestId.current = crypto.randomUUID()
+      const signal = AbortSignal.timeout(15_000)
+      const saved = refresh ? await studentApi<Dtr>(path, { signal }) : await studentApi<Dtr>(path + '/break', {
+        method: 'POST', signal,
+        body: JSON.stringify({ action: active ? 'end' : 'start', break_id: active?.id || requestId.current }),
+      })
+      if (!refresh || saved.break_periods?.some(period => period.id === requestId.current)) requestId.current = ''
+      setNeedsRefresh(false)
+      onChange(saved)
+    } catch (cause) {
+      const uncertain = refresh || !(cause instanceof ApiResponseError) || cause.status === 409 || cause.status === 408 || cause.status >= 500
+      setNeedsRefresh(uncertain)
+      setError(uncertain ? 'Could not confirm the break status. Refresh it before continuing.'
+        : cause instanceof Error ? cause.message : 'Could not save the break.')
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
   }
-  return <section className="sw-card" aria-label="Attendance break">
-    <h2>{active ? 'On break · working time paused' : 'Working · take a break when needed'}</h2>
-    <p>Lunch and other recorded breaks are excluded from working hours. Start or end a break while connected; the change takes effect when the server saves it.</p>
-    <p>Completed breaks: {Math.round((record.break_seconds || 0) / 6) / 10} minutes. {active && 'End this break before clocking out.'}</p>
-    {error && <p className="sw-notice error" role="alert">{error}</p>}
-    <div className="sw-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void changeBreak()}>{busy ? 'Saving…' : active ? 'End break' : 'Start break'}</button><button type="button" disabled={busy} onClick={onChange}>Refresh break status</button></div>
-  </section>
+
+  return { busy, error, needsRefresh, change: () => void update(false), refresh: () => void update(true),
+    canChange: !record.on_break || Boolean(active) }
 }

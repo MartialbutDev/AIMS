@@ -180,7 +180,9 @@ async def create_managed_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("admin")),
 ):
-    """Create a non-student account. The role is assigned by an administrator."""
+    """Create an administrator-managed account."""
+    if user_data.role in ("company", "hte_supervisor", UserRole.HTE_SUPERVISOR):
+        raise HTTPException(403, "Career Center invites company supervisors from the company profile.")
     existing_user = db.query(User).filter(
         func.lower(User.email) == str(user_data.email).lower()
     ).first()
@@ -231,6 +233,8 @@ async def import_managed_users_csv(
         )
 
     user_data_rows = _parse_managed_user_csv(content)
+    if any(row.role in ("company", "hte_supervisor", UserRole.HTE_SUPERVISOR) for row in user_data_rows):
+        raise HTTPException(403, "Career Center invites company supervisors from the company profile.")
     emails = [str(user_data.email).lower() for user_data in user_data_rows]
     existing_emails = {
         email.lower()

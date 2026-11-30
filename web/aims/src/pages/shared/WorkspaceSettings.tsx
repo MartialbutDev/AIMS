@@ -25,7 +25,7 @@ export function WorkspaceSettings({ session, onLogout, adminOptions }: { session
     <nav className="aims-settings-tabs workspace-page-tabs" aria-label="Settings sections">
       <button type="button" className="workspace-tab-button" aria-pressed={tab === 'account'} onClick={() => setTab('account')}><Icon name="badge" /><span>Account & security</span></button>
       <button type="button" className="workspace-tab-button" aria-pressed={tab === 'notifications'} onClick={() => setTab('notifications')}><Icon name="bell" /><span>Notifications</span></button>
-      {adminOptions && <button type="button" className="workspace-tab-button" aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}><Icon name="clipboard" /><span>Academic rules & preferences</span></button>}
+      {adminOptions && <button type="button" className="workspace-tab-button" aria-pressed={tab === 'workspace'} onClick={() => setTab('workspace')}><Icon name="clipboard" /><span>Academic information</span></button>}
     </nav>
     {tab === 'account' && <AccountEditor session={session} onLogout={onLogout} />}
     {tab === 'notifications' && <NotificationPreferences session={session} />}

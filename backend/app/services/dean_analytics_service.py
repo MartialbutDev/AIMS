@@ -145,13 +145,14 @@ def snapshot(db, actor, year, semester, *, assignments=None, additional_student_
             stage = 'approved' if approved else 'legacy_completed'
         elif dep and dep.status == DeploymentStatus.DEPLOYED:
             active = True
-            pending = bool(case and case.status in ('requested', 'company_confirmed', 'returned'))
+            pending = bool(case and case.status in ('requested', 'company_confirmed', 'acknowledged', 'returned'))
             stage = 'pending_completion' if pending else 'active'
             if pending:
-                category = {'requested': 'company_confirmation', 'returned': 'returned_completion', 'company_confirmed': 'coordinator_approval'}[case.status]
+                category = {'requested': 'company_confirmation', 'returned': 'returned_completion', 'company_confirmed': 'coordinator_approval', 'acknowledged': 'coordinator_approval'}[case.status]
                 issues[category] = [{'requested': 'Student request is waiting for company confirmation.',
                                      'returned': 'Completion request was returned for student corrections.',
-                                     'company_confirmed': 'Company confirmation is ready for coordinator final review.'}[case.status]]
+                                     'company_confirmed': 'Company confirmation is ready for coordinator review.',
+                                     'acknowledged': 'The internship is ready to archive.'}[case.status]]
         else:
             stage = 'awaiting_deployment' if dep or accepted[sid] else 'awaiting_placement'
             if stage == 'awaiting_deployment':

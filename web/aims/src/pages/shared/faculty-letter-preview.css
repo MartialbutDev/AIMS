@@ -1,0 +1,5 @@
+.faculty-doc-preview { border: 1px solid #dce1ec; border-radius: .75rem; padding: clamp(.75rem, 3vw, 1.5rem); overflow-wrap: anywhere; }
+.faculty-preview-table { overflow: auto; }
+.faculty-preview-table table { width: 100%; border-collapse: collapse; }
+.faculty-preview-table :is(td, th) { padding: .5rem; text-align: left; border: 1px solid #dce1ec; }
+.faculty-preview-table th { background: #f1f2f7; }

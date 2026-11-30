@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { useTheme } from '../context/ThemeContext';
 import api from '../services/api';
 import { submissionErrorMessage } from '../services/submissionRecovery';
+import { FormSheet } from './FormSheet';
 
 const absenceTypeLabels = { planned: 'Planned absence', emergency: 'Emergency absence' } as const;
 type AbsenceType = keyof typeof absenceTypeLabels;
@@ -89,13 +90,21 @@ export function StudentAbsenceRequests({ active, revision }: { active: boolean; 
     }
   }
 
+  function closeForm() {
+    setDraft(null);
+    setShowTypes(false);
+    setShowPicker(false);
+    setFeedback('');
+  }
+
   return <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
     <Text style={[styles.title, { color: colors.textPrimary }]} accessibilityRole="header">Absence requests</Text>
     {items && active && !draft && <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
       setDraft({ kind: '', workday: dateInPhilippines(new Date()), reason: '' });
       setFeedback('');
     }}><Text style={[styles.strong, { color: colors.textPrimary }]}>Request absence</Text></Pressable>}
-    {draft && <>
+    {draft && <FormSheet title="Request absence" busy={busy} close={closeForm}>
+      {!!feedback && <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{feedback}</Text>}
       <Text style={{ color: colors.textSecondary }}>Use Emergency absence for illness or a missed shift you could not report earlier.</Text>
       <Text style={[styles.strong, { color: colors.textPrimary }]}>Absence type</Text>
       <Pressable accessibilityRole="button"
@@ -152,19 +161,14 @@ export function StudentAbsenceRequests({ active, revision }: { active: boolean; 
             (pressed || busy || !draft.kind) && styles.disabled, isDark && { backgroundColor: Boolean(busy || !draft.kind) ? colors.surfaceTertiary : colors.accent }]}>
           <Text style={[styles.strong, { color: colors.onAccent }, isDark && { color: (Boolean(busy || !draft.kind) ? colors.textSecondary : colors.onAccent) }]}>{busy ? 'Sending…' : 'Send request'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={() => {
-          setDraft(null);
-          setShowTypes(false);
-          setShowPicker(false);
-          setFeedback('');
-        }}><Text style={{ color: colors.textSecondary }}>Cancel</Text></Pressable>
+        <Pressable accessibilityRole="button" style={styles.button} disabled={busy} onPress={closeForm}><Text style={{ color: colors.textSecondary }}>Cancel</Text></Pressable>
       </View>
-    </>}
-    {feedback ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{feedback}</Text> : null}
+    </FormSheet>}
+    {!draft && feedback ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{feedback}</Text> : null}
     {!items && (feedback ? <Pressable accessibilityRole="button" style={styles.button} onPress={() => setRetry(value => value + 1)}>
       <Text style={{ color: colors.textPrimary }}>Retry absence requests</Text>
     </Pressable> : <Text style={{ color: colors.textSecondary }}>Loading absence requests…</Text>)}
-    {items?.length === 0 && !draft && <Text style={{ color: colors.textSecondary }}>No absence requests yet.</Text>}
+    {items?.length === 0 && <Text style={{ color: colors.textSecondary }}>No absence requests yet.</Text>}
     {items?.map(item => <View key={item.id} style={[styles.record, { borderColor: colors.border }]}>
       <Text style={[styles.strong, { color: colors.textPrimary }]}>{item.workday} · {absenceTypeLabels[item.kind]}</Text>
       <Text style={{ color: colors.textPrimary }}>{statusLabels[item.status]}</Text>

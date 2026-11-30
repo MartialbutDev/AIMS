@@ -70,7 +70,7 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
     if (checklist.ready_to_request) return {
       title: 'Complete your internship', note: 'Your company provides the completion certificate.',
       rows: [{ key: 'company', label: 'Company completion certificate', status: met('company') ? 'Provided' : completion.company_confirmation ? 'Needs attention' : 'Missing' },
-        { key: 'coordinator', label: 'Coordinator completion approval', status: completion.status === 'completed' ? 'Approved' : completion.status === 'company_confirmed' ? 'Pending review' : 'Upcoming' }],
+        { key: 'coordinator', label: 'Coordinator completion approval', status: ['completed', 'acknowledged'].includes(completion.status) ? 'Approved' : completion.status === 'company_confirmed' ? 'Pending review' : 'Upcoming' }],
       action: { label: completion.status === 'not_requested' ? 'Request completion' : 'View completion', path: 'completion' },
     }
     const rows: RequirementRow[] = [
@@ -79,8 +79,9 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
     ]
     const other = checklist.items.filter(item => !['deployment', 'hours', 'dtr', 'journals', 'company'].includes(item.key) && !item.met)
     rows.push(...other.map(item => ({ key: item.key, label: item.key === 'documents' ? 'Pre-deployment documents' : item.key === 'corrections' ? 'Attendance corrections' : item.label, status: 'Needs attention' as const })))
+    const reviewCompletion = other.length > 0 || ['requested', 'company_confirmed', 'acknowledged', 'returned'].includes(completion.status)
     return { title: 'Keep your internship records up to date', note: checklist.required_hours == null ? 'Required hours are awaiting configuration.' : 'Only fully approved hours count toward completion.', rows,
-      action: { label: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'Review completion' : 'View attendance', path: (other.length > 0 || ['requested', 'company_confirmed', 'returned'].includes(completion.status)) ? 'completion' : 'attendance' } }
+      action: reviewCompletion ? { label: 'Review completion', path: 'completion' } : { label: 'View attendance', path: 'attendance' } }
   }
   const application = selectApplication(input)
   if (deploymentStatus === 'pre_deployment' || application?.status === 'accepted') {
@@ -106,7 +107,7 @@ export function requirementsForStage(input: RequirementInput): RequirementPlan {
   }
   if (input.placements?.some(row => sameTerm(row, input.term) && ['pending', 'released'].includes(row.status))) return { title: 'Review your school-arranged placement', note: 'Follow the requirements listed in your placement.', rows: [], action: { label: 'View placement', path: 'direct-placements' } }
   const resume = documentRow('resume', 'Resume / CV')
-  const letter = documentRow('application_letter', 'Application Letter (optional)')
+  const letter = documentRow('application_letter', 'Application Letter')
   const rows: RequirementRow[] = [resume, { ...letter, status: letter.status === 'Missing' ? 'Not uploaded' : letter.status }]
   const needsResume = ['Missing', 'Rejected'].includes(resume.status)
   const approved = resume.status === 'Approved'

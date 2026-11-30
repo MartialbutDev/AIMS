@@ -17,7 +17,9 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 
 import { useTheme } from "../../../src/context/ThemeContext";
-import { journalService } from "../../../src/services/journal.service";
+import { journalService, type Journal } from "../../../src/services/journal.service";
+import { ActionResultModal } from "../../../src/components/ActionResultModal";
+import { journalResult } from "../../../src/utils/studentSubmissionResults";
 
 interface PickedFile {
   uri: string;
@@ -30,6 +32,15 @@ export default function NewJournalScreen() {
   const { colors, isDark } = useTheme();
 
   const [loading, setLoading] = useState(false);
+  const [submittedWeek, setSubmittedWeek] = useState<number | null>(null);
+
+  function showSubmission(saved: Journal) {
+    setSubmittedWeek(saved.week);
+    setWeek('');
+    setTitle('');
+    setSummary('');
+    setFile(null);
+  }
   const [week, setWeek] = useState("");
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -78,7 +89,7 @@ export default function NewJournalScreen() {
 
     setLoading(true);
     try {
-      await journalService.createJournal({
+      const saved = await journalService.createJournal({
         week: weekNumber,
         title: title.trim(),
         summary: summary.trim() || undefined,
@@ -88,19 +99,9 @@ export default function NewJournalScreen() {
         submit: true, // ✅ single-step: submit immediately
       });
 
-      Alert.alert("Success", "Journal submitted for review.", [
-        {
-          text: "View Journals",
-          onPress: () => router.replace("/(student)/journals"),
-        },
-      ]);
-
-      setWeek("");
-      setTitle("");
-      setSummary("");
-      setFile(null);
+      showSubmission(saved);
     } catch (error) {
-      if (showSubmissionRecovery(error, () => router.replace("/(student)/journals"))) return;
+      if (showSubmissionRecovery(error, () => router.replace("/(student)/journals"), undefined, data => showSubmission(data as Journal))) return;
       Alert.alert(
         "Error",
         submissionErrorMessage(error, "Failed to submit journal.")
@@ -121,7 +122,8 @@ export default function NewJournalScreen() {
 
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(student)/journals')}
+          disabled={loading}
           style={styles.backButton}
         >
           <Ionicons
@@ -323,11 +325,14 @@ export default function NewJournalScreen() {
             color={colors.textSecondary}
           />
           <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            Upload your journal as a PDF. It will be submitted to your
-            coordinator for review.
+            Upload one PDF per entry. Use the same week number for entries from the same week.
           </Text>
         </View>
       </ScrollView>
+      {submittedWeek !== null && <ActionResultModal close={() => setSubmittedWeek(null)} result={{
+        ...journalResult(submittedWeek),
+        action: { label: 'View journals', onPress: () => router.dismissTo('/(student)/journals') },
+      }} />}
     </View>
   );
 }

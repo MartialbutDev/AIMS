@@ -1,0 +1,40 @@
+.co-journals { display: grid; gap: 16px; }
+.co-journals__student { padding: clamp(14px, 2.2vw, 28px); min-width: 0; }
+.co-journals h2, .co-journals h3, .co-journals h4 { margin: 0; }
+.co-journals__filters, .co-journals__overview, .co-journals__actions, .co-journals__weeks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.co-journals__overview { justify-content: space-between; margin-top: 22px; }
+.co-journals__filters label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.co-journals__filters select, .co-journals__week-form input, .co-journals button, .co-journals__decision button {
+  border: 1px solid #dce0ea;
+  background: #fff;
+  color: #0b0b2f;
+  padding: 9px 13px;
+  border-radius: 8px;
+  min-height: 42px;
+  max-width: 100%;
+  font: inherit;
+}
+.co-journals button:disabled, .co-journals__decision button:disabled { opacity: .62; cursor: not-allowed; }
+.co-journals :focus-visible, .co-journals__decision :focus-visible { outline: 2px solid #a97600; outline-offset: 3px; }
+.co-journals .co-journals__primary, .co-journals__decision .co-journals__primary { background: #0b0b2f; color: #fff; border-color: #0b0b2f; }
+.co-journals__back { justify-self: start; }
+.co-journals__list { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; }
+.co-journals__list button { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; width: 100%; text-align: left; overflow-wrap: anywhere; flex-wrap: wrap; }
+.co-journals__list small { display: block; font-size: .8rem; color: #525c74; }
+.co-journals__weeks span { font-size: .8rem; }
+.co-journals__week-form { margin-top: 12px; }
+.co-journals__week-form input { width: 5rem; }
+.co-journals button[aria-pressed="true"] { border-color: #a97600; background: #fff8e1; }
+.co-journals__entries { max-height: 270px; overflow-y: auto; padding: 3px; }
+.co-journals__comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.co-journals__preview { min-width: 0; padding: 14px; border: 1px solid #dce0ea; border-radius: 12px; overflow-wrap: anywhere; }
+.co-journals__preview header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.co-journals__preview header p { margin: 5px 0 0; }
+.co-journals__preview iframe, .co-journals__preview img { display: block; width: 100%; height: clamp(320px, 62vh, 760px); border: 0; border-radius: 6px; background: #f5f6f9; }
+.co-journals__preview img { object-fit: contain; }
+@media (max-width: 850px) { .co-journals__comparison { grid-template-columns: 1fr; } }

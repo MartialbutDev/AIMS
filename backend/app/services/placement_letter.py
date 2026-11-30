@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.core.file_storage import stored_file
 from app.services.endorsement_service import endorsement_state, require_endorsement
+from app.services.workflow_notifications import enqueue
+from app.services.notification_scope import NotificationScope
 
 SIGNERS = ("coordinator", "department_head", "dean")
 
@@ -65,6 +67,38 @@ def confirm_signed_pdf(letter, expected, actor):
     return {"version": version, "confirmed_at": now(), "confirmed_by": actor.id}
 
 
+def student_letter_status(application):
+    letter = application.placement_letter or {}
+    if letter.get("sent_at"):
+        return "sent"
+    if application.status.value in ("pending", "reviewing") and letter.get("generated_at") and all(
+        letter.get("signatures", {}).get(role, {}).get("at") for role in letter.get("signature_roles", SIGNERS)
+    ):
+        return "uploaded" if letter.get("signed_file") else "signed"
+    return None
+
+
+def notify_student_letter(db, application, *, sent=False, uploaded=False):
+    title = "Letter of Intent has been sent" if sent else "Letter of Intent signed"
+    message = (
+        "Your coordinator sent the letter to the company. Check Applications for the company’s decision."
+        if sent else "Wait for your coordinator’s instructions on where and when to pick up your letter."
+    )
+    if uploaded:
+        title = "Signed Letter of Intent uploaded"
+        message = "Your coordinator uploaded the signed copy. Check Applications for the forwarding status."
+    enqueue(db, {application.student_id}, "application", title, message,
+            {"source": "student_placement_letter", "application_id": application.id,
+             "action": "sent" if sent else "uploaded" if uploaded else "signed"})
+
+
+def notify_company_letter(db, application, *, scope=None):
+    scope = scope or NotificationScope(db)
+    enqueue(db, scope.supervisors[application.company_id], "application", "Letter of Intent received",
+            "Your company received a signed Letter of Intent. Open Applicant desk to review it.",
+            {"source": "company_placement_letter", "application_id": application.id}, scope=scope)
+
+
 def letter_state(db, application):
     if application.placement_letter is None:
         return endorsement_state(db, application.student_id, application.academic_year, application.semester)
@@ -97,3 +131,4 @@ def record_forwarding(db, application, actor):
         raise HTTPException(409, "Preview and confirm the current signed PDF before forwarding.")
     stored_file(application.placement_letter["signed_file"], "uploads/placement_letters")
     application.placement_letter = {**application.placement_letter, "sent_at": now(), "sent_by": actor.id}
+    notify_student_letter(db, application, sent=True)

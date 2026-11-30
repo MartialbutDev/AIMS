@@ -44,7 +44,7 @@ def record_conflict(deps, owner_count, accepted_count, case):
     if dep and dep.status == DeploymentStatus.DEPLOYED:
         conflict |= not bool(dep.confirmed_by and dep.confirmed_at and dep.deployment_date)
     if case:
-        conflict |= case.status not in ('requested', 'company_confirmed', 'returned', 'completed')
+        conflict |= case.status not in ('requested', 'company_confirmed', 'acknowledged', 'returned', 'completed')
         conflict |= dep.status != DeploymentStatus.DEPLOYED and case.status != 'completed'
         conflict |= case.status == 'completed' and not (dep.status == DeploymentStatus.COMPLETED and case.approved_by and case.approved_at)
     return bool(conflict)

@@ -40,7 +40,7 @@ const NAV_BY_ROLE = {
   admin: [
     { label: 'Dashboard', slug: 'dashboard', icon: 'grid' },
     { label: 'Users', slug: 'users', icon: 'users' },
-    { label: 'Company access', slug: 'company-access', icon: 'building' },
+    { label: 'Active companies', slug: 'companies-directory', icon: 'building' },
     { label: 'Activity history', slug: 'activity-history', icon: 'clock' },
     { label: 'Coordinator designations', slug: 'coordinators', icon: 'badge' },
     { label: 'Assignments', slug: 'assignments', icon: 'route' },
@@ -78,6 +78,7 @@ const NAV_BY_ROLE = {
 
   career_center: [
     { label: 'Dashboard', slug: 'dashboard', icon: 'grid' },
+    { label: 'Company access', slug: 'company-access', icon: 'building' },
     { label: 'Companies', slug: 'companies', icon: 'building' },
     { label: 'Applications', slug: 'applications', icon: 'briefcase' },
     { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
@@ -152,14 +153,15 @@ function DashboardWorkspace({
     ...NAV_BY_ROLE[session.role],
     ...(signingAccess?.department_program && session.role === 'coordinator'
       ? [{ label: 'Department Overview', slug: 'department-overview', icon: 'grid' } as const] : []),
-    ...(signingAccess?.allowed && (session.role === 'coordinator' || session.role === 'dean')
+    ...(signingAccess?.allowed && (session.role === 'dean' || (session.role === 'coordinator' && signingAccess.department_program))
       ? [{ label: 'Documents to Sign', slug: 'documents-to-sign', icon: 'file' } as const] : []),
   ]
 
   const sectionLabels: Record<string, string> = {
     dashboard: 'Dashboard',
     users: 'Users',
-    'company-access': 'Company access',
+    'company-access': session.role === 'admin' ? 'Active companies' : 'Company access',
+    'companies-directory': 'Active companies',
     'activity-history': 'Activity history',
     assignments: 'Assignments',
     students: 'Students',
@@ -322,7 +324,7 @@ function DashboardWorkspace({
             >
               <span className="workspace-nav-icon"><Icon name={item.icon} size={18} /></span>
               <span className="workspace-nav-text">{item.label}</span>
-              <ActivityBadges compact categories={activityCategoriesForSection(item.slug, session.role)} />
+              <ActivityBadges compact categories={activityCategoriesForSection(item.slug)} />
             </button>
           ))}
         </nav>
@@ -407,7 +409,7 @@ function DashboardWorkspace({
 
         <div className="dashboard-content">
           <PageActivity section={section} />
-          {section === 'documents-to-sign' && (session.role === 'coordinator' || session.role === 'department_head' || session.role === 'dean') ? <FacultyLettersPage /> : section === 'dtr-corrections' ? <DTRCorrectionsPage role={session.role} /> : section === 'settings' ? <WorkspaceSettings key={session.accessToken} session={session} onLogout={onLogout} adminOptions={session.role === 'admin' ? content : undefined} /> : content}
+          {section === 'documents-to-sign' && (session.role === 'department_head' || session.role === 'dean' || (session.role === 'coordinator' && signingAccess?.department_program)) ? <FacultyLettersPage showSigningTotals={session.role === 'dean'} /> : section === 'dtr-corrections' ? <DTRCorrectionsPage role={session.role} /> : section === 'settings' ? <WorkspaceSettings key={session.accessToken} session={session} onLogout={onLogout} adminOptions={session.role === 'admin' ? content : undefined} /> : content}
         </div>
       </main>
     </div>

@@ -41,6 +41,7 @@ export interface CoordinatorJourney {
 }
 
 export interface CoordinatorStudentDetail {
+  completion_deployment_id?: string | null
   academic_year: string
   semester: '1' | '2'
   student: Pick<
@@ -95,6 +96,7 @@ export interface CoordinatorStudentDetail {
     image_out_available: boolean
   }>
 
+  journal_entries_per_week: number
   journals: Array<{
     id: string
     week: number
@@ -169,23 +171,33 @@ export function getCoordinatorStudents(
   )
 }
 
+export function approveJournalWeek(studentId: string, week: number, journalIds: string[]) {
+  return apiRequest<{ approved: number }>(`/api/v1/coordinator/journal-review/${encodeURIComponent(studentId)}/weeks/${week}`, {
+    method: 'PUT', body: JSON.stringify({ journal_ids: journalIds }),
+  })
+}
+
 export function getCoordinatorStudentDetail(
   studentId: string,
+  signal?: AbortSignal,
 ): Promise<CoordinatorStudentDetail> {
   return apiRequest<CoordinatorStudentDetail>(
     `/api/v1/coordinator/students/${encodeURIComponent(studentId)}`,
+    { signal },
   )
 }
 
 export async function getCoordinatorStudentFile(
   studentId: string,
   filePath: string,
+  signal?: AbortSignal,
 ): Promise<{
   url: string
   contentType: string
 }> {
   const blob = await apiRequestBlob(
     `/api/v1/coordinator/students/${encodeURIComponent(studentId)}/${filePath}`,
+    { signal },
   )
 
   return {
@@ -544,11 +556,13 @@ export function getCoordinatorAllInternshipDocuments():
 
 export async function getCoordinatorInternshipDocumentFile(
   documentId: string,
+  signal?: AbortSignal,
 ): Promise<InternshipDocumentFile> {
   const encodedDocumentId = encodeURIComponent(documentId)
 
   const blob = await apiRequestBlob(
     `/api/v1/documents/${encodedDocumentId}/image`,
+    { signal },
   )
 
   return {

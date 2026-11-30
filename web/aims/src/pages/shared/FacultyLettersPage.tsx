@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { apiRequest, apiRequestBlob } from '../../services/apiClient'
 import { SignedPdfPreview } from './SignedPdfPreview'
 import './faculty-letters.css'
+import './faculty-letter-preview.css'
 
 const base = '/api/v1/faculty-letters'
 const pageSize = 25
@@ -13,7 +14,10 @@ type Letter = {
   signed_file: boolean; uploaded_at: string | null; steps: SigningStep[]
   signed_pdf_version?: string | null; signed_pdf_confirmed_at?: string | null; previous_signed_pdf_count?: number
 }
-type Detail = Letter & { students: { number: string; name: string }[]; forwarded_count: number; last_forwarded_at: string | null }
+type SigningCoordinator = { id: string; name: string; awaiting: number; signed: number }
+type SigningOverview = { items: SigningCoordinator[]; awaiting: number; signed: number }
+type PreviewBlock = { text: string } | { rows: string[][] }
+type Detail = Letter & { coordinator_id?: string; coordinator_name?: string; students: { number: string; name: string }[]; forwarded_count: number; last_forwarded_at: string | null }
 
 function date(value: string) {
   return new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(value))
@@ -33,14 +37,20 @@ function status(letter: Letter) {
   return next ? 'With ' + roleLabel(next) : 'Awaiting signature'
 }
 
-export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsibleTimeline = false }: {
-  embeddedLetterId?: string; onLetterChange?: () => void; collapsibleTimeline?: boolean
+export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsibleTimeline = false, showSigningTotals = false }: {
+  embeddedLetterId?: string; onLetterChange?: () => void; collapsibleTimeline?: boolean; showSigningTotals?: boolean
 } = {}) {
   const [params] = useSearchParams()
   const identifier = embeddedLetterId ?? params.get('letter')
+  const coordinatorId = params.get('coordinator')
+  const documentType = params.get('type') === 'intent'
+  const groupPath = coordinatorId ? '?' + new URLSearchParams({ coordinator: coordinatorId }) : '.'
+  const [overview, setOverview] = useState<SigningOverview | null>(null)
   const [page, setPage] = useState(0)
   const [items, setItems] = useState<Letter[]>([])
   const [total, setTotal] = useState(0)
+  const [preview, setPreview] = useState<{ id: string; blocks?: PreviewBlock[]; error?: string } | null>(null)
+  const [previewAttempt, setPreviewAttempt] = useState(0)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [previewVersion, setPreviewVersion] = useState<string | null>(null)
@@ -52,9 +62,14 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
   const [notice, setNotice] = useState('')
   const url = identifier ? base + '/' + encodeURIComponent(identifier) : ''
   const selected = detail?.id === identifier ? detail : null
-  const canEditCopy = selected?.is_coordinator && !selected.next_role && !selected.voided_at && !selected.forwarded_count
+  const coordinator = overview?.items.find(group => group.id === coordinatorId)
+  const backCoordinator = coordinatorId || selected?.coordinator_id
+  const backToLetters = backCoordinator ? '?' + new URLSearchParams({ coordinator: backCoordinator, type: 'intent' }) : '.'
+  const activeCoordinators = overview?.items.filter(group => group.awaiting > 0) ?? []
+  const canEditCopy = !!embeddedLetterId && selected?.is_coordinator && !selected.next_role && !selected.voided_at && !selected.forwarded_count
   const reviewNext = canEditCopy && selected?.signed_pdf_version && !selected.signed_pdf_confirmed_at
   const signaturesComplete = selected && !selected.voided_at && !selected.next_role && !selected.signed_file
+  const canForward = embeddedLetterId && selected?.is_coordinator && selected.signed_file && !selected.voided_at && selected.forwarded_count < selected.students.length
   const actionsDisabled = busy || loading || !!loadError
 
   function reload() {
@@ -75,7 +90,9 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
     const options = { signal: controller.signal }
     const request = url
       ? apiRequest<Detail>(url, options).then(result => { if (!controller.signal.aborted) setDetail(result) })
-      : apiRequest<{ items: Letter[]; total: number }>(base + '?offset=' + page * pageSize, options)
+      : !coordinatorId || !documentType
+        ? apiRequest<SigningOverview>(base + '/coordinators', options).then(result => { if (!controller.signal.aborted) setOverview(result) })
+        : apiRequest<{ items: Letter[]; total: number }>(base + '?' + new URLSearchParams({ coordinator_id: coordinatorId, offset: String(page * pageSize) }), options)
         .then(result => {
           if (controller.signal.aborted) return
           setItems(result.items)
@@ -87,7 +104,17 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [url, page, refresh])
+  }, [url, coordinatorId, documentType, page, refresh])
+
+  useEffect(() => {
+    if (!identifier || embeddedLetterId) return
+    const controller = new AbortController()
+    setPreview(null)
+    void apiRequest<{ blocks: PreviewBlock[] }>(url + '/preview', { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setPreview({ id: identifier, blocks: value.blocks }) })
+      .catch(error => { if (!controller.signal.aborted) setPreview({ id: identifier, error: error instanceof Error ? error.message : 'Could not load the preview.' }) })
+    return () => controller.abort()
+  }, [identifier, embeddedLetterId, url, previewAttempt])
 
   async function act(operation: () => Promise<unknown>, success = '') {
     if (actionsDisabled || actionInFlight.current) return
@@ -153,14 +180,41 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
       {error && <p className="faculty-alert" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {loading && <p role="status">Loading letters…</p>}
-      {identifier ? <Link to=".">Back to documents</Link> : !loading && !items.length && !loadError && <p>No letters assigned to you yet.</p>}
-      {!identifier && items.length > 0 && <ul className="faculty-list">
+      {identifier ? <Link to={backToLetters}>Back to letters</Link> : coordinatorId &&
+        <Link to={documentType ? groupPath : '.'} onClick={() => setPage(0)}>{documentType ? 'Back to document types' : 'Back to coordinators'}</Link>}
+      {!identifier && !coordinatorId && overview && <>
+        {showSigningTotals && <dl className="faculty-signing-totals">
+          <div><dt>Awaiting your signature</dt><dd>{overview.awaiting}</dd></div>
+          <div><dt>Signed by you</dt><dd>{overview.signed}</dd></div>
+        </dl>}
+        <h2>Coordinators</h2>
+        {activeCoordinators.length ? <ul className="faculty-list">
+          {activeCoordinators.map(group => <li key={group.id}>
+            <div><strong>{group.name}</strong><span>{group.awaiting} awaiting your signature · {group.signed} signed</span></div>
+            <Link className="outline-button" to={'?' + new URLSearchParams({ coordinator: group.id })} onClick={() => setPage(0)}
+              aria-label={'View document types from ' + group.name}>View document types</Link>
+          </li>)}
+        </ul> : <p>No letters are awaiting your signature.</p>}
+      </>}
+      {!identifier && coordinatorId && !documentType && coordinator && <>
+        <h2>{coordinator.name}</h2>
+        <ul className="faculty-list"><li>
+          <div><strong>Letter of Intent &amp; Endorsement</strong><span>{coordinator.awaiting} awaiting your signature</span></div>
+          <Link className="outline-button" to={'?' + new URLSearchParams({ coordinator: coordinatorId, type: 'intent' })} onClick={() => setPage(0)}>View documents</Link>
+        </li></ul>
+      </>}
+      {!identifier && coordinatorId && documentType && <>
+        {coordinator && <p>Coordinator {coordinator.name}</p>}
+        <h2>Letter of Intent &amp; Endorsement</h2>
+      </>}
+      {!identifier && coordinatorId && documentType && !loading && !items.length && !loadError && <p>No letters from this coordinator.</p>}
+      {!identifier && coordinatorId && documentType && items.length > 0 && <ul className="faculty-list">
         {items.map(letter => <li key={letter.id}>
           <div><strong>{letter.company_name}</strong><span>{status(letter)} · AY {letter.academic_year}, Semester {letter.semester}</span></div>
-          <Link className="outline-button" to={'?letter=' + encodeURIComponent(letter.id)}>View timeline</Link>
+          <Link className="outline-button" to={'?' + new URLSearchParams({ coordinator: coordinatorId, type: 'intent', letter: letter.id })}>View document</Link>
         </li>)}
       </ul>}
-      {!identifier && (page > 0 || total > pageSize) && <nav className="faculty-actions" aria-label="Pages">
+      {!identifier && coordinatorId && documentType && (page > 0 || total > pageSize) && <nav className="faculty-actions" aria-label="Pages">
         <button className="outline-button" type="button" disabled={page === 0 || loading} onClick={() => setPage(value => value - 1)}>Previous</button>
         <span>Page {page + 1}</span>
         <button className="outline-button" type="button" disabled={loading || (page + 1) * pageSize >= total} onClick={() => setPage(value => value + 1)}>Next</button>
@@ -178,7 +232,7 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
     {selected && <section className="panel faculty-panel faculty-letter-detail">
       <header className="faculty-letter-header">
         <div>
-          {!embeddedLetterId && <h2>{selected.company_name}</h2>}
+          {!embeddedLetterId && <><h2>{selected.company_name}</h2>{selected.coordinator_name && <p>Coordinator {selected.coordinator_name}</p>}</>}
           <span className="faculty-letter-status" role="status"
             data-state={selected.voided_at ? 'closed' : signaturesComplete || selected.signed_pdf_confirmed_at || selected.last_forwarded_at ? 'done' : 'pending'}>
             {selected.forwarded_count && selected.forwarded_count === selected.students.length ? 'Forwarded to company' : status(selected)}
@@ -187,7 +241,8 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
         {embeddedLetterId && <button className="faculty-quiet-button" type="button" disabled={busy || loading}
           onClick={reload}>Refresh timeline</button>}
       </header>
-      {(selected.can_sign || selected.signed_by_viewer || reviewNext) && <div className="faculty-actions faculty-letter-primary">
+      {(!embeddedLetterId || selected.can_sign || selected.signed_by_viewer || reviewNext || canForward) && <div className="faculty-actions faculty-letter-primary">
+        {!embeddedLetterId && <button className="outline-button" type="button" disabled={actionsDisabled} onClick={() => void download('word')}>Download Word letter</button>}
         {selected.can_sign && <button className="primary-button" type="button" disabled={actionsDisabled} onClick={() => {
           if (window.confirm('Confirm that you personally signed the paper letter.')) {
             void act(async () => {
@@ -196,22 +251,37 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
             }, 'Paper signature recorded.')
           }
         }}>Done signing the letter</button>}
+        {canForward && <button className="primary-button" type="button" disabled={actionsDisabled || !selected.signed_pdf_confirmed_at}
+          title={selected.signed_pdf_confirmed_at ? undefined : 'Preview and confirm the signed PDF before sending.'} onClick={() => {
+          if (window.confirm('Send the signed letter and its student applications to the company?')) {
+            void act(() => apiRequest(url + '/forward', { method: 'POST' }), 'Letter of Intent sent to the company.')
+          }
+        }}>Send to company supervisor</button>}
         {reviewNext && <button className="primary-button" type="button" disabled={actionsDisabled}
           onClick={() => setPreviewVersion(selected.signed_pdf_version ?? null)}>Preview signed PDF</button>}
         {!selected.can_sign && selected.signed_by_viewer && <button className="faculty-signed-button" type="button" disabled>
-          {selected.next_role ? 'Done signing! Wait for other stakeholders to sign.' : 'Done signing!'}
+          Done signing!
         </button>}
       </div>}
-      {collapsibleTimeline ? <details className="faculty-disclosure">
-        <summary>Track Letter of Intent</summary>
-        {timeline}
-      </details> : timeline}
-      {signaturesComplete && selected.is_coordinator && <p>Ready for pickup at the Dean’s Office.</p>}
-      {canEditCopy && !selected.signed_file && uploadForm}
-      {!embeddedLetterId && <details className="faculty-disclosure"><summary>Students included ({selected.students.length})</summary>
+      {embeddedLetterId && collapsibleTimeline && <details className="faculty-disclosure">
+        <summary>{selected.students.length} {selected.students.length === 1 ? 'student' : 'students'}</summary>
         <ul>{selected.students.map(student => <li key={student.number}>{student.name} · {student.number}</li>)}</ul>
       </details>}
-      <details className="faculty-disclosure">
+      {!embeddedLetterId && <section className="faculty-doc-preview" aria-label="Document preview">
+        <h3>Document preview</h3>
+        {preview?.id !== identifier ? <p role="status">Loading preview…</p> : preview?.error ? <>
+          <p role="alert">{preview.error}</p><button type="button" className="outline-button" onClick={() => setPreviewAttempt(value => value + 1)}>Retry preview</button>
+        </> : preview?.blocks?.map((block, index) => 'text' in block ? <p key={index}>{block.text}</p>
+          : <div key={index} className="faculty-preview-table"><table><thead><tr>{block.rows[0]?.map((cell, col) => <th key={col} scope="col">{cell}</th>)}</tr></thead>
+            <tbody>{block.rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, col) => <td key={col}>{cell}</td>)}</tr>)}</tbody></table></div>)}
+      </section>}
+      {embeddedLetterId && (collapsibleTimeline ? <details className="faculty-disclosure">
+        <summary>Track Letter of Intent</summary>
+        {timeline}
+      </details> : timeline)}
+      {signaturesComplete && selected.is_coordinator && <p>Ready for pickup at the Dean’s Office.</p>}
+      {canEditCopy && !selected.signed_file && uploadForm}
+      {embeddedLetterId && <details className="faculty-disclosure">
         <summary>Letter files</summary>
         <div className="faculty-actions">
           <button className="outline-button" type="button" disabled={actionsDisabled} onClick={() => void download('word')}>Download Word letter</button>
@@ -221,9 +291,10 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
             onClick={() => void download('signed')}>Download signed PDF</button>}
         </div>
         {selected.signed_file && uploadForm}
-      </details>
+      </details>}
       <details className="faculty-disclosure">
         <summary>Letter history</summary>
+        {!embeddedLetterId && timeline}
         <ul className="faculty-letter-history">
           <li><strong>Generated</strong><span>{date(selected.created_at)}</span></li>
           {selected.uploaded_at && <li><strong>Signed PDF uploaded</strong><span>{date(selected.uploaded_at)}</span></li>}
@@ -232,7 +303,7 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
           {selected.last_forwarded_at && <li><strong>Forwarded · {selected.forwarded_count} of {selected.students.length} students</strong><span>{date(selected.last_forwarded_at)}</span></li>}
           {selected.voided_at && <li><strong>Voided</strong><span>{date(selected.voided_at)}</span></li>}
         </ul>
-        {selected.is_coordinator && !selected.voided_at && !selected.forwarded_count && <button className="outline-button" type="button" disabled={actionsDisabled}
+        {embeddedLetterId && selected.is_coordinator && !selected.voided_at && !selected.forwarded_count && <button className="outline-button" type="button" disabled={actionsDisabled}
           onClick={() => {
             if (window.confirm('Void this letter? Its history will be kept.')) void act(() => apiRequest(url + '/void', { method: 'POST' }), 'Letter voided.')
           }}>Void letter</button>}

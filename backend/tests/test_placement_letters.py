@@ -1,4 +1,5 @@
 """Exercise both placement entry points and paper-letter controls in isolation."""
+import json
 from io import BytesIO
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,14 +13,17 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi import HTTPException
 import pymupdf
+from PIL import Image
 
 from app.api.v1.endpoints import acceptance_letters, deployments, dtr, placement_letters
 from app.core.config import settings
-from app.models.application import Application
+from app.models.application import Application, ApplicationStatus
+from app.models.company_intake import CompanyIntake
 from app.models.document import Document, DocumentType
 from app.models.notification import Notification
 from app.models.user import UserRole
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
+from app.routers import documents
 from app.services import completion_service, deployment_service, internship_reminders, placement_ocr
 import test_direct_placements as fixtures
 
@@ -87,6 +91,53 @@ class PlacementLetterTests(unittest.TestCase):
         self.fixture.as_user('s2', UserRole.STUDENT)
         self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_company_progress_shares_only_approved_files_and_notifies_once(self):
+        term = ('2026-2027', '1')
+        self.enterContext(patch.object(documents, 'get_current_academic_term', return_value=term))
+        self.client.app.include_router(documents.documents_router)
+        identifier = self.student_application()
+        self.finish_letter(identifier)
+        app_url = f'/applications/{identifier}'
+        path = app_url + '/company-pre-deployment'
+        self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.client.put(app_url, json={'status': 'accepted'}).status_code, 200)
+        self.assertEqual(self.client.get('/applications/hte?view=applicants').json()['items'], [])
+        progress = self.client.get('/applications/hte?view=progress').json()['items']
+        self.assertEqual([item['id'] for item in progress], [identifier])
+        self.assertEqual(progress[0]['deployment_status'], 'pre_deployment')
+        self.assertFalse(self.client.get(path).json()['ready'])
+
+        self.fixture.documents()
+        waiver = self.db.get(Document, DocumentType.WAIVER.value)
+        waiver.verification_status = 'pending'
+        self.db.commit()
+        sample = b'%PDF-1.4 synthetic approved document'
+        (self.assets / 'fixture.pdf').write_bytes(sample)
+        self.assertEqual(self.client.get(path + '/files/' + waiver.id).status_code, 404)
+        self.fixture.as_user('c1', UserRole.COORDINATOR)
+        reviewed = self.client.put(f'/documents/{waiver.id}/review', json={'decision': 'verified'})
+        self.assertEqual(reviewed.status_code, 200, reviewed.text)
+        from app.services.company_predeployment import notify_company_if_ready
+        notify_company_if_ready(self.db, 's1', *term)
+        self.db.commit()
+        notices = self.db.query(Notification).filter_by(title='Pre-deployment requirements complete').all()
+        self.assertEqual([notice.user_id for notice in notices], ['hte'])
+        self.assertEqual(json.loads(notices[0].data)['application_id'], identifier)
+
+        self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+        details = self.client.get(path).json()
+        self.assertTrue(details['ready'])
+        self.assertEqual([file['id'] for file in details['documents']], [waiver.id])
+        approved = self.client.get(path + '/files/' + waiver.id)
+        self.assertEqual(approved.content, sample)
+        self.assertEqual(approved.headers['cache-control'], 'private, no-store')
+        self.assertEqual(self.client.get(path + '/files/resume').status_code, 404)
+        self.fixture.as_user('hte2', UserRole.HTE_SUPERVISOR)
+        self.assertIn(self.client.get(path).status_code, (403, 404))
+        self.assertIn(self.client.get(path + '/files/' + waiver.id).status_code, (403, 404))
+        self.fixture.as_user('s1', UserRole.STUDENT)
+        self.assertEqual(self.client.get(path).status_code, 403)
+
     def test_company_proposes_coordinator_returns_and_confirms_start_date(self):
         self.enterContext(patch.object(settings, 'CURRENT_ACADEMIC_YEAR', '2026-2027'))
         self.enterContext(patch.object(settings, 'CURRENT_SEMESTER', '1'))
@@ -141,8 +192,13 @@ class PlacementLetterTests(unittest.TestCase):
         self.assertEqual(approved.json()['deployment']['reporting_instructions'], schedule['reporting_instructions'])
         student_notices = self.db.query(Notification).filter_by(user_id='s1', title='Internship start confirmed').all()
         self.assertEqual(len(student_notices), 1)
+        supervisor_notice = self.db.query(Notification).filter_by(user_id='hte', title='Internship start confirmed').one()
+        self.assertEqual(json.loads(supervisor_notice.data)['application_id'], identifier)
         self.assertEqual(self.client.post(deployment_url + '/confirm', json={'deployment_date': schedule['start_date']}).status_code, 409)
         self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+        company_progress = self.client.get(app + '/company-pre-deployment').json()
+        self.assertEqual(company_progress['deployment_date'], schedule['start_date'])
+        self.assertEqual(company_progress['status'], 'deployed')
         self.assertEqual(self.client.put(path, json={**schedule, 'start_date': (start + timedelta(days=1)).isoformat()}).status_code, 409)
         self.fixture.as_user('s1', UserRole.STUDENT)
         current = self.client.get(app + '/journey').json()
@@ -348,12 +404,85 @@ class PlacementLetterTests(unittest.TestCase):
             json={'status': 'accepted'}).status_code, 409)
         self.finish_letter(record['application_id'])
 
+    def test_company_can_accept_two_applicants_with_one_letter(self):
+        first = self.student_application()
+        self.finish_letter(first)
+        original = self.db.get(Application, first)
+        second = Application(id='batch-student-two', student_id='s2', company_id='partner',
+                             academic_year='2026-2027', semester='1', position='Intern', endorsed_by='c1',
+                             placement_letter=dict(original.placement_letter), status=ApplicationStatus.ENDORSED)
+        self.db.add(second)
+        self.db.query(fixtures.Assignment).filter_by(student_id='s2').one().coordinator_id = 'c1'
+        capacity = self.db.query(CompanyIntake).filter_by(company_id='partner').one()
+        capacity.capacity = 1
+        self.db.commit()
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((30, 30), 'Synthetic group Acceptance Letter')
+            content = pdf.tobytes()
+        path = '/applications/batch-acceptance-letter'
+        selected = {'application_ids': [first, second.id]}
+        files = {'file': ('acceptance.pdf', content, 'application/pdf')}
+        self.fixture.as_user('hte2', UserRole.HTE_SUPERVISOR)
+        self.assertEqual(self.client.post(path, data=selected, files=files).status_code, 403)
+        self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+        rejected = self.client.post(path, data=selected, files=files)
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertEqual(self.db.get(Application, first).status, ApplicationStatus.ENDORSED)
+        self.assertEqual(self.db.get(Application, second.id).status, ApplicationStatus.ENDORSED)
+        self.assertFalse(list(self.assets.glob('uploads/acceptance_letters/*.pdf')))
+        capacity.capacity = 2
+        self.db.commit()
+        sent = self.client.post(path, data=selected, files=files)
+        self.assertEqual(sent.status_code, 200, sent.text)
+        self.assertEqual(sent.json()['count'], 2)
+        self.assertEqual(self.client.post(path, data=selected, files=files).json(), sent.json())
+        self.assertEqual(len(list(self.assets.glob('uploads/acceptance_letters/*.pdf'))), 1)
+        for user, identifier in [('s1', first), ('s2', second.id)]:
+            self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+            app = '/applications/' + identifier
+            self.assertEqual(self.client.get(app + '/acceptance-letter/file').content, content)
+            self.assertEqual(self.client.get(app).json()['status'], 'accepted')
+            self.assertEqual(self.client.get(app + '/attachments/placement_letter').status_code, 200)
+            self.fixture.as_user(user, UserRole.STUDENT)
+            self.assertTrue(self.client.get(app).json()['acceptance_letter']['group_copy'])
+            self.assertEqual(self.client.get(app + '/acceptance-letter/file').status_code, 403)
+            self.assertEqual(self.db.query(Notification).filter_by(user_id=user, title='Company Acceptance Letter uploaded').count(), 1)
+        self.fixture.as_user('c1', UserRole.COORDINATOR)
+        checked = self.client.post('/applications/' + first + '/acceptance-letter/review',
+                                   json={'submission_id': sent.json()['submission_id'], 'decision': 'verified'})
+        self.assertEqual(checked.status_code, 200, checked.text)
+        self.assertEqual(self.db.get(Application, second.id).acceptance_letter['status'], 'pending')
+
+    def test_company_can_send_an_acceptance_photo(self):
+        identifier = self.student_application()
+        self.finish_letter(identifier)
+        self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
+        app = '/applications/' + identifier
+        self.assertEqual(self.client.put(app, json={'status': 'accepted'}).status_code, 200)
+        content = BytesIO()
+        with Image.new('RGB', (300, 400), 'white') as image:
+            image.save(content, 'JPEG')
+        upload = self.client.post(app + '/acceptance-letter', files={'file': ('acceptance.jpg', content.getvalue(), 'image/jpeg')})
+        self.assertEqual(upload.status_code, 200, upload.text)
+        self.assertEqual(upload.json()['status'], 'pending')
+        saved = self.client.get(app + '/acceptance-letter/file')
+        with pymupdf.open(stream=saved.content, filetype='pdf') as pdf:
+            self.assertEqual(pdf.page_count, 1)
+        student_alert = self.db.query(Notification).filter_by(user_id='s1', title='Company Acceptance Letter uploaded').one()
+        self.assertIn('ready for pickup', student_alert.message)
+        self.assertEqual(self.db.query(Notification).filter_by(user_id='c1', title='Acceptance Letter ready for review').count(), 1)
+
     def test_decline_preserves_record_and_allows_another_application(self):
         identifier = self.student_application()
         self.finish_letter(identifier)
         self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)
-        declined = self.client.put('/applications/' + identifier, json={'status': 'rejected'})
+        missing = self.client.put('/applications/' + identifier, json={'status': 'rejected'})
+        self.assertEqual(missing.status_code, 422)
+        declined = self.client.put('/applications/' + identifier, json={'status': 'rejected', 'feedback': 'All slots are filled.'})
         self.assertEqual(declined.status_code, 200, declined.text)
+        self.assertEqual(declined.json()['feedback'], 'All slots are filled.')
+        for user in ('c1','s1'):
+            self.assertEqual(self.db.query(Notification).filter_by(user_id=user, title='Application declined by company').one().message, 'All slots are filled.')
         self.assertIsNone(self.db.get(Application, identifier).acceptance_letter)
         self.fixture.as_user('s1', UserRole.STUDENT)
         result = self.client.post('/applications/', json={'company_id': 'other', 'position': 'Intern', 'resume_id': 'resume'})

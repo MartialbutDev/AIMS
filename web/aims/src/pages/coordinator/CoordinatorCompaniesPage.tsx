@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icons'
-import { PROGRAM_CATALOG } from '../../services/academicRequirementsService'
 import { apiRequest, apiRequestFile } from '../../services/apiClient'
 import { FacultyLettersPage } from '../shared/FacultyLettersPage'
 import { ApplicationsPage } from './ApplicationsPage'
@@ -31,7 +30,7 @@ type CompanyProfile = {
   moa_status: 'active' | 'inactive' | 'expired' | 'pending'
 }
 type PartnerProfile = Company & { profile: CompanyProfile }
-type CompanyDetail = Company & Counts & { items: Student[]; profile?: CompanyProfile }
+type CompanyDetail = Company & Counts & { items: Student[]; coordinator_program?: string | null; profile?: CompanyProfile }
 type ChosenPage = { academic_year: string; semester: string; items: (Company & Counts)[] }
 type DirectoryPage = { items: Company[]; total: number }
 const totals = [['total', 'Total applicants'], ['awaiting_review', 'Awaiting review'],
@@ -230,7 +229,6 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
   const [trackedId, setTrackedId] = useState('')
   const [selectedId, setSelectedId] = useState(focusApplication)
   const [letterSelection, setLetterSelection] = useState<LetterStudent[]>([])
-  const [letterProgram, setLetterProgram] = useState('')
   const [removal, setRemoval] = useState<Student | null>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -275,9 +273,7 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
 
   function selectAllStudents() {
     return change(async () => {
-      const options = new URLSearchParams({ unassigned_only: 'true' })
-      if (letterProgram) options.set('program', letterProgram)
-      const eligible = await apiRequest<LetterStudent[]>(path + '/letters/eligible?' + options)
+      const eligible = await apiRequest<LetterStudent[]>(path + '/letters/eligible?unassigned_only=true')
       setLetterSelection(eligible)
       return eligible.length ? '' : 'No students are currently eligible for the group letter.'
     })
@@ -321,13 +317,7 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
           <button type="button" className="co-company-primary" disabled={busy || !letterSelection.length} onClick={() => void generateLetter()}>
             <Icon name="file" size={17} /> Generate Letter of Intent
           </button>
-          <label>Letter program<select disabled={busy} value={letterProgram} onChange={event => {
-            setLetterProgram(event.target.value)
-            setLetterSelection([])
-          }}>
-            <option value="">All programs</option>
-            {PROGRAM_CATALOG.map(program => <option key={program.code} value={program.code}>{program.code}</option>)}
-          </select></label>
+          {data.coordinator_program && <p>Program <strong>{data.coordinator_program}</strong></p>}
           <button type="button" disabled={busy || !data.awaiting_review} onClick={() => void selectAllStudents()}>
             Select all eligible students
           </button>
@@ -365,7 +355,7 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
             {data.items.map(student => <article key={student.id} className="co-company-student">
               <div>
                 <h3>{student.name}</h3>
-                {student.can_select_for_letter && (!letterProgram || student.program_code === letterProgram) && <label className="co-company-letter-select">
+                {student.can_select_for_letter && <label className="co-company-letter-select">
                   <input type="checkbox" aria-label={'Include ' + student.name + ' in letter'}
                     checked={letterSelection.some(item => item.id === student.id)}
                     disabled={busy}

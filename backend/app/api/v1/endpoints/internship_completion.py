@@ -37,6 +37,14 @@ def listing(status:str=Query('all',pattern='^(all|active|completed)$'),page:int=
             'total':query.count(),'page':page,'limit':limit}
 
 
+@router.get('/career-directory')
+def career_directory(db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
+    if actor.role != UserRole.CAREER_CENTER:
+        raise HTTPException(403, 'Career Center access required')
+    from app.services.career_completion_directory import build_directory
+    return build_directory(db)
+
+
 @router.get('/{id}')
 def detail(id:str,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
     return service.serialize(db,service.deployment(db,actor,id),actor,True)
@@ -49,10 +57,7 @@ def request(id:str,payload:Request,db:Session=Depends(get_db),actor:User=Depends
     return service.serialize(db,obj,actor,True)
 
 
-@router.post('/{id}/company-confirmation')
-async def confirm(id:str,version:int=Form(...,ge=0),start_date:date=Form(...),end_date:date=Form(...),hours:float=Form(...,gt=0,le=10000),
-                  note:str=Form('',max_length=2000),certificate:UploadFile=File(...),db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
-    obj=service.deployment(db,actor,id,True,UserRole.HTE_SUPERVISOR)
+async def read_certificate(certificate: UploadFile) -> bytes:
     data=await certificate.read(10*1024*1024+1)
     if len(data)>10*1024*1024: raise HTTPException(413,'Certificate must be 10 MB or smaller')
     if not data.startswith(b'%PDF-'): raise HTTPException(422,'Upload a PDF completion certificate')
@@ -61,15 +66,39 @@ async def confirm(id:str,version:int=Form(...,ge=0),start_date:date=Form(...),en
         with pymupdf.open(stream=data,filetype='pdf') as pdf:
             if pdf.is_encrypted or not 1<=len(pdf)<=20: raise ValueError()
     except Exception: raise HTTPException(422,'Certificate must be a readable, unencrypted PDF of 1–20 pages')
-    service.confirm_company(db,obj,service.case_for(db,obj),actor,version,start_date,end_date,hours,note.strip(),data)
+    return data
+
+
+@router.post('/{id}/student-certificate')
+async def submit_certificate(id:str,version:int=Form(...,ge=0),certificate:UploadFile=File(...),
+                             db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
+    obj=service.deployment(db,actor,id,True,UserRole.STUDENT)
+    service.submit_student_certificate(db,obj,service.case_for(db,obj),actor,version,await read_certificate(certificate))
+    return service.serialize(db,obj,actor,True)
+
+
+@router.post('/{id}/company-confirmation')
+async def confirm(id:str,version:int=Form(...,ge=0),start_date:date=Form(...),end_date:date=Form(...),hours:float=Form(...,gt=0,le=10000),
+                  performance_score:int=Form(...,ge=0,le=100), evaluation_comment:str=Form(...,min_length=1,max_length=2000),
+                  note:str=Form('',max_length=2000),certificate:UploadFile | None=File(None),db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
+    obj=service.deployment(db,actor,id,True,UserRole.HTE_SUPERVISOR)
+    case=service.case_for(db,obj)
+    service.expect(case,version,{'requested'})
+    if not evaluation_comment.strip(): raise HTTPException(422,'Enter a performance comment before submitting the evaluation')
+    data=await read_certificate(certificate) if certificate and not service.student_certificate(db,case) else None
+    service.confirm_company(db,obj,case,actor,version,start_date,end_date,hours,note.strip(),data,
+                            performance_score=performance_score,evaluation_comment=evaluation_comment.strip())
     return service.serialize(db,obj,actor,True)
 
 
 @router.get('/{id}/certificate')
 def certificate(id:str,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
     obj=service.deployment(db,actor,id);case=service.case_for(db,obj)
-    if not case or not case.company_confirmation: raise HTTPException(404,'No company certificate is available')
-    path=service.certificate_path(case.company_confirmation)
+    confirmation = case.company_confirmation if case else None
+    submitted = service.student_certificate(db,case) if actor.role in (UserRole.STUDENT,UserRole.COORDINATOR,UserRole.HTE_SUPERVISOR) else None
+    details = confirmation or submitted
+    if not details: raise HTTPException(404,'No completion certificate is available')
+    path=service.certificate_path(details)
     return FileResponse(path,media_type='application/pdf',filename='Internship-Completion-Certificate.pdf',headers={'Cache-Control':'no-store'})
 
 
@@ -103,6 +132,22 @@ def archived_document(id:str,document_id:str,db:Session=Depends(get_db),actor:Us
 def return_request(id:str,payload:Reason,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
     obj=service.deployment(db,actor,id,True,UserRole.COORDINATOR)
     service.return_request(db,obj,service.case_for(db,obj),actor,payload.version,payload.reason)
+    return service.serialize(db,obj,actor,True)
+
+
+@router.post('/{id}/acknowledge')
+def acknowledge(id:str,payload:Version,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
+    obj=service.deployment(db,actor,id,True,UserRole.COORDINATOR)
+    service.acknowledge(db,obj,service.case_for(db,obj),actor,payload.version)
+    return service.serialize(db,obj,actor,True)
+
+
+@router.post('/{id}/archive')
+def archive(id:str,payload:Version,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
+    if actor.role not in (UserRole.COORDINATOR,UserRole.HTE_SUPERVISOR):
+        raise HTTPException(403,'Only the assigned coordinator or linked company supervisor can archive this internship')
+    obj=service.deployment(db,actor,id,True)
+    service.approve(db,obj,service.case_for(db,obj),actor,payload.version)
     return service.serialize(db,obj,actor,True)
 
 

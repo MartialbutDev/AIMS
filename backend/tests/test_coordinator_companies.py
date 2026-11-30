@@ -210,10 +210,15 @@ class CoordinatorCompanyTests(unittest.TestCase):
         row.coordinator_id = "c1"
         row.roster_program = "BSCS"
         self.db.commit()
-        url = self.path + "/partner/letters"
-        eligible = self.client.get(url + "/eligible")
+        company_path = self.path + "/partner"
+        detail = self.client.get(company_path).json()
+        self.assertEqual(detail["coordinator_program"], "BSIT")
+        self.assertEqual([student["id"] for student in detail["items"]], ["mine"])
+        url = company_path + "/letters"
+        eligible = self.client.get(url + "/eligible?unassigned_only=true")
         self.assertEqual(eligible.status_code, 200, eligible.text)
         self.assertEqual([student["id"] for student in eligible.json()], ["mine"])
+        self.assertEqual(self.client.get(url + "/eligible?program=BSCS").json(), [])
         self.assertEqual(self.client.post(url, json={"application_ids": ["mine", "private"]}).status_code, 409)
 
     def test_each_coordinator_program_requires_a_matching_owned_assignment(self):
@@ -256,6 +261,33 @@ class CoordinatorCompanyTests(unittest.TestCase):
                 coordinator_id="c2", student_id="s1", previous_coordinator_id="c1", **term,
             ), self.db, admin))
         self.assertEqual(self.db.get(fixtures.Assignment, original_id).coordinator_id, "c2")
+
+    def test_roster_previews_and_saves_profile_details_from_csv_and_pdf(self):
+        from io import BytesIO
+        from fastapi import UploadFile
+        from unittest.mock import patch
+
+        term = ('2026-2027', '1', 'c1', 'BSIT')
+        header = 'Student ID No.,Full name,Program,Semester,Email,Gender,Contact Number'
+        csv = f'{header}\n9907284321,Test Student,BSIT,1,roster-one@example.com,Female,+1 202-555-0121'
+        pdf_text = (header.replace(',', ' ') + '\n'
+                    '9907284322 Test Second BSIT 1 roster-two@example.com MALE +1 202-555-0122')
+        csv_preview = student_roster.preview(UploadFile(BytesIO(csv.encode()), filename='test.csv'), term)
+        with patch.object(student_roster.OCRService, 'extract_text_from_pdf', return_value=pdf_text):
+            pdf_preview = student_roster.preview(UploadFile(BytesIO(b'%PDF-'), filename='test.pdf'), term)
+        payload = student_roster.ImportRequest(
+            academic_year=term[0], semester=term[1], rows=csv_preview['rows'] + pdf_preview['rows'],
+        )
+        self.assertEqual(student_roster.confirm(payload, term, self.db), {'created': 2, 'skipped': 0})
+        for number, gender, phone in [('9907284321', 'female', '+1 202-555-0121'),
+                                      ('9907284322', 'male', '+1 202-555-0122')]:
+            student = self.db.query(User).filter_by(student_id=number).one()
+            self.assertEqual((student.gender, student.phone), (gender, phone))
+        legacy_csv = header.rsplit(',', 2)[0] + '\n9907284323,Legacy Student,BSIT,1,roster-three@example.com'
+        legacy = student_roster.preview(UploadFile(BytesIO(legacy_csv.encode()), filename='test.csv'), term)
+        legacy_row = student_roster.StudentRow.model_validate(legacy['rows'][0])
+        self.assertIsNone(legacy_row.gender)
+        self.assertIsNone(legacy_row.phone)
 
     def test_roster_confirm_rolls_back_when_second_row_has_other_program(self):
         rows = [
@@ -308,7 +340,13 @@ class CoordinatorCompanyTests(unittest.TestCase):
             self.assertEqual([json.loads(n.data).get("letter_id") for n in notices], [identifier])
         self.as_coordinator("dean2")
         self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.get(path + '/preview').status_code, 404)
+        self.assertEqual(self.client.get("/faculty-letters/coordinators").json()["items"], [])
         self.as_coordinator("dean1")
+        preview = self.client.get(path + '/preview')
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertIn('9907284101', preview.text)
+        self.assertTrue(any('rows' in block for block in preview.json()['blocks']))
         self.assertEqual(self.client.post(path + "/sign", json={"role": "dean"}).status_code, 409)
         for role, user, next_role in (("coordinator", "c1", "department_head"),
                                       ("department_head", "c2", "dean"), ("dean", "dean1", None)):
@@ -316,18 +354,29 @@ class CoordinatorCompanyTests(unittest.TestCase):
             before = self.client.get(path).json()
             self.assertTrue(before["can_sign"])
             self.assertFalse(before["signed_by_viewer"])
+            inbox = self.client.get("/faculty-letters/coordinators").json()
+            self.assertEqual(inbox["awaiting"], 1)
+            self.assertEqual(inbox["signed"], 0)
+            self.assertEqual([item["id"] for item in inbox["items"]], ["c1"])
+            self.assertEqual([item["id"] for item in self.client.get("/faculty-letters?coordinator_id=c1").json()["items"]], [identifier])
             signed = self.client.post(path + "/sign", json={"role": role})
             self.assertEqual(signed.status_code, 200, signed.text)
             self.assertTrue(signed.json()["signed_by_viewer"])
             self.assertFalse(signed.json()["can_sign"])
             self.assertEqual(signed.json()["next_role"], next_role)
             self.assertTrue(next(step["signed_at"] for step in signed.json()["steps"] if step["role"] == role))
+            self.assertEqual(self.client.get("/faculty-letters/coordinators").json()["signed"], 1)
+        for user, application_id in (("s1", "mine"), ("s2", "private")):
+            self.as_coordinator(user)
+            self.assertEqual(self.client.get("/applications/" + application_id).json()["student_letter_status"], "signed")
+            notice = self.db.query(Notification).filter_by(user_id=user, title="Letter of Intent signed").one()
+            self.assertEqual(json.loads(notice.data)["application_id"], application_id)
         for person in ("c2", "dean1"):
             alerts = self.db.query(Notification).filter_by(user_id=person).all()
             self.assertEqual([notice.title for notice in alerts], ["Letter of Intent in progress",
                               "Letter of Intent ready for your signature"])
         self.as_coordinator("c1")
-        complete = self.db.query(Notification).filter_by(user_id="c1", title="Letter of Intent signatures complete").one()
+        complete = self.db.query(Notification).filter_by(user_id="c1", title="Letter of Intent for Partner Company: signatures complete").one()
         self.assertIn("ready for pickup", complete.message)
         self.assertEqual(json.loads(complete.data)["company_id"], app.company_id)
         with TemporaryDirectory() as temp, patch.object(settings, "ASSET_DIR", temp):
@@ -393,6 +442,23 @@ class CoordinatorCompanyTests(unittest.TestCase):
             self.assertEqual(other["signed_file"], self.db.get(Application, "mine").placement_letter["signed_file"])
             self.assertEqual(other["signed_pdf_review"]["version"], second)
             self.assertFalse(other.get("sent_at"))
+            self.assertEqual(self.db.query(Notification).filter_by(user_id="s1", title="Signed Letter of Intent uploaded").count(), 1)
+            self.assertEqual(self.db.query(Notification).filter_by(user_id="hte", title="Letter of Intent received").count(), 1)
+            self.as_coordinator("s1")
+            self.assertEqual(self.client.get("/applications/mine").json()["student_letter_status"], "sent")
+            self.assertEqual(self.db.query(Notification).filter_by(user_id="s1", title="Letter of Intent has been sent").count(), 1)
+            self.as_coordinator("s2")
+            self.assertEqual(self.client.get("/applications/private").json()["student_letter_status"], "uploaded")
+            self.as_coordinator("c1")
+            result = self.client.post(path + "/forward")
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json(), {"sent": 1})
+            self.assertEqual(self.client.post(path + "/forward").json(), {"sent": 0})
+            self.as_coordinator("hte")
+            inbox = self.client.get("/applications/hte?focus_application=private").json()
+            self.assertEqual(inbox["items"][0]["id"], "private")
+            self.assertEqual(inbox["items"][0]["coordinator_id"], "c1")
+            self.assertEqual(inbox["items"][0]["faculty_letter_id"], identifier)
         self.assertTrue(self.db.get(Application, "mine").placement_letter["signed_file"])
 
     def test_different_deans_require_a_signing_dean_in_user_management(self):

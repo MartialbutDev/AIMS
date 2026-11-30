@@ -8,6 +8,10 @@
 .faculty-form label { display: grid; gap: .3rem; font-weight: 650; min-width: 0; }
 .faculty-form :is(input,select) { width: 100%; min-height: 42px; padding: .5rem .6rem; border: 1px solid #aab4ca; border-radius: 8px; background: #fff; color: #161936; font: inherit; }
 .faculty-panel :is(button,a):focus-visible { outline: 2px solid #b78100; outline-offset: 2px; }
+.faculty-signing-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 11rem),1fr)); gap: .75rem; margin: 0; }
+.faculty-signing-totals div { display: grid; gap: .4rem; border: 1px solid #dee3ed; border-top: 3px solid #131432; border-radius: 14px; padding: .9rem; }
+.faculty-signing-totals dt { color: #48546d; }
+.faculty-signing-totals dd { margin: 0; font-size: 1.55rem; font-weight: 750; color: #131432; }
 .faculty-list, .faculty-timeline { padding: 0; list-style: none; display: grid; gap: .65rem; }
 .faculty-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; border: 1px solid #dee3ed; border-radius: 8px; padding: .75rem; }
 .faculty-list li > div, .faculty-timeline li { display: grid; gap: .35rem; min-width: 0; }

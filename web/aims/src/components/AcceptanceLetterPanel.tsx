@@ -35,12 +35,13 @@ export function AcceptanceLetterPanel({ id, letter, role, readOnly, refresh }: {
       <span className="letter-panel__badge" data-status={letter.status}>{acceptanceLabels[letter.status]}</span>
     </header>
     {letter.review_notes && <div className="letter-panel__feedback"><strong>Review feedback</strong><p>{letter.review_notes}</p></div>}
-    {letter.submission_id && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void run(() => downloadAcceptanceLetter(id))}><Icon name="download" size={16} />Download uploaded PDF</button>}
+    {role === 'student' && letter.group_copy && <p>Ask your coordinator for your individual copy of the Acceptance Letter.</p>}
+    {letter.submission_id && (role !== 'student' || !letter.group_copy) && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void run(() => downloadAcceptanceLetter(id))}><Icon name="download" size={16} />Download uploaded PDF</button>}
     {upload && <form className="letter-panel__form" onSubmit={event => {
       event.preventDefault()
       if (file) void run(() => uploadAcceptanceLetter(id, file), true)
     }}>
-      <label>Company-issued PDF <span className="letter-panel__support">Up to 10 MB</span> <input type="file" accept="application/pdf,.pdf" required disabled={busy} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+      <label>{role === 'company' ? 'Company-issued PDF or photo' : 'Company-issued PDF'} <span className="letter-panel__support">Up to 10 MB</span> <input type="file" accept={role === 'company' ? '.pdf,.jpg,.jpeg,.png' : 'application/pdf,.pdf'} required disabled={busy} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
       <button type="submit" className="letter-panel__button letter-panel__button--primary" disabled={busy || !file}>{letter.status === 'rejected' ? 'Upload replacement' : 'Upload acceptance letter'}</button>
     </form>}
     {review && <div className="letter-panel__form">

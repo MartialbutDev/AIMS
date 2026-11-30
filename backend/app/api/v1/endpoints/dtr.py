@@ -250,6 +250,7 @@ def record_break(dtr_id: str, body: BreakRequest, db=Depends(get_db), current_us
         row.break_seconds = (row.break_seconds or 0) + seconds
     row.break_periods = periods
     attendance.history(row, current_user, 'break_' + body.action)
+    row._attendance_event = f'break_{body.action}'
     db.commit(); db.refresh(row)
     return _to_response(row, _student_name(current_user))
 
@@ -435,6 +436,7 @@ def create_dtr(
         submitted_date=submitted_date,
     )
 
+    dtr._attendance_event = 'clock_in'
     db.add(dtr)
     return _commit_attendance(db, dtr, current_user, submission, image_in_path)
 
@@ -618,6 +620,7 @@ def record_time_out(
     dtr.submitted_date = datetime.utcnow()
     dtr.updated_at = func.now()
 
+    dtr._attendance_event = 'clock_out'
     return _commit_attendance(db, dtr, current_user, submission, image_out_path)
 
 

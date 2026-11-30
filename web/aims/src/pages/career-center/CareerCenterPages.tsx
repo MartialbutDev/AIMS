@@ -1,4 +1,4 @@
-import { CompletionPage } from '../shared/CompletionPage'
+import { CareerCompletionDirectory } from './CareerCompletionDirectory'
 import { DirectPlacementsPage } from '../shared/DirectPlacementsPage'
 
 import type { DashboardData } from '../../types/dashboard'
@@ -11,6 +11,7 @@ import {
 
 import { CareerDashboardPage } from './CareerDashboardPage'
 import { CompaniesPage } from './CompaniesPage'
+import { CompanyAccessPage } from '../admin/CompanyAccessPage'
 import { ApplicationsPage } from './ApplicationsPage'
 import { NotificationsPage } from './NotificationsPage'
 
@@ -39,7 +40,7 @@ export function CareerCenterPages({
 }: CareerCenterPagesProps) {
   switch (section) {
     case 'completion':
-      return <CompletionPage role="career_center" />
+      return <CareerCompletionDirectory />
 
     case 'direct-placements':
       return <DirectPlacementsPage role="career_center" />
@@ -59,6 +60,9 @@ export function CareerCenterPages({
     // ========================================
     // COMPANY MANAGEMENT
     // ========================================
+
+    case 'company-access':
+      return <CompanyAccessPage onManageAccounts={() => onNavigate('companies')} />
 
     case 'companies':
       return (

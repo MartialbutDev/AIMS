@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.user import UserRole
-from app.models.academic_requirement import AcademicRequirementEvent
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from app.models.academic_requirement import AcademicRequirementEvent, InstitutionSetting
 from app.schemas.academic_requirement import AcademicRequirementInput
 from app.services import academic_requirements as service
 
@@ -13,6 +15,29 @@ def admin(user=Depends(get_current_user)):
     if user.role!=UserRole.ADMIN or not user.is_active:
         raise HTTPException(403,'Only an active administrator can manage academic requirements')
     return user
+
+
+DEFAULT_SCHOOL_NAME = "University of Science and Technology of Southern Philippines"
+
+
+class SchoolNameInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    school_name: str = Field(min_length=1, max_length=250)
+
+
+@router.get("/school")
+def read_school(db=Depends(get_db), user=Depends(get_current_user)):
+    row = db.get(InstitutionSetting, 1)
+    return {"school_name": row.school_name if row else DEFAULT_SCHOOL_NAME}
+
+
+@router.put("/school")
+def save_school(body: SchoolNameInput, db=Depends(get_db), user=Depends(admin)):
+    db.execute(text("INSERT INTO institution_settings (id, school_name) VALUES (1, :name) "
+                    "ON CONFLICT (id) DO UPDATE SET school_name = excluded.school_name"),
+               {"name": body.school_name})
+    db.commit()
+    return {"school_name": body.school_name}
 
 
 @router.get('/current')

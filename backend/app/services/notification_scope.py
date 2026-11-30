@@ -77,6 +77,8 @@ def destinations(role, kind, source='workflow'):
         return {'route': '/onboarding' if source == 'onboarding' else f'/(student)/{route}'}
     root = WEB_ROOT.get(role, role)
     page = 'notifications'
+    if source == 'company_predeployment' and role == 'hte_supervisor':
+        return {'web_path': '/company/applications'}
     if source == 'faculty_letter' and role in {'coordinator', 'department_head', 'dean'}:
         return {'web_path': f'/{root}/documents-to-sign'}
     if source == 'completion': return {'web_path': f'/{root}/completion'}

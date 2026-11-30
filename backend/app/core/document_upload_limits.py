@@ -26,7 +26,8 @@ class DocumentUploadLimitMiddleware:
             return
         path = scope["path"].rstrip("/")
         intake = scope["method"] == "PUT" and bool(re.fullmatch(r"/api/v1/companies/[^/]+/intake", path))
-        signed_letter = bool(re.fullmatch(r"/api/v1/applications/[^/]+/(?:placement-letter/signed|acceptance-letter)", path))
+        signed_letter = path == "/api/v1/applications/batch-acceptance-letter" or bool(re.fullmatch(
+            r"/api/v1/applications/[^/]+/(?:placement-letter/signed|acceptance-letter)", path))
         if not intake and not (scope["method"] == "POST" and (path in OCR_UPLOAD_PATHS or signed_letter)):
             await self.app(scope, receive, send)
             return

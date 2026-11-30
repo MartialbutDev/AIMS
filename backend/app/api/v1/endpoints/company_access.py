@@ -1,4 +1,4 @@
-"""Administrator management of explicit company-supervisor access links."""
+"""Career Center management of explicit company-supervisor access links."""
 from datetime import timezone
 from typing import Literal
 
@@ -9,14 +9,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import require_role
+from app.api.v1.endpoints.companies import require_company_manager
 from app.models.company import Company
 from app.models.hte_supervisor_company import HTESupervisorCompany as Link
 from app.models.user import User, UserRole
 from app.services.direct_placement_service import moa_state
 
-router = APIRouter(prefix='/admin/company-access', tags=['Company access'],
-                   dependencies=[Depends(require_role('admin'))])
+router = APIRouter(prefix='/career-center/company-access', tags=['Company access'],
+                   dependencies=[Depends(require_company_manager)])
 
 
 class CompanyAccessInput(BaseModel):

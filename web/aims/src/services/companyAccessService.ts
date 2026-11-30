@@ -16,7 +16,7 @@ export interface CompanyAccessPageData {
   stats: { active: number; inactive: number; supervisors: number }
 }
 interface AccessResult { action: 'created' | 'reactivated' | 'removed' | 'unchanged'; link: CompanyAccessLink }
-const base = '/api/v1/admin/company-access'
+const base = '/api/v1/career-center/company-access'
 export const companyAccessService = {
   list(search: string, status: string, page: number, signal?: AbortSignal) {
     return apiRequest<CompanyAccessPageData>(`${base}?${new URLSearchParams({ search, status, page: String(page), limit: '20' })}`, { signal })

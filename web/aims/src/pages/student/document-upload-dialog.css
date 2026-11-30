@@ -1,0 +1,37 @@
+.student-upload-result {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid #dde2ee;
+  border-radius: 1.15rem;
+  background: #fff;
+  color: #121335;
+  text-align: center;
+  box-shadow: 0 20px 60px rgb(11 12 43 / 24%);
+}
+.student-upload-result[open] { animation: student-upload-appear 200ms ease-out both; }
+.student-upload-result::backdrop { background: rgb(9 10 35 / 58%); }
+.student-upload-result-icon {
+  display: grid;
+  place-items: center;
+  margin: 0 auto .9rem;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: #fff0c7;
+  color: #735100;
+}
+.student-upload-result[data-status='verified'] .student-upload-result-icon { background: #e3f5ec; color: #126348; }
+.student-upload-result[data-status='rejected'] .student-upload-result-icon { background: #fce9e9; color: #a62532; }
+.student-upload-result h2 { margin: 0; font-size: 1.35rem; }
+.student-upload-result p { margin: .65rem 0 0; color: #465372; line-height: 1.5; overflow-wrap: anywhere; }
+.student-upload-result .primary-button { width: 100%; margin-top: 1.25rem; min-height: 44px; }
+.student-upload-result .student-upload-dismiss { min-height: 44px; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
+@keyframes student-upload-appear {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .student-upload-result[open] { animation: none; }
+}

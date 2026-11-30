@@ -129,7 +129,7 @@ def summary(db, actor):
             elif category == 'onboarding': pending = status == 'pending_review'
             elif category in {'attendance','journals'}: pending = role != 'hte_supervisor' and status in {'submitted','reviewing'}
             elif category == 'completion':
-                pending = status == 'returned' if role == 'student' else status == 'requested' if role == 'hte_supervisor' else status in {'requested','company_confirmed'}
+                pending = status == 'returned' if role == 'student' else status in {'requested','acknowledged'} if role == 'hte_supervisor' else status in {'requested','company_confirmed','acknowledged'}
                 rid = row.deployment_id
             elif category == 'placements':
                 pending = status in {'pending','released'} and (row.partnership_status == 'pending' if role == 'career_center' else row.student_decision == 'pending' if role == 'student' else status == 'pending')

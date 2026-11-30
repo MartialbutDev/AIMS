@@ -701,6 +701,10 @@ async def review_document(
         )
 
         db.add(review)
+        if payload.decision == "verified":
+            from app.services.company_predeployment import notify_company_if_ready
+            notify_company_if_ready(db, document.uploaded_by, document.academic_year, document.semester,
+                                    document_type=document.type)
         db.commit()
 
         db.refresh(document)

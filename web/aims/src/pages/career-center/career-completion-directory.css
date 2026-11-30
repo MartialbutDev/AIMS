@@ -1,0 +1,36 @@
+.career-completion__panel { padding: clamp(16px, 2.5vw, 28px); }
+.career-completion__trail, .career-completion__student-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.career-completion__trail { margin-bottom: 1rem; color: #4d5870; }
+.career-completion__back { display: inline-block; margin-bottom: 1rem; }
+.career-completion__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); gap: 12px; margin-top: 16px; }
+.career-completion__card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px;
+  align-items: center; padding: 16px; border: 1px solid #dbe1ec; border-top: 3px solid #0b0b2f;
+  border-radius: 12px; background: #fff; color: #0b0b2f; text-decoration: none; overflow-wrap: anywhere;
+}
+.career-completion__card span { grid-column: 1; color: #4d5870; }
+.career-completion__card svg { grid-column: 2; grid-row: 1 / span 2; }
+.career-completion__card:hover, .career-completion__card:focus-visible { border-color: #9a700b; }
+.career-completion__students { display: grid; gap: 10px; list-style: none; padding: 0; }
+.career-completion__students li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 14px; border: 1px solid #dbe1ec; border-radius: 12px; overflow-wrap: anywhere; }
+.career-completion__students h3, .career-completion__students p { margin: 0 0 .25rem; }
+.career-completion__students p { color: #4d5870; }
+.career-completion__status { color: #0b0b2f; background: #eeeff7; padding: 6px 10px; border-radius: 8px; font-size: .85rem; }
+.career-completion__status--completed { color: #135631; background: #deefe5; }
+.career-completion__status--ready_to_archive, .career-completion__status--awaiting_acknowledgment, .career-completion__status--completion_requested { color: #634700; background: #fff1c3; }
+.career-completion__sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.aims-form-dialog.career-completion__dialog { width: min(56rem, calc(100% - 2rem)); overscroll-behavior: contain; }
+.career-completion__record { display: grid; gap: 1.25rem; justify-items: start; overflow-wrap: anywhere; }
+.career-completion__record-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; width: 100%; gap: .75rem; }
+.career-completion__record h3, .career-completion__record h4, .career-completion__record p { margin: 0; }
+.career-completion__record-heading p { margin-top: .35rem; color: #4d5870; }
+.career-completion__facts { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .75rem; margin: 0; }
+.career-completion__facts div { border: 1px solid #dbe1ec; border-radius: 10px; padding: .75rem; }
+.career-completion__facts dt { font-size: .86rem; color: #4d5870; }
+.career-completion__facts dd { margin: .25rem 0 0; font-weight: 650; }
+@media (max-width: 600px) {
+  .aims-form-dialog.career-completion__dialog {
+    position: fixed; inset: 0; margin: 0; width: 100%; max-width: none;
+    height: 100dvh; max-height: none; border: 0; border-radius: 0;
+  }
+}

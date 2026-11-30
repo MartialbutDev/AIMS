@@ -62,7 +62,8 @@ def completion_counts(db, query):
             counts['completed' if approved else 'completed_legacy']+=1
         elif record.status==DeploymentStatus.DEPLOYED:
             counts['deployed']+=1
-            if case and case.status in ('requested','company_confirmed','returned'):counts[case.status]+=1
+            if case and case.status in ('requested','company_confirmed','acknowledged','returned'):
+                counts['company_confirmed' if case.status == 'acknowledged' else case.status] += 1
         elif record.status==DeploymentStatus.PRE_DEPLOYMENT:counts['pre_deployment']+=1
     return counts
 

@@ -35,7 +35,7 @@ test('the Application Letter shows its review status without blocking an approve
  for (const [verification, expected] of [['pending','Pending review'], ['rejected','Rejected'], ['verified','Approved']]) {
    const letter = document('application_letter', { verification_status: verification, is_current_approved: verification === 'verified' })
    const plan = requirementsForStage(input({documents:[document('resume'), letter]}))
-   assert.equal(plan.rows[1].label, 'Application Letter (optional)')
+   assert.equal(plan.rows[1].label, 'Application Letter')
    assert.equal(plan.rows[1].status, expected)
    assert.equal(plan.action.path, 'companies')
  }

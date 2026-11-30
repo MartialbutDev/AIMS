@@ -37,12 +37,13 @@ export function studentJourney(snapshot: JourneySnapshot): JourneyProgress {
     const completion = snapshot.completion?.deployment_id === deployment.id && sameTerm(snapshot.completion, term) ? snapshot.completion : null
     if (!completion?.checklist) throw new Error('The completion checklist is unavailable.')
     if (completion.checklist.ready_to_request) {
+      if (completion.status === 'acknowledged') return at(4, 'Completion acknowledged. Awaiting archive.', 'View completion', 'completion')
       if (completion.status === 'company_confirmed') return at(4, 'Company confirmed. Awaiting coordinator approval.', 'View completion', 'completion')
       if (completion.status === 'requested') return at(4, 'Completion requested. Awaiting company confirmation.', 'View completion', 'completion')
       if (completion.status === 'returned') return at(4, 'Your completion request needs updates.', 'Review completion', 'completion')
       return at(4, 'Your requirements are ready for completion review.', 'Request completion', 'completion')
     }
-    if (['requested', 'company_confirmed', 'returned'].includes(completion.status)) return at(3, 'Resolve the completion checklist before approval.', 'Review completion', 'completion')
+    if (['requested', 'company_confirmed', 'acknowledged', 'returned'].includes(completion.status)) return at(3, 'Resolve the completion checklist before approval.', 'Review completion', 'completion')
     if (completion.checklist.required_hours == null) return at(3, 'Record attendance and journals. Required hours are awaiting configuration.', 'View attendance', 'attendance')
     return at(3, 'Keep your attendance and weekly journals up to date.', 'View attendance', 'attendance')
   }

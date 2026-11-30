@@ -1,6 +1,7 @@
 import { ActivityViewed } from '../../components/ActivityIndicators'
+import { FormDialog } from '../../components/FormDialog'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   getCoordinatorPendingInternshipDocuments,
@@ -20,7 +21,6 @@ type ViewMode = 'pending' | 'all'
 type Preview = {
   url: string
   contentType: string
-  title: string
 }
 
 function displayDate(value: string | null | undefined): string {
@@ -65,6 +65,11 @@ function statusName(status: string): string {
   }
 }
 
+function canReview(document: CoordinatorInternshipDocument) {
+  return document.verification_status === 'pending' || (document.type === 'endorsement_letter' &&
+    document.verification_status === 'verified' && !(document.reviewed_by && document.reviewed_at))
+}
+
 export function InternshipDocumentReviewPage() {
   const [documents, setDocuments] = useState<
     CoordinatorInternshipDocument[]
@@ -79,12 +84,12 @@ export function InternshipDocumentReviewPage() {
 
   const [preview, setPreview] = useState<Preview | null>(null)
 
-  const [decision, setDecision] = useState<{
-    document: CoordinatorInternshipDocument
-    action: ReviewAction
-  } | null>(null)
-
+  const [reviewDocument, setReviewDocument] = useState<CoordinatorInternshipDocument | null>(null)
+  const [previewError, setPreviewError] = useState('')
+  const [previewAttempt, setPreviewAttempt] = useState(0)
+  const [reviewError, setReviewError] = useState('')
   const [notes, setNotes] = useState('')
+  const saving = useRef(false)
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -112,11 +117,23 @@ export function InternshipDocumentReviewPage() {
     void refresh()
   }, [refresh])
 
+  const previewId = reviewDocument?.id
   useEffect(() => {
+    if (!previewId) return
+    const controller = new AbortController()
+    let objectUrl: string | undefined
+    void getCoordinatorInternshipDocumentFile(previewId, controller.signal).then(file => {
+      if (controller.signal.aborted) { URL.revokeObjectURL(file.url); return }
+      objectUrl = file.url
+      setPreview(file)
+    }).catch(error => {
+      if (!controller.signal.aborted) setPreviewError(error instanceof Error ? error.message : 'Could not open the uploaded document.')
+    })
     return () => {
-      if (preview) URL.revokeObjectURL(preview.url)
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [preview])
+  }, [previewId, previewAttempt])
 
   const visible = documents.filter((document) => {
     const query = search.trim().toLowerCase()
@@ -137,93 +154,47 @@ export function InternshipDocumentReviewPage() {
     )
   })
 
-  async function showFile(
-    document: CoordinatorInternshipDocument,
-  ) {
-    if (busy) return
-
-    setBusy(true)
-    setError('')
-
-    try {
-      const file =
-        await getCoordinatorInternshipDocumentFile(
-          document.id,
-        )
-
-      setPreview({
-        ...file,
-        title: `${document.student.name} — ${documentName(
-          document.type,
-        )}`,
-      })
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to preview document.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function openDecision(
-    document: CoordinatorInternshipDocument,
-    action: ReviewAction,
-  ) {
+  function openReview(document: CoordinatorInternshipDocument) {
     setNotes('')
-    setError('')
-    setDecision({ document, action })
+    setReviewError('')
+    setPreviewError('')
+    setPreview(null)
+    setReviewDocument(document)
   }
 
-  async function submitDecision() {
-    if (!decision || busy) return
-
+  async function submitDecision(action: ReviewAction) {
+    if (!reviewDocument || saving.current) return
+    if (action === 'revoked' ? !reviewDocument.is_current_approved : !canReview(reviewDocument)) return
     const cleanNotes = notes.trim()
-
-    if (decision.action === 'rejected' && /\{required (?:signature|dates|document)\}/.test(cleanNotes)) {
-      setError('Fill in the details in the review note before rejecting.')
+    if (action === 'rejected' && /\{required (?:signature|dates|document)\}/.test(cleanNotes)) {
+      setReviewError('Fill in the details in the review note before rejecting.')
+      return
+    }
+    if (action !== 'verified' && !cleanNotes) {
+      setReviewError('Enter a reason before ' + (action === 'revoked' ? 'revoking approval.' : 'rejecting this document.'))
       return
     }
 
-    if (
-      decision.action !== 'verified' &&
-      !cleanNotes
-    ) {
-      setError('A rejection or revocation reason is required.')
-      return
-    }
-
+    saving.current = true
     setBusy(true)
-    setError('')
-
+    setReviewError('')
     try {
-      if (decision.action === 'revoked') await revokeCoordinatorInternshipDocument(decision.document.id, cleanNotes)
-      else await reviewCoordinatorInternshipDocument(decision.document.id, decision.action, cleanNotes)
-
-      setNotice(
-        `${documentName(decision.document.type)} for ${
-          decision.document.student.name
-        } ${
-          decision.action === 'verified'
-            ? 'approved'
-            : decision.action === 'revoked' ? 'approval revoked' : 'rejected'
-        }.`,
-      )
-
-      setDecision(null)
+      if (action === 'revoked') await revokeCoordinatorInternshipDocument(reviewDocument.id, cleanNotes)
+      else await reviewCoordinatorInternshipDocument(reviewDocument.id, action, cleanNotes)
+      const outcome = action === 'verified' ? 'approved' : action === 'revoked' ? 'approval revoked' : 'rejected'
+      setNotice(`${documentName(reviewDocument.type)} for ${reviewDocument.student.name} ${outcome}.`)
+      setReviewDocument(null)
       await refresh()
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to save review decision.',
-      )
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Unable to save review decision.')
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
+
+  const mayDecide = !!reviewDocument && canReview(reviewDocument)
+  const mayRevoke = !!reviewDocument?.is_current_approved
 
   return (
     <main className="co-page dv-page"><ActivityViewed categories={['documents']} ready={!loading && !error} recordIds={documents.filter(item => !search || JSON.stringify(item).toLowerCase().includes(search.toLowerCase())).map(item => item.id)} />
@@ -349,258 +320,82 @@ export function InternshipDocumentReviewPage() {
                   {displayDate(document.created_at)}
                 </small>
 
-                <div className="dv-ocr">
-                  <strong>OCR validation</strong>
-                  {document.supporting_wording && (
-                    <div>
-                      <strong>Supporting wording from the upload</strong>
-                      <blockquote>{document.supporting_wording}</blockquote>
-                    </div>
-                  )}
-
-                  <p>
-                    {document.validation_message ??
-                      'No validation details available.'}
-                  </p>
-
-                  {document.validation_confidence !==
-                    null && (
-                    <p>
-                      Confidence:{' '}
-                      {document.validation_confidence}%
-                    </p>
-                  )}
-                </div>
-
-                {document.reviewed_at && (
-                  <div className="dv-ocr">
-                    <strong>Review history</strong>
-
-                    <p>
-                      Reviewed:{' '}
-                      {displayDate(document.reviewed_at)}
-                    </p>
-
-                    <p>
-                      Decision:{' '}
-                      {document.version_label || statusName(document.verification_status)}
-                    </p>
-
-                    {document.review_notes && (
-                      <p>
-                        Notes: {document.review_notes}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
-
               <div className="dv-actions">
-                <button
-                  type="button"
-                  className="dv-button"
-                  disabled={busy}
-                  onClick={() =>
-                    void showFile(document)
-                  }
-                >
-                  Preview document
+                <button type="button" className="dv-button" disabled={busy} onClick={() => openReview(document)}>
+                  {canReview(document) ? 'Review document' : 'Preview document'}
                 </button>
-
-                {document.is_current_approved && <button type="button" className="dv-button dv-reject" disabled={busy} onClick={() => openDecision(document, 'revoked')}>Revoke approval</button>}
-                {(document.verification_status === 'pending' || (document.type === 'endorsement_letter' && document.verification_status === 'verified' && !(document.reviewed_by && document.reviewed_at))) && (
-                  <>
-                    <button
-                      type="button"
-                      className="dv-button dv-approve"
-                      disabled={busy}
-                      onClick={() =>
-                        openDecision(
-                          document,
-                          'verified',
-                        )
-                      }
-                    >
-                      Approve
-                    </button>
-
-                    <button
-                      type="button"
-                      className="dv-button dv-reject"
-                      disabled={busy}
-                      onClick={() =>
-                        openDecision(
-                          document,
-                          'rejected',
-                        )
-                      }
-                    >
-                      Reject
-                    </button>
-                  </>
-                )}
               </div>
             </article>
           ))
         )}
       </section>
 
-      {decision && (
-        <div
-          className="dv-backdrop"
-          onMouseDown={(event) => {
-            if (
-              event.target === event.currentTarget &&
-              !busy
-            ) {
-              setDecision(null)
-            }
-          }}
-        >
-          <section
-            className="dv-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="internship-review-title"
-          >
-            <h2 id="internship-review-title">
-              {decision.action === 'verified'
-                ? 'Approve'
-                : decision.action === 'revoked' ? 'Revoke approval for' : 'Reject'}{' '}
-              {documentName(decision.document.type)}?
-            </h2>
-
-            <p>
-              Student:{' '}
-              <strong>
-                {decision.document.student.name}
-              </strong>
-            </p>
-
-            <p>
-              Review the original document before
-              confirming your decision. Approval
-              confirms a content review, not independent
-              authentication of the document.
-              {' '}Tesseract OCR does not authenticate signatures. For endorsement letters, check the student details, intended company and school-issued content against the original letter.
-            </p>
-
-            {decision.action === 'revoked' && <p role="note">Revoking removes this approval and prevents older versions from becoming active automatically. Existing application attachments and review history are retained.</p>}
-            {decision.action === 'rejected' && !notes && <label>
-              Use a confirmed rejection reason
-              <select value="" disabled={busy} onChange={event => setNotes(event.target.value)}>
-                <option value="">Choose a reason or write your own</option>
-                <option value="Your coordinator found that {required signature} is missing. Ask the signer to sign the document, then upload the complete copy.">Missing signature</option>
-                {['endorsement_letter', 'acceptance_letter'].includes(decision.document.type.toLowerCase()) &&
-                  <option value="This letter is for a different company. Upload the letter for the company in your application.">Wrong company</option>}
-                {decision.document.type.toLowerCase() === 'insurance' &&
-                  <option value="Your insurance does not cover the required internship dates. Upload proof of coverage for {required dates}.">Insurance dates do not cover the internship</option>}
-                {['requirements', 'document'].includes(decision.document.type.toLowerCase()) &&
-                  <option value="This file doesn’t match the requested requirement. Upload {required document} and check your coordinator’s review note.">Wrong supporting document</option>}
-              </select>
-            </label>}
-            <label htmlFor="internship-review-notes">
-              Review notes{' '}
-              {decision.action !== 'verified'
-                ? '(required)'
-                : '(optional)'}
-            </label>
-
-            <textarea
-              id="internship-review-notes"
-              maxLength={2000}
-              rows={4}
-              value={notes}
-              onChange={(event) =>
-                setNotes(event.target.value)
-              }
-              placeholder="Explain your review decision…"
-            />
-
-            <div className="dv-dialog-actions">
-              <button
-                type="button"
-                className="dv-button"
-                disabled={busy}
-                onClick={() => setDecision(null)}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                className={`dv-button ${
-                  decision.action === 'verified'
-                    ? 'dv-approve'
-                    : 'dv-reject'
-                }`}
-                disabled={busy}
-                onClick={() =>
-                  void submitDecision()
-                }
-              >
-                {busy
-                  ? 'Saving…'
-                  : `Confirm ${
-                      decision.action === 'verified'
-                        ? 'approval'
-                        : decision.action === 'revoked' ? 'revocation' : 'rejection'
-                    }`}
-              </button>
-            </div>
+      {reviewDocument && <FormDialog title={`${reviewDocument.student.name} · ${documentName(reviewDocument.type)}`}
+        wide busy={busy} close={() => setReviewDocument(null)}>
+        <div className="dv-review-layout">
+          <section className="dv-review-file" aria-label="Document preview">
+            {previewError ? <div>
+              <p role="alert">{previewError}</p>
+              <button type="button" className="dv-button" onClick={() => {
+                setPreviewError('')
+                setPreviewAttempt(value => value + 1)
+              }}>Retry preview</button>
+            </div> : !preview ? <p role="status">Loading document…</p> : <>
+              <a className="dv-review-download" href={preview.url} download={reviewDocument.original_filename || 'internship-document'}>Download original</a>
+              {preview.contentType.toLowerCase().startsWith('application/pdf')
+                ? <iframe title="Uploaded internship document" src={preview.url} />
+                : preview.contentType.toLowerCase().startsWith('image/')
+                  ? <img src={preview.url} alt="Uploaded internship document" />
+                  : <p>Download the original to view this format.</p>}
+            </>}
+          </section>
+          <section className="dv-review-panel" aria-label="Review details">
+            <p className="dv-status">{reviewDocument.version_label || statusName(reviewDocument.verification_status)}</p>
+            {(mayDecide || mayRevoke) && <>
+              {mayDecide && reviewDocument.type === 'endorsement_letter' &&
+                <p>Check the student details, intended company and school-issued content against the original. Review signatures manually.</p>}
+              {mayRevoke && <p>Revoking removes the current approval. Application attachments and review history are preserved.</p>}
+              {mayDecide && <label>Rejection reason
+                <select value="" disabled={busy} onChange={event => { if (event.target.value) setNotes(event.target.value) }}>
+                  <option value="">Choose a reason or write your own</option>
+                  <option value="Your coordinator found that {required signature} is missing. Ask the signer to sign the document, then upload the complete copy.">Missing signature</option>
+                  {['endorsement_letter', 'acceptance_letter'].includes(reviewDocument.type) &&
+                    <option value="This letter is for a different company. Upload the letter for the company in your application.">Wrong company</option>}
+                  {reviewDocument.type === 'insurance' &&
+                    <option value="Your insurance does not cover the required internship dates. Upload proof of coverage for {required dates}.">Insurance dates do not cover the internship</option>}
+                  {['requirements', 'document'].includes(reviewDocument.type) &&
+                    <option value="This file doesn’t match the requested requirement. Upload {required document} and check your coordinator’s review note.">Wrong supporting document</option>}
+                </select>
+              </label>}
+              <label>Review feedback
+                <textarea rows={5} maxLength={2000} value={notes} disabled={busy} onChange={event => setNotes(event.target.value)} />
+              </label>
+              <small>{mayRevoke && !mayDecide ? 'A reason is required to revoke approval.' : 'Feedback is required when rejecting a document.'}</small>
+              {reviewError && <p className="dv-alert dv-error" role="alert">{reviewError}</p>}
+              <div className="dv-actions">
+                {mayDecide && <>
+                  <button type="button" className="dv-button dv-approve" disabled={busy} onClick={() => void submitDecision('verified')}>Approve</button>
+                  <button type="button" className="dv-button dv-reject" disabled={busy} onClick={() => void submitDecision('rejected')}>Reject</button>
+                </>}
+                {mayRevoke && <button type="button" className="dv-button dv-reject" disabled={busy} onClick={() => void submitDecision('revoked')}>Revoke approval</button>}
+              </div>
+              {busy && <p role="status">Saving decision…</p>}
+            </>}
+            <details className="dv-ocr">
+              <summary>OCR validation</summary>
+              <p>{reviewDocument.validation_message || 'No validation details available.'}</p>
+              {reviewDocument.validation_confidence != null && <p>Confidence: {reviewDocument.validation_confidence}%</p>}
+              {reviewDocument.supporting_wording && <blockquote>{reviewDocument.supporting_wording}</blockquote>}
+            </details>
+            {reviewDocument.reviewed_at && <details className="dv-ocr">
+              <summary>Review history</summary>
+              <p>Reviewed {displayDate(reviewDocument.reviewed_at)}</p>
+              {reviewDocument.review_notes && <p>{reviewDocument.review_notes}</p>}
+            </details>}
           </section>
         </div>
-      )}
-
-      {preview && (
-        <div
-          className="dv-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setPreview(null)
-            }
-          }}
-        >
-          <section
-            className="dv-preview"
-            role="dialog"
-            aria-modal="true"
-            aria-label={preview.title}
-          >
-            <header>
-              <strong>{preview.title}</strong>
-
-              <button
-                type="button"
-                onClick={() => setPreview(null)}
-                aria-label="Close preview"
-              >
-                ×
-              </button>
-            </header>
-
-            {preview.contentType
-              .toLowerCase()
-              .startsWith('application/pdf') ? (
-              <iframe
-                title={preview.title}
-                src={preview.url}
-              />
-            ) : preview.contentType
-                .toLowerCase()
-                .startsWith('image/') ? (
-              <img
-                src={preview.url}
-                alt={preview.title}
-              />
-            ) : (
-              <p>
-                Preview unavailable for this format.
-              </p>
-            )}
-          </section>
-        </div>
-      )}
+      </FormDialog>}
     </main>
   )
 }

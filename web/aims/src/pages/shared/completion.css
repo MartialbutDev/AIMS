@@ -17,6 +17,7 @@
 .completion-checklist li { display:flex; align-items:flex-start; gap:14px; padding:13px 0; border-top:1px solid #edf0f6; }
 .completion-checklist li>span { background:#fff5cf; border-radius:50%; width:26px; height:26px; display:grid; place-items:center; flex-shrink:0; }
 .completion-checklist small,.completion-history small { display:block; color:#667089; margin-top:5px; }
+.aims-form-dialog.completion-error-dialog { position: fixed; inset: clamp(12px, 6vh, 60px) 0 auto; margin: 0 auto; }
 .completion-form { margin-top:18px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .completion-form label,.completion-field { display:flex; flex-direction:column; gap:8px; font-size:.9rem; }
 .completion-form input,.completion-form textarea,.completion-field textarea,.completion-filters select { width:100%; box-sizing:border-box; border:1px solid #cbd1e1; border-radius:8px; padding:11px; font:inherit; color:#0b0b2f; background:white; }

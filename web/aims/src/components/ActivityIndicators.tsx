@@ -78,7 +78,8 @@ export function ActivityViewed({ ready = true, revision = '', ...scope }: Scope 
 }
 export function PageActivity({ section }: { section: string }) {
   const context = useContext(ActivityContext)
-  const categories = context ? activityCategoriesForSection(section, context.role) : []
+  const categories = activityCategoriesForSection(section)
+  if (!context) return null
   if (!categories.length) return null
   if (context?.data && !context.error && !buckets(context.data, {categories}).some(b => b.unread.length || b.pending_records.length)) return null
   return <div className="activity-page-summary">{context?.error ? <span className="activity-error" role="status">Activity indicators could not refresh. <button onClick={context.refresh}>Retry</button></span> : <><span>Current-term activity</span><ActivityBadges categories={categories} /><small>Red dot: not yet viewed · Count: still awaiting action or review</small></>}</div>
