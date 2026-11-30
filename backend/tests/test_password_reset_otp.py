@@ -215,7 +215,7 @@ class PasswordResetOTPTests(unittest.TestCase):
         # Undo only the transport stub for this call; network is still fully mocked.
         self.patches[-1].stop()
         context=MagicMock(); context.__enter__.return_value.status=200
-        with patch.object(service.urllib.request,'urlopen',return_value=context) as network, patch.object(settings,'EMAILJS_PRIVATE_KEY','private-fixture'):
+        with patch.object(service.emailjs_delivery.urllib.request,'urlopen',return_value=context) as network, patch.object(settings,'EMAILJS_PRIVATE_KEY','private-fixture'):
             service.send_code(self.db,'student@example.com','000123')
             request=network.call_args.args[0]; body=json.loads(request.data)
             self.assertEqual(request.full_url,'https://api.emailjs.com/api/v1.0/email/send')

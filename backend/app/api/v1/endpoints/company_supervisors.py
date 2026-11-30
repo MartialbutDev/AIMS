@@ -14,13 +14,14 @@ from sqlalchemy.orm import Session
 from app.api.v1.endpoints.companies import require_company_manager
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.mailer import email_is_configured, send_action_email
+from app.core.mailer import _link_with_token, email_is_configured, send_action_email
 from app.core.security import get_password_hash
 from app.models.company import Company
 from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent as AccessEvent
 from app.models.company_supervisor_invitation import CompanySupervisorInvitation as Invitation
 from app.models.hte_supervisor_company import HTESupervisorCompany as Link
 from app.models.user import User, UserRole
+from app.services import emailjs_delivery
 
 router = APIRouter(tags=["Company supervisors"])
 company_path = "/companies/{company_id}/supervisors"
@@ -90,12 +91,29 @@ def commit(db):
         raise HTTPException(409, "The account or company access changed. Refresh and try again.") from exc
 
 
-def send_invitation(email, company_name, token):
+def send_invitation(db, email, company_name, token):
     try:
-        origin = urlsplit(settings.PASSWORD_RESET_URL or "")
-        if not email_is_configured() or origin.scheme not in {"http", "https"} or not origin.hostname:
+        origin = urlsplit(settings.COMPANY_INVITATION_URL or settings.PASSWORD_RESET_URL or "")
+        if origin.scheme not in {"http", "https"} or not origin.hostname or origin.username or origin.password:
             return False
         action_url = urlunsplit((origin.scheme, origin.netloc, "/accept-company-invitation", "", ""))
+        template_id = settings.EMAILJS_COMPANY_INVITATION_TEMPLATE_ID
+        if template_id:
+            if origin.scheme != "https" or template_id == settings.EMAILJS_OTP_TEMPLATE_ID:
+                return False
+            try:
+                emailjs_delivery.send_template(db, template_id, {
+                    "to_email": email,
+                    "company_name": company_name,
+                    "invitation_url": _link_with_token(action_url, token, token_in_fragment=True),
+                    "expires_hours": int(invitation_lifetime.total_seconds() / 3600),
+                }, user_agent="AIMS/1.0 (company-invitation backend)")
+            finally:
+                # The invitation is already saved. Persist provider pacing even on delivery failure.
+                db.commit()
+            return True
+        if not email_is_configured():
+            return False
         send_action_email(email, "Your AIMS Company Supervisor invitation",
             f"You have been invited to supervise interns for {company_name}. "
             "Open this link within 48 hours to set your password and activate your account.",
@@ -114,7 +132,7 @@ def issue(db, row, company_name, actor, action):
     audit(db, row.company_id, actor, action, row.email)
     email = row.email
     commit(db)
-    return {"status": "invited", "email_sent": send_invitation(email, company_name, token)}
+    return {"status": "invited", "email_sent": send_invitation(db, email, company_name, token)}
 
 
 @router.get(company_path)

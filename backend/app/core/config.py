@@ -156,6 +156,8 @@ class Settings(BaseSettings):
 
     EMAILJS_SERVICE_ID: str = ""
     EMAILJS_OTP_TEMPLATE_ID: str = ""
+    EMAILJS_COMPANY_INVITATION_TEMPLATE_ID: str = ""
+    COMPANY_INVITATION_URL: Optional[str] = None
     EMAILJS_PUBLIC_KEY: str = ""
     EMAILJS_PRIVATE_KEY: Optional[str] = None
 

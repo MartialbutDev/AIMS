@@ -1,20 +1,19 @@
 """Backend-owned OTP lifecycle. EmailJS is only the delivery transport."""
 import hashlib
 import hmac
-import json
 import logging
 import secrets
-import time
-import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
-from sqlalchemy import text, func
+from sqlalchemy import func
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.security import get_password_hash, verify_password
 from app.models.password_reset import PasswordResetChallenge as Challenge, PasswordResetLimit as Limit, PasswordResetRevocation
 from app.models.user import User
+from app.services import emailjs_delivery
+from app.services.emailjs_delivery import lock
 
 logger = logging.getLogger(__name__)
 EXPIRY_MINUTES = 10
@@ -37,14 +36,7 @@ def fingerprint(user):
 
 
 def configured():
-    return bool(settings.EMAILJS_SERVICE_ID and settings.EMAILJS_OTP_TEMPLATE_ID and settings.EMAILJS_PUBLIC_KEY)
-
-
-def lock(db, key):
-    # Transaction locks also serialize the first insert, across API workers.
-    if db.bind.dialect.name == 'postgresql':
-        number = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], 'big', signed=True)
-        db.execute(text('SELECT pg_advisory_xact_lock(:key)'), {'key': number})
+    return emailjs_delivery.configured(settings.EMAILJS_OTP_TEMPLATE_ID)
 
 
 def rate_limit(db, bucket, maximum, seconds):
@@ -65,26 +57,11 @@ def rate_limit(db, bucket, maximum, seconds):
 
 
 def send_code(db, email, otp):
-    # EmailJS permits one request/second. Share the spacing across API workers.
-    key = digest('limit', 'emailjs-send')
-    lock(db, key)
-    row = db.query(Limit).filter_by(key=key).with_for_update().first()
-    if row is not None:
-        delay = 1.05 - (utcnow()-row.last_at).total_seconds()
-        if delay > 0: time.sleep(min(delay, 1.05))
-    else:
-        row = Limit(key=key, window_started_at=utcnow(), last_at=utcnow(), count=0); db.add(row)
-    row.last_at = utcnow()
-    payload = {'service_id': settings.EMAILJS_SERVICE_ID, 'template_id': settings.EMAILJS_OTP_TEMPLATE_ID,
-               'user_id': settings.EMAILJS_PUBLIC_KEY,
-               'template_params': {'to_email': email, 'otp': otp, 'expires_minutes': EXPIRY_MINUTES}}
-    if settings.EMAILJS_PRIVATE_KEY: payload['accessToken'] = settings.EMAILJS_PRIVATE_KEY
-    req = urllib.request.Request('https://api.emailjs.com/api/v1.0/email/send', data=json.dumps(payload).encode(),
-                headers={'Content-Type': 'application/json', 'Accept': 'application/json',
-                         'User-Agent': 'AIMS/1.0 (password-reset backend)'}, method='POST')
-    # Never log response bodies, codes, email addresses, credentials or grants.
-    with urllib.request.urlopen(req, timeout=8) as response:
-        if response.status != 200: raise RuntimeError('Email provider did not accept the request')
+    emailjs_delivery.send_template(
+        db, settings.EMAILJS_OTP_TEMPLATE_ID,
+        {'to_email': email, 'otp': otp, 'expires_minutes': EXPIRY_MINUTES},
+        user_agent='AIMS/1.0 (password-reset backend)',
+    )
 
 
 def request_code(db, email, client_ip, schedule):
@@ -128,7 +105,7 @@ def deliver_code(challenge_id, email, code):
         row = db.query(Challenge).filter_by(id=challenge_id).with_for_update().first()
         if not row or row.state != 'pending' or utcnow() >= row.expires_at: return
         if email:
-            lock(db, digest('limit', 'emailjs-send'))
+            emailjs_delivery.transport_lock(db)
             if utcnow() >= row.expires_at:
                 row.state = 'expired'; row.otp_digest = None; db.commit(); return
             try:

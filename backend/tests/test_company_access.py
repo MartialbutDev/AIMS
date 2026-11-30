@@ -231,6 +231,24 @@ class CompanySupervisorInvitationTests(unittest.TestCase):
         self.assertTrue(_link_with_token(args[3], args[4], **kwargs).endswith('#token=' + args[4]))
         return args[4]
 
+    def test_company_invitation_uses_independent_emailjs_template(self):
+        with patch.object(company_supervisors.settings, 'COMPANY_INVITATION_URL', 'https://aims.example.test'), \
+             patch.object(company_supervisors.settings, 'EMAILJS_COMPANY_INVITATION_TEMPLATE_ID', 'template_company_fixture'), \
+             patch.object(company_supervisors.settings, 'EMAILJS_OTP_TEMPLATE_ID', 'template_otp_fixture'), \
+             patch.object(company_supervisors.emailjs_delivery, 'send_template') as send:
+            response = self.invite()
+            self.assertEqual(response.json(), {'status': 'invited', 'email_sent': True})
+            self.mail.assert_not_called()
+            _, template, params = send.call_args.args
+            self.assertEqual(template, 'template_company_fixture')
+            self.assertEqual(params['to_email'], self.email)
+            self.assertEqual(params['company_name'], 'Partner Company')
+            self.assertEqual(params['expires_hours'], 48)
+            self.assertTrue(params['invitation_url'].startswith('https://aims.example.test/accept-company-invitation#token='))
+            token = params['invitation_url'].split('#token=', 1)[1]
+            self.assertNotIn(token, response.text)
+            self.assertEqual(self.accept(token).status_code, 200)
+
     def test_invite_accept_sign_in_and_revoke(self):
         response = self.invite()
         self.assertEqual(response.json(), {'status': 'invited', 'email_sent': True})
