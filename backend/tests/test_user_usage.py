@@ -96,7 +96,7 @@ class UsageStatisticsTests(unittest.TestCase):
         response = self.client.get("/analytics/usage")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["active_users"], 1)
-        self.assertEqual(len(response.json()["roles"]), 6)
+        self.assertEqual({entry["role"] for entry in response.json()["roles"]}, {role.value for role in UserRole})
 
     def test_unavailable_tracking_returns_an_error_instead_of_zero_counts(self):
         UserUsageActivity.__table__.drop(self.db.get_bind())

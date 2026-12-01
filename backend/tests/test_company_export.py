@@ -63,13 +63,13 @@ class CompanyExportTests(unittest.TestCase):
         self.assertEqual(sheet.freeze_panes, "A3")
         self.assertEqual(sheet.auto_filter.ref, "A2:I4")
 
-    def test_only_company_managers_can_export(self):
-        for role in (UserRole.STUDENT, UserRole.COORDINATOR, UserRole.DEAN, UserRole.HTE_SUPERVISOR):
+    def test_only_career_center_can_export(self):
+        for role in (UserRole.STUDENT, UserRole.COORDINATOR, UserRole.DEAN, UserRole.HTE_SUPERVISOR, UserRole.ADMIN):
             with self.subTest(role=role):
                 self.override_actor(role)
                 response = self.client.post("/companies/export", json={"company_ids": ["first"]})
                 self.assertEqual(response.status_code, 403)
-        self.override_actor(UserRole.ADMIN)
+        self.override_actor(UserRole.CAREER_CENTER)
         self.assertEqual(self.client.post("/companies/export", json={"company_ids": ["first"]}).status_code, 200)
 
     def test_empty_or_stale_selection_is_not_exported(self):

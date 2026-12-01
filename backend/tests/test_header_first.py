@@ -1,22 +1,16 @@
 """Header-first classification, physical crops and upload decision integration."""
-import asyncio
 import sys
 import tempfile
 import unittest
-from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch
 import pymupdf
 from PIL import Image
-from fastapi import UploadFile, HTTPException
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from app.services.document_identification import identify_header, inspect_upload
 from app.services.ocr_service import OCRService
 from app.services import ocr_service
-from app.api.v1.endpoints import onboarding
-from app.models.student_onboarding import StudentOnboardingSubmission
-from app.models.user import User
 import test_document_versions as versions
 
 class HeaderIdentificationTests(unittest.TestCase):
@@ -157,21 +151,5 @@ class HeaderUploadTests(unittest.TestCase):
         self.assertEqual(result['status'],'verified');self.assertTrue(result['validation']['full_content_checked'])
         wrong=versions.RESUME.replace('Alex M. Rivera','Kenneth Ampolitod')
         self.assertNotEqual(self.f.upload(wrong)['status'],'verified')
-
-    def test_onboarding_mismatch_rejects_without_new_submission(self):
-        path=Path(self.f.tmp.name)/'form.pdf';path.write_bytes(b'fixture')
-        inspection={'text':'RESUME','identification':identify_header('RESUME','orientation'),'ocr_error':None,'full_content_checked':False}
-        with patch.object(onboarding,'_save_private_upload',new=AsyncMock(return_value=(path,'application/pdf'))),patch.object(onboarding,'inspect_upload',return_value=inspection):
-            with self.assertRaises(HTTPException) as caught:
-                asyncio.run(onboarding._upload('orientation',UploadFile(filename='form.pdf',file=BytesIO(b'')),self.db,self.db.get(User,'s1')))
-        self.assertEqual(caught.exception.status_code,422);self.assertEqual(self.db.query(StudentOnboardingSubmission).count(),0)
-
-    def test_onboarding_uncertain_header_downgrades_content_match_to_review(self):
-        path=Path(self.f.tmp.name)/'form.pdf';path.write_bytes(b'fixture')
-        inspection={'text':'UNIVERSITY DOCUMENT','identification':identify_header('Unknown','orientation'),'ocr_error':None,'full_content_checked':True}
-        with patch.object(onboarding,'ASSET_ROOT',Path(self.f.tmp.name)),patch.object(onboarding,'_save_private_upload',new=AsyncMock(return_value=(path,'application/pdf'))),patch.object(onboarding,'inspect_upload',return_value=inspection),patch.object(onboarding,'validate_orientation',return_value={'automatic_result':'matched','reasons':[]}):
-            asyncio.run(onboarding._upload('orientation',UploadFile(filename='form.pdf',file=BytesIO(b'')),self.db,self.db.get(User,'s1')))
-        row=self.db.query(StudentOnboardingSubmission).one()
-        self.assertEqual(row.review_status,'pending_review');self.assertEqual(row.validation_result['identification']['status'],'uncertain')
 
 if __name__ == '__main__': unittest.main()

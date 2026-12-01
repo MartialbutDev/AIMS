@@ -83,11 +83,16 @@ class FeatureCompletionTests(unittest.TestCase):
         for value in ['interview','accepted']:
             result=self.client.put('/applications/a1',json={'status':value});self.assertEqual(result.status_code,200,result.text)
         self.assertEqual(self.db.query(InternshipDeployment).count(),1)
-        self.assertEqual(self.client.put('/applications/a1',json={'status':'rejected'}).status_code,409)
+        self.assertEqual(self.client.put('/applications/a1', json={
+            'status': 'rejected', 'feedback': 'No internship slots remain.',
+        }).status_code, 409)
         self.assertEqual(self.db.query(InternshipDeployment).count(),1)
     def test_company_reject_and_invalid_transitions(self):
         self.actor=self.supervisor
-        self.assertEqual(self.client.put('/applications/a1',json={'status':'rejected'}).status_code,200)
+        self.assertEqual(self.client.put('/applications/a1', json={'status': 'rejected'}).status_code, 422)
+        self.assertEqual(self.client.put('/applications/a1', json={
+            'status': 'rejected', 'feedback': 'No internship slots remain.',
+        }).status_code, 200)
         self.assertEqual(self.client.put('/applications/a1',json={'status':'accepted'}).status_code,409)
         self.assertEqual(self.db.query(InternshipDeployment).count(),0)
     def test_company_cannot_review_other_company_or_student(self):

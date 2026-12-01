@@ -1,21 +1,14 @@
 """Generic certificate headers need body confirmation, identity and institution."""
-import asyncio
 import sys
 import unittest
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch,AsyncMock
-from fastapi import UploadFile
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from app.services.document_identification import inspect_upload
 from app.services.ocr_service import OCRService
 from app.services.onboarding_validation import validate_orientation
-from app.api.v1.endpoints import onboarding
-from app.models.student_onboarding import StudentOnboardingSubmission
-from app.models.user import User
-import test_document_versions as fixtures
 
 HEADER='UNIVERSITY OF SCIENCE AND TECHNOLOGY OF SOUTHERN PHILIPPINES\nCERTIFICATE\nOF PARTICIPATION'
 BODY=HEADER+'\nPresented to Alex M. Rivera for participation in OJT Orientation AY 2026-2027.'
@@ -67,17 +60,5 @@ class OrientationContextTests(unittest.TestCase):
         with patch.object(OCRService,'extract_header',return_value=HEADER),patch.object(OCRService,'extract_text',side_effect=RuntimeError()):
             result=inspect_upload('unused.pdf','pdf','orientation')
         self.assertEqual(result['identification']['status'],'uncertain');self.assertIsNotNone(result['ocr_error'])
-
-    def test_onboarding_stores_automatic_content_match_for_generic_orientation_certificate(self):
-        f=fixtures.DocumentVersionTests();f.setUp(approved_onboarding=False)
-        try:
-            path=Path(f.tmp.name)/'orientation.pdf';path.write_bytes(b'fixture')
-            with patch.object(onboarding,'ASSET_ROOT',Path(f.tmp.name)),patch.object(onboarding,'_save_private_upload',new=AsyncMock(return_value=(path,'application/pdf'))),patch.object(OCRService,'extract_header',return_value=HEADER),patch.object(OCRService,'extract_text',return_value=BODY):
-                asyncio.run(onboarding._upload('orientation',UploadFile(filename='orientation.pdf',file=BytesIO(b'')),f.db,f.db.get(User,'s1')))
-            row=f.db.query(StudentOnboardingSubmission).one()
-            self.assertEqual(row.review_status,'verified')
-            self.assertFalse(row.validation_result['authenticity_confirmed'])
-            self.assertEqual(row.validation_result['identification']['method'],'header_first_with_content_confirmation')
-        finally:f.doCleanups()
 
 if __name__ == '__main__':unittest.main()

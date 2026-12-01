@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 import re
 from typing import Any
+from app.services.student_document_feedback import WRONG_OWNER_DECISION
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / 'app/services/document_service.py').read_text(encoding='utf-8')
@@ -14,7 +15,7 @@ klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == '
 methods = [n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name in {'_name_match_bonus','_can_auto_verify','_determine_status','_identity_decision'}]
 service_class = ast.ClassDef(name='DocumentService', bases=[], keywords=[], body=[ast.Assign(targets=[ast.Name(id='AUTO_VERIFY_TYPES',ctx=ast.Store())],value=ast.Set(elts=[ast.Constant(value=v) for v in ['resume','application_letter','internship_plan']]))]+methods, decorator_list=[])
 module = ast.fix_missing_locations(ast.Module(body=functions+[service_class],type_ignores=[]))
-namespace = {'re':re,'VERIFY_THRESHOLD':80}
+namespace = {'re':re,'VERIFY_THRESHOLD':80,'WRONG_OWNER_DECISION':WRONG_OWNER_DECISION}
 exec(compile(module, '<isolated_document_service>', 'exec'),namespace)
 Service=namespace['DocumentService']
 

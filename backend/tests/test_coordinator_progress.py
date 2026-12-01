@@ -69,7 +69,7 @@ class CoordinatorProgressTests(unittest.TestCase):
         self.assertEqual(self.dashboard('c2')['progress']['months'],[{'month':'2026-07','started_students':1,'approved_completions':0}])
 
     def test_current_term_controls_chart(self):
-        self.db.add(Assignment(id='second-term',student_id='s3',coordinator_id='c1',academic_year='2026-2027',semester='2'))
+        self.db.add(Assignment(id='second-term',student_id='s3',coordinator_id='c1',academic_year='2026-2027',semester='2',roster_program='BSIT'))
         self.db.commit()
         self.placement('second-term-dep','s3',semester='2')
         with patch.object(reporting_scope,'get_current_academic_term',return_value=('2026-2027','2')):

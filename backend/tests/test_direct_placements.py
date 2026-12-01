@@ -239,7 +239,13 @@ class DirectPlacementTests(unittest.TestCase):
 
     def test_company_rejection_closes_proposal_without_deployment(self):
         p=self.propose().json();p=self.decision(p['id']).json();self.as_user('hte',UserRole.HTE_SUPERVISOR)
-        self.assertEqual(self.client.put('/applications/'+p['application_id'],json={'status':'rejected'}).status_code,200)
+        path = '/applications/' + p['application_id']
+        self.assertEqual(self.client.put(path, json={'status': 'rejected'}).status_code, 422)
+        self.db.refresh(self.db.get(Placement, p['id']))
+        self.assertNotEqual(self.db.get(Placement, p['id']).status, 'rejected')
+        self.assertEqual(self.client.put(path, json={
+            'status': 'rejected', 'feedback': 'No internship slots remain.',
+        }).status_code, 200)
         self.assertEqual(self.db.query(Placement).one().status,'rejected');self.assertEqual(self.db.query(InternshipDeployment).count(),0)
 
     def test_backdated_deployment_before_acknowledgement_is_rejected(self):

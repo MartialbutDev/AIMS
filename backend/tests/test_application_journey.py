@@ -1,6 +1,7 @@
 """Guided student application stages use the existing approval rules."""
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
+from app.services.deployment_service import manila_today
 import test_direct_placements as fixtures
 from app.models.application import Application, ApplicationStatus
 from app.models.document import Document, DocumentType
@@ -76,6 +77,14 @@ class ApplicationJourneyTests(unittest.TestCase):
         self.f.documents()
         self.assertEqual(self.detail()['stage'], 'deployment_approval')
         deployment.status = DeploymentStatus.DEPLOYED
+        self.db.commit()
+        self.assertEqual(self.detail()['stage'], 'start_scheduled')
+        deployment.confirmed_by = 'c1'
+        deployment.confirmed_at = datetime(2026, 8, 1)
+        deployment.deployment_date = manila_today() + timedelta(days=1)
+        self.db.commit()
+        self.assertEqual(self.detail()['stage'], 'start_scheduled')
+        deployment.deployment_date = manila_today()
         self.db.commit()
         self.assertEqual(self.detail()['stage'], 'deployed')
         deployment.status = DeploymentStatus.COMPLETED
