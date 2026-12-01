@@ -1,5 +1,6 @@
 // app/(student)/applications/new.tsx
 import { useIsFocused } from "@react-navigation/native";
+import { StudentCompanyCard, studentCompanyGrid } from '../../../src/components/StudentCompanyCard'
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -45,6 +46,12 @@ interface Document {
   created_at: string;
 }
 
+type AttachmentType = "resume" | "application_letter";
+
+function isApprovedAttachment(doc: Document, type: AttachmentType) {
+  return doc.type === type && doc.is_current_approved && doc.verification_status === "verified";
+}
+
 const intakeLabel = (intake?: Company['intake']) => ({
   accepting: 'Accepting interns', closed: 'Not accepting interns', full: 'Capacity reached',
   moa_expired: 'Applications paused — MOA renewal required',
@@ -83,8 +90,10 @@ export default function NewApplicationScreen() {
   const [companyOpen, setCompanyOpen] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<ActionResult | null>(null);
   const [reviewVisible, setReviewVisible] = useState(false);
-  const [expandedDocument, setExpandedDocument] = useState<"resume" | "application_letter" | null>(null);
+  const [expandedDocument, setExpandedDocument] = useState<AttachmentType | null>(null);
   const submissionGuard = useRef(false);
+  const openingUpload = useRef(false);
+  const documentRequest = useRef(0);
   const [eligibility, setEligibility] = useState<{ allowed: boolean; reason: string | null } | null>(null);
   const [checkingEligibility, setCheckingEligibility] = useState(true);
   const [eligibilityRevision, setEligibilityRevision] = useState(0);
@@ -126,22 +135,29 @@ export default function NewApplicationScreen() {
   }, []);
 
   const fetchDocuments = useCallback(async () => {
+    const request = ++documentRequest.current;
     try {
       setLoadingDocs(true);
       setDocumentsUnavailable(false);
       const response = await api.get("/documents/?current_term_only=true");
+      if (request !== documentRequest.current) return;
       const normalized = toArray<any>(response.data).map(normalizeDoc);
       setDocuments(normalized);
-      setSelectedResume(current => normalized.find(doc => doc.id === current?.id && doc.is_current_approved) ?? null);
-      setSelectedLetter(current => normalized.find(doc => doc.id === current?.id && doc.is_current_approved) ?? null);
+      setSelectedResume(current => normalized.find(doc => doc.id === current?.id && isApprovedAttachment(doc, "resume")) ?? null);
+      setSelectedLetter(current => normalized.find(doc => doc.id === current?.id && isApprovedAttachment(doc, "application_letter")) ?? null);
     } catch {
-      setDocumentsUnavailable(true);
+      if (request === documentRequest.current) setDocumentsUnavailable(true);
     } finally {
-      setLoadingDocs(false);
+      if (request === documentRequest.current) setLoadingDocs(false);
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void fetchCompanies(); void fetchDocuments(); }, [fetchCompanies, fetchDocuments]));
+  useFocusEffect(useCallback(() => {
+    openingUpload.current = false;
+    void fetchCompanies();
+    void fetchDocuments();
+    return () => { documentRequest.current += 1; };
+  }, [fetchCompanies, fetchDocuments]));
 
   function openCompany(companyId: string) {
     if (companyId !== selectedCompany) {
@@ -174,51 +190,79 @@ export default function NewApplicationScreen() {
     setCompanyOpen(false);
   }
 
-  function renderDocumentPicker(type: "resume" | "application_letter") {
+  function openAttachmentUpload(type: AttachmentType) {
+    if (openingUpload.current) return;
+    openingUpload.current = true;
+    Keyboard.dismiss();
+    setExpandedDocument(null);
+    router.push({ pathname: "/(student)/documents/upload", params: { type, returnTo: "application-draft" } });
+  }
+
+  function renderDocumentPicker(type: AttachmentType) {
     const isResume = type === "resume";
     const label = isResume ? "Résumé / CV" : "Application Letter";
     const selected = isResume ? selectedResume : selectedLetter;
     const setSelected = isResume ? setSelectedResume : setSelectedLetter;
-    const approved = documents.filter(doc => doc.type === type && doc.is_current_approved && doc.verification_status === "verified");
+    const approved = documents.filter(doc => isApprovedAttachment(doc, type));
     const pending = documents.some(doc => doc.type === type && doc.verification_status === "pending");
+    const rejected = documents.some(doc => doc.type === type && doc.verification_status === "rejected");
     const expanded = expandedDocument === type;
+    const status = selected ? "Attached" : approved.length ? "Approved file available" : pending ? "Pending review" : rejected ? "Rejected" : "No approved file";
+    const attachment = selected ?? (approved.length === 1 ? approved[0] : null);
+    const statusIcon = selected ? "checkmark-circle-outline" : approved.length ? "document-text-outline"
+      : pending ? "time-outline" : rejected ? "alert-circle-outline" : "cloud-upload-outline";
+    const chooseFile = (doc: Document) => { setSelected(doc); setExpandedDocument(null); };
 
-    return <View style={styles.documentField}>
-      <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>{label}{isResume ? " *" : ""}</Text>
-      {approved.length > 0 ? <>
+    return <View style={[styles.attachmentCard, { borderColor: selected ? colors.accent : colors.border, backgroundColor: colors.surfaceSecondary }]}>
+      <View style={styles.attachmentHeader}>
+        <View style={[styles.attachmentIcon, { backgroundColor: colors.accentMuted }]}>
+          <Ionicons name={statusIcon} size={20} color={colors.accent} />
+        </View>
+        <View style={[styles.flexText, styles.documentField]}>
+          <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>{label}</Text>
+          <Text style={{ color: colors.textSecondary }}>{isResume ? "Required" : "Optional"}</Text>
+        </View>
+      </View>
+      <Text accessibilityLiveRegion="polite" style={[styles.attachmentStatus, { color: selected ? colors.accent : colors.textPrimary }]}>{status}</Text>
+      {attachment && <Text style={{ color: colors.textSecondary }}>{attachment.original_filename || attachment.description || label}</Text>}
+      {approved.length === 1 && !selected && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Use this file for ${label}`}
+        onPress={() => chooseFile(approved[0])} style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}>
+        <Ionicons name="checkmark-outline" size={18} color={colors.accent} />
+        <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>Use this file</Text>
+      </TouchableOpacity>}
+      {approved.length > 1 && <>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           accessibilityLabel={`Select approved ${label}`}
           onPress={() => setExpandedDocument(expanded ? null : type)}
-          style={[styles.picker, { borderColor: colors.border }]}
+          style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}
         >
-          <Text style={[styles.flexText, { color: colors.textPrimary }]}>{selected ? selected.original_filename || selected.description || label : "Choose an approved file"}</Text>
-          <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.textSecondary} />
+          <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.accent} />
+          <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>{selected ? "Change file" : "Choose an approved file"}</Text>
         </TouchableOpacity>
         {expanded && <View style={styles.options}>
           {approved.map(doc => <TouchableOpacity
             key={doc.id}
             accessibilityRole="button"
             accessibilityState={{ selected: doc.id === selected?.id }}
-            onPress={() => { setSelected(doc); setExpandedDocument(null); }}
+            onPress={() => chooseFile(doc)}
             style={[styles.picker, { borderColor: colors.border }]}
           >
             <Text style={[styles.flexText, { color: colors.textPrimary }]}>{doc.original_filename || doc.description || label}</Text>
             {doc.id === selected?.id && <Ionicons name="checkmark" size={18} color={colors.accent} />}
           </TouchableOpacity>)}
         </View>}
-        {!isResume && selected && <TouchableOpacity accessibilityRole="button" onPress={() => { setSelected(null); setExpandedDocument(null); }} style={styles.textButton}>
-          <Text style={{ color: colors.accent }}>Remove attachment</Text>
-        </TouchableOpacity>}
-      </> : <>
-        <Text style={{ color: colors.textSecondary }}>{pending ? "Awaiting document approval." : "No approved file yet."}</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={() => {
-          Keyboard.dismiss();
-          setExpandedDocument(null);
-          router.push({ pathname: "/(student)/documents/upload", params: { type } });
-        }} style={styles.textButton}>
-          <Text style={{ color: colors.accent }}>{pending ? "Open upload options" : `Upload ${label}`}</Text>
+      </>}
+      {!isResume && selected && <TouchableOpacity accessibilityRole="button" onPress={() => { setSelected(null); setExpandedDocument(null); }} style={styles.textButton}>
+        <Text style={{ color: colors.accent }}>Remove attachment</Text>
+      </TouchableOpacity>}
+      {!approved.length && <>
+        {(pending || rejected) && <Text style={{ color: colors.textSecondary }}>{pending ? "You can use this file once it’s approved." : "Upload a corrected copy for review."}</Text>}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Upload ${label}`}
+          onPress={() => openAttachmentUpload(type)} style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}>
+          <Ionicons name="cloud-upload-outline" size={18} color={colors.accent} />
+          <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>{pending || rejected ? "Upload another file" : isResume ? "Upload résumé" : "Upload application letter"}</Text>
         </TouchableOpacity>
       </>}
     </View>;
@@ -295,7 +339,7 @@ export default function NewApplicationScreen() {
   const reviewRows = [
     ["Position", position],
     ["Résumé / CV", selectedResume?.original_filename || selectedResume?.description || "Approved résumé"],
-    ...(selectedLetter ? [["Application Letter", selectedLetter.original_filename || selectedLetter.description || "Approved application letter"]] : []),
+    ["Application Letter", selectedLetter ? selectedLetter.original_filename || selectedLetter.description || "Approved application letter" : "Not attached"],
   ];
 
   // -------- render --------
@@ -307,22 +351,7 @@ export default function NewApplicationScreen() {
         backgroundColor={colors.background}
       />
 
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons
-            name="arrow-back-outline"
-            size={24}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-          Find a company
-        </Text>
-        <View style={styles.headerRight} />
-      </View>
+      <FindCompanyHeader onBack={() => router.back()} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -364,17 +393,10 @@ export default function NewApplicationScreen() {
         ) : (
           <View>
             <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Choose a company</Text>
-            <View style={styles.companyGrid}>
+            <View style={studentCompanyGrid}>
               {companies.map(company => (
-                <TouchableOpacity key={company.id} accessibilityRole="button" onPress={() => openCompany(company.id)}
-                  style={[styles.companyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <View style={[styles.companyAvatar, { backgroundColor: colors.surfaceSecondary }]}>
-                    <Text style={[styles.companyInitial, { color: colors.accent }]}>{company.name.charAt(0)}</Text>
-                  </View>
-                  <Text style={[styles.companyName, { color: colors.textPrimary }]}>{company.name}</Text>
-                  {!!company.industry && <Text style={[styles.companyIndustry, { color: colors.textSecondary }]}>{company.industry}</Text>}
-                  <Text style={[styles.availability, { color: colors.textSecondary }]}>{intakeText(company)}</Text>
-                </TouchableOpacity>
+                <StudentCompanyCard key={company.id} name={company.name} industry={company.industry}
+                  availability={intakeText(company)} onOpen={() => openCompany(company.id)} />
               ))}
             </View>
           </View>
@@ -412,6 +434,7 @@ export default function NewApplicationScreen() {
                       placeholder="e.g., Software Engineering Intern" placeholderTextColor={colors.textSecondary}
                       maxLength={255} value={position} onChangeText={setPosition} />
                   </View>
+                  <Text accessibilityRole="header" style={[styles.fieldLabel, { color: colors.textPrimary }]}>Application documents</Text>
                   {loadingDocs ? <ActivityIndicator accessibilityLabel="Loading documents" color={colors.accent} /> : documentsUnavailable ?
                     <TouchableOpacity accessibilityRole="button" onPress={() => void fetchDocuments()} style={styles.textButton}>
                       <Text style={{ color: colors.accent }}>Retry loading documents</Text>
@@ -421,6 +444,8 @@ export default function NewApplicationScreen() {
                     </>}
                 </>}
               </>}
+            </ScrollView>
+            {(selectedCompanyData?.intake?.can_apply || reviewVisible) && <View style={[styles.modalFooter, { borderColor: colors.border }]}>
               {selectedCompanyData?.intake?.can_apply && <>
                 {!!disabledReason && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{disabledReason}</Text>}
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canSubmit, busy: loading }} disabled={!canSubmit}
@@ -434,12 +459,23 @@ export default function NewApplicationScreen() {
               {reviewVisible && <TouchableOpacity accessibilityRole="button" disabled={loading} onPress={() => setReviewVisible(false)} style={styles.textButton}>
                 <Text style={{ color: colors.accent }}>Edit details</Text>
               </TouchableOpacity>}
-            </ScrollView>
+            </View>}
           </View>
         </KeyboardAvoidingView>}
       </Modal>
     </View>
   );
+}
+
+export function FindCompanyHeader({ onBack }: { onBack: () => void }) {
+  const { colors } = useTheme();
+  return <View style={styles.header}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.backButton}>
+      <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
+    </TouchableOpacity>
+    <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.textPrimary }]}>Find a company</Text>
+    <View style={styles.headerRight} />
+  </View>;
 }
 
 const styles = StyleSheet.create({
@@ -472,27 +508,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   sectionLabel: { fontSize: 16, fontWeight: "600", marginBottom: 12 },
-  companyGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
-  companyCard: {
-    width: "48%",
-    borderRadius: 12,
-    padding: 14,
-    alignItems: "center",
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  companyAvatar: { width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center", marginBottom: 8 },
-  companyInitial: { fontSize: 18, fontWeight: "700" },
-  companyName: { fontSize: 14, fontWeight: "600", textAlign: "center" },
-  companyIndustry: { fontSize: 12, marginTop: 2, textAlign: "center" },
-  availability: { fontSize: 12, marginTop: 8, textAlign: "center" },
+
   modalOverlay: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 16, backgroundColor: "#00000088" },
   modalPanel: { width: "100%", maxWidth: 520, maxHeight: "100%", borderRadius: 18, borderWidth: 1, overflow: "hidden" },
   modalHeader: { flexDirection: "row", alignItems: "flex-start", gap: 8, borderBottomWidth: 1, padding: 16 },
   modalTitle: { fontSize: 21, fontWeight: "700", marginBottom: 4 },
   modalContent: { padding: 16, gap: 16 },
+  modalFooter: { padding: 12, gap: 8, borderTopWidth: 1 },
   closeButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   documentField: { gap: 6 },
+  attachmentCard: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 },
+  attachmentHeader: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  attachmentIcon: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  attachmentStatus: { fontSize: 14, fontWeight: "600" },
+  attachmentButton: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, padding: 10, borderRadius: 10 },
+  attachmentButtonText: { flex: 1, fontWeight: "700" },
   fieldLabel: { fontSize: 15, fontWeight: "600" },
   flexText: { flex: 1, minWidth: 0 },
   input: { borderRadius: 10, padding: 12, fontSize: 15, borderWidth: 1, minHeight: 48 },

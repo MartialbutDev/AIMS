@@ -31,17 +31,26 @@ api.interceptors.request.use(
   }
 );
 
+// A delayed response from another screen must not dismiss the public guest view.
+const guestPreviews = new Set<symbol>();
+
+export function keepGuestPreviewOpen() {
+  const preview = Symbol();
+  guestPreviews.add(preview);
+  return () => { guestPreviews.delete(preview); };
+}
+
 // Response interceptor - Handle 401 errors
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && guestPreviews.size === 0) {
       // Token expired or invalid - clear storage and redirect to login
       try {
         await SecureStore.deleteItemAsync('access_token');
         await SecureStore.deleteItemAsync('user');
         // Navigate to login
-        router.replace('/(auth)/login');
+        if (guestPreviews.size === 0) router.replace('/(auth)/login');
       } catch (e) {
         console.error('Error clearing session:', e);
       }

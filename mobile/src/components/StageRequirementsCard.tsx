@@ -6,7 +6,7 @@ import api from '../services/api'
 import { useTheme } from '../context/ThemeContext'
 import { approvedInternship, loadRequirementInput, requirementsForStage, type RequirementPlan } from '../utils/stageRequirements'
 
-export function StageRequirementsCard() {
+export function StageRequirementsCard({ onSignInRequired }: { onSignInRequired?: () => void } = {}) {
   const { colors, isDark } = useTheme()
   const { width, fontScale } = useWindowDimensions()
   const cardWidth = Math.max(0, Math.min(520, width - (width < 360 ? 32 : 40)))
@@ -14,6 +14,7 @@ export function StageRequirementsCard() {
   const [result, setResult] = useState<{ revision: number; plan: RequirementPlan | null; approved?: ReturnType<typeof approvedInternship>; error: boolean } | null>(null)
   const plan = result?.plan || null, error = result?.revision === revision && result.error
   useFocusEffect(useCallback(() => {
+    if (onSignInRequired) return
     let active = true
     const controller = new AbortController()
     setLoading(true)
@@ -24,7 +25,7 @@ export function StageRequirementsCard() {
     const timer = setInterval(() => { if (AppState.currentState === 'active') setRevision(value => value + 1) }, 60000)
     const listener = AppState.addEventListener('change', state => { if (state === 'active') setRevision(value => value + 1) })
     return () => { active = false; controller.abort(); clearInterval(timer); listener.remove() }
-  }, [revision]))
+  }, [revision, onSignInRequired]))
   function open() {
     if (!plan) return
     const action = plan.action
@@ -34,6 +35,13 @@ export function StageRequirementsCard() {
     const path = routes[action.path as keyof typeof routes]
     if (path) router.push(path)
   }
+  if (onSignInRequired) return <View style={[styles.card, { width: cardWidth, backgroundColor: colors.card, borderColor: colors.border, borderTopColor: '#0B0B2F' }]}>
+    <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>Internship requirements</Text>
+    <Text style={[styles.note, { color: colors.textSecondary }]}>Sign in to view your requirements.</Text>
+    <TouchableOpacity accessibilityRole="button" onPress={onSignInRequired} style={[styles.action, { backgroundColor: colors.accent }]}>
+      <Text style={[styles.actionText, { color: colors.onAccent }]}>Sign in</Text>
+    </TouchableOpacity>
+  </View>
   const approved = result?.approved
   if (approved) return <View style={[styles.card, { width: cardWidth, backgroundColor: colors.card, borderColor: colors.border, borderTopColor: '#D9A723' }]}>
     <Ionicons name="ribbon-outline" size={26} color={colors.approved} accessible={false} />

@@ -3,6 +3,7 @@ import { AuthIdentity } from './AuthIdentity'
 import { Icon } from './Icons'
 import { roleDescriptions, roleLabels } from '../types/auth'
 import type { UserRole } from '../types/auth'
+import { AimsPolicyLinks } from '../pages/student/StudentSignupPolicies'
 
 interface RoleLoginProps {
   role: UserRole
@@ -53,6 +54,7 @@ export function RoleLogin({ role, isSigningIn, reauthenticate, onBack, onLogin }
             <button className="citc-sign-in" type="submit" disabled={isSigningIn}><span>{isSigningIn ? 'Signing in…' : `Sign in as ${roleLabels[role]}`}</span><Icon name="arrow" size={19} /></button>
           </form>
           <p className="citc-account-note">{role === 'student' ? <>Use your coordinator-issued account. For your first sign-in, enter your student ID in both fields.</> : 'Use the account assigned to your role. For account access assistance, contact your AIMS administrator.'}</p>
+          <AimsPolicyLinks />
         </div>
         <footer className="citc-auth-footer"><span>© {new Date().getFullYear()} USTP · CITC</span><span>Academic Internship Management System</span></footer>
       </section>

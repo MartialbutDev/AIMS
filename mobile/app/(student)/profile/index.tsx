@@ -60,7 +60,7 @@ interface Document {
   file_path?: string;
 }
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ guest }: { guest?: { back: () => void; signIn: () => void; explain: (action: string) => void; completion: () => void } } = {}) {
   const { colors, isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -85,6 +85,7 @@ export default function ProfileScreen() {
   // Refresh coordinator details whenever the student opens the Profile tab.
   // A request ID prevents a previous screen visit from overwriting fresh data.
   const loadOnboarding = useCallback(async () => {
+    if (guest) return;
     const requestId = ++onboardingRequestRef.current;
     setLoadingOnboarding(true);
     setOnboardingError(false);
@@ -104,7 +105,7 @@ export default function ProfileScreen() {
         setLoadingOnboarding(false);
       }
     }
-  }, []);
+  }, [guest]);
 
   useFocusEffect(
     useCallback(() => {
@@ -130,6 +131,7 @@ export default function ProfileScreen() {
   }, []);
 
   const loadProfile = useCallback(async () => {
+    if (guest) return;
     try {
       setLoading(true);
       
@@ -153,7 +155,7 @@ export default function ProfileScreen() {
     } finally {
       setLoading(false);
     }
-  }, [loadDocuments]);
+  }, [loadDocuments, guest]);
 
   useFocusEffect(useCallback(() => { void loadProfile(); }, [loadProfile]));
 
@@ -573,6 +575,33 @@ export default function ProfileScreen() {
   };
 
   // ✅ Skeleton Loader
+  if (guest) {
+    const sections = [
+      { title: 'Personal Information', text: 'Sign in to view your student details.' },
+      { title: 'Internship coordinator', text: 'Sign in to view your assigned coordinator.' },
+      { title: 'Completion & archive', text: 'Review your internship completion records after signing in.' },
+    ];
+    return <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <AccountHeader title="My profile" onBack={guest.back} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <View style={[styles.avatarSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.avatar, { backgroundColor: colors.primary }]}><Ionicons name="person-outline" size={32} color="#FFFFFF" /></View>
+          <Text style={[styles.studentName, { color: colors.textPrimary }]}>Guest</Text>
+          <View style={styles.actionButtons}><ActionButton title="Sign in" onPress={guest.signIn} /></View>
+        </View>
+        <View style={styles.actionButtons}><ActionButton title="Edit profile" onPress={() => guest.explain('Edit profile')} /></View>
+        {sections.map(section => <View key={section.title} style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{section.title}</Text>
+          <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+            <Text style={{ color: colors.textSecondary }}>{section.text}</Text>
+            {section.title === 'Completion & archive' && <ActionButton title="View completion" onPress={guest.completion} />}
+          </View>
+        </View>)}
+      </ScrollView>
+    </View>;
+  }
+
   if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>

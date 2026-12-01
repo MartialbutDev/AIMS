@@ -30,7 +30,7 @@ import { SkeletonDocumentList } from "../../../src/components/common/Skeleton";
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
@@ -58,6 +58,7 @@ interface Document {
 const TYPE_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   resume: "person-outline",
   application_letter: "mail-outline",
+  orientation: "school-outline",
   waiver: "document-text-outline",
   medical_certificate: "medkit-outline",
   internship_plan: "clipboard-outline",
@@ -113,7 +114,7 @@ const deadlineLabels: Record<string, string> = {
   rejected: 'Needs correction', approval_revoked: 'Needs correction', verified: 'Approved', awaiting_acceptance: 'Awaiting company acceptance',
 };
 
-export default function DocumentsScreen() {
+export default function DocumentsScreen({ guest }: { guest?: { explain: (action: string) => void; applications: () => void; completion: () => void } } = {}) {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const insets = useSafeAreaInsets();
@@ -121,11 +122,12 @@ export default function DocumentsScreen() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [deadlines, setDeadlines] = useState<DocumentDeadline[]>([]);
   const fetchDeadlines = useCallback(async () => {
+    if (guest) return;
     try {
       const response = await api.get<{ items: DocumentDeadline[] }>('/document-deadlines/my');
       setDeadlines(response.data.items);
     } catch { /* Preserve the last verified deadlines if a refresh fails. */ }
-  }, []);
+  }, [guest]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -137,6 +139,7 @@ export default function DocumentsScreen() {
 
   const fetchDocuments = useCallback(async () => {
     try {
+      if (guest) return;
       const response = await api.get("/documents/");
       setDocuments(response.data);
       setHiddenStorageKey(null);
@@ -160,7 +163,7 @@ export default function DocumentsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [guest]);
 
   useFocusEffect(useCallback(() => { void fetchDocuments(); void fetchDeadlines(); }, [fetchDocuments, fetchDeadlines]));
 
@@ -427,13 +430,13 @@ export default function DocumentsScreen() {
         </Text>
         <TouchableOpacity
           style={styles.uploadButton}
-          onPress={() => router.push("/(student)/documents/upload")}
+          onPress={() => guest ? guest.explain('Upload document') : router.push("/(student)/documents/upload")}
         >
           <Ionicons name="add-circle-outline" size={28} color={colors.accent} />
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity accessibilityRole="button" onPress={() => router.push("/(student)/documents/templates" as never)} style={{ marginHorizontal: 20, marginBottom: 14, padding: 16, borderRadius: 14, backgroundColor: isDark ? colors.card : "#0b0b2f", borderWidth: isDark ? 1 : 0, borderColor: colors.border, flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <TouchableOpacity accessibilityRole="button" onPress={() => guest ? guest.explain('Official forms') : router.push("/(student)/documents/templates" as never)} style={{ marginHorizontal: 20, marginBottom: 14, padding: 16, borderRadius: 14, backgroundColor: isDark ? colors.card : "#0b0b2f", borderWidth: isDark ? 1 : 0, borderColor: colors.border, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Ionicons name="download-outline" size={24} color="#ffc629" />
         <View style={{ flex: 1 }}><Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Approved CITC forms</Text><Text style={{ color: "#d4d4e7", fontSize: 12, marginTop: 4 }}>Templates, instructions and submission deadlines</Text></View>
         <Ionicons name="chevron-forward" size={18} color="#ffc629" />
@@ -460,6 +463,7 @@ export default function DocumentsScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700', marginVertical: 10 }}>{section.title}</Text>}
         ListHeaderComponent={<View style={{ gap: 8, marginBottom: 12 }}>
+          {guest && <Text style={{ color: colors.textSecondary }}>Sign in to view or upload your documents.</Text>}
           {!!deadlines.length && <View style={{ padding: 14, gap: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
             <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: '700' }}>Submission deadlines</Text>
             {deadlines.map(item => <View key={item.document_type} style={{ gap: 4 }}>
@@ -472,11 +476,11 @@ export default function DocumentsScreen() {
               </TouchableOpacity>}
             </View>)}
           </View>}
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/applications')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => guest ? guest.applications() : router.push('/(student)/applications')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
             <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Placement and acceptance letters</Text>
             <Text style={{ color: colors.textSecondary, marginTop: 4 }}>View your signed placement letter or check the Acceptance Letter.</Text>
           </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(student)/completion')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => guest ? guest.completion() : router.push('/(student)/completion')} style={{ padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
             <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Certificate of Completion</Text>
             <Text style={{ color: colors.textSecondary, marginTop: 4 }}>View the certificate provided by your company.</Text>
           </TouchableOpacity>
@@ -515,7 +519,7 @@ export default function DocumentsScreen() {
               <TouchableOpacity
                 style={[styles.emptyButton,
                   { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
-                onPress={() => router.push("/(student)/documents/upload")}
+                onPress={() => guest ? guest.explain('Upload document') : router.push("/(student)/documents/upload")}
               >
                 <Text style={[styles.emptyButtonText, isDark && { color: (false ? colors.textSecondary : colors.onAccent) }]}>Upload Now</Text>
               </TouchableOpacity>

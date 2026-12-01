@@ -29,124 +29,54 @@ const guideContents: Record<string, GuideContent> = {
         "content": "1. Get your account from your internship coordinator and change your initial password.\n2. Use that same account on mobile and the student web portal.\n3. Keep passwords and one-time codes private.\n4. Review your profile and active sign-in sessions in account settings."
       },
       {
-        "title": "Orientation and COR first",
-        "icon": "school-outline",
-        "content": "Your coordinator imports your student account. After signing in, prepare your résumé before applying."
+        "title": "Browse before signing in",
+        "icon": "briefcase-outline",
+        "content": "Tap Explore as guest on the sign-in screen to browse companies accepting interns. Sign in after your coordinator imports your student account."
       },
       {
         "title": "Your academic term and next step",
         "icon": "grid-outline",
-        "content": "The dashboard and DTR summary use the configured academic term and required hours. Follow your assigned coordinator and the current checklist. Completion & archive is in Profile, with a shortcut in the dashboard Internship Progress card."
+        "content": "Check the dashboard for your next step. If your program or term looks wrong, contact your coordinator."
       }
     ]
   },
   "2": {
-    "id": "2",
-    "title": "Applying and deployment",
-    "icon": "briefcase-outline",
-    "sections": [
-      {
-        "title": "Prepare and apply",
-        "icon": "document-text-outline",
-        "content": "1. Upload your résumé in Documents.\n2. Use the current approved copy in your application.\n3. Select an available partner company, enter the requested details and submit.\n4. Track status and feedback in Applications."
-      },
-      {
-        "title": "Endorsement before company review",
-        "icon": "send-outline",
-        "content": "For new applications, your coordinator prepares the combined Letter of Intent and Endorsement and sends it after collecting the required paper signatures. Check Applications for status."
-      },
-      {
-        "title": "Acceptance and deployment are separate",
-        "icon": "checkmark-circle-outline",
-        "content": "After the company accepts you, complete your pre-deployment requirements. Your coordinator must verify the Company Acceptance Letter before approving deployment. Attendance and journals open on your confirmed start date."
-      },
-      {
-        "title": "School-arranged placements",
-        "icon": "people-outline",
-        "content": "If you receive a direct-placement proposal, review its company and instructions, then acknowledge or decline through the proposal. It still requires the applicable eligibility, company/MOA and deployment checks. An active deployment prevents another internship application from proceeding."
-      }
-    ]
+    id: "2",
+    title: "Apply to a company",
+    icon: "briefcase-outline",
+    sections: [
+      { title: "Prepare your files", content: "Upload your résumé and application letter in Documents. An approved résumé is required. Attach your approved application letter if you have one." },
+      { title: "Choose a company", content: "Open a company accepting interns, review your attachments, and submit." },
+      { title: "Track the decision", content: "Check Applications for your coordinator’s Letter of Intent and the company’s decision." },
+      { title: "Get ready for deployment", content: "After acceptance, complete the pre-deployment checklist. Your coordinator verifies the company’s Acceptance Letter and approves deployment. Check your confirmed start date and reporting instructions." },
+    ],
   },
   "3": {
-    "id": "3",
-    "title": "Attendance and corrections",
-    "icon": "calendar-outline",
-    "sections": [
-      {
-        "title": "Clock in and clock out",
-        "icon": "time-outline",
-        "content": "1. Confirm that your deployment is active.\n2. Open DTR, take your own clock-in photo and capture your location.\n3. Check the position and reported accuracy before saving. The server records clock times; capture sessions expire after five minutes.\n4. Open the pending entry when your shift ends.\n5. Take a clock-out photo, capture a fresh location and submit once.\n6. The company supervisor confirms or disputes attendance first. Your coordinator then gives final approval. Only company-confirmed and coordinator-approved hours count."
-      },
-      {
-        "title": "Lunch and other breaks",
-        "icon": "pause-circle-outline",
-        "content": "Open today's pending DTR record and tap Start break when you stop working. Tap End break when you return. Breaks are saved by the server and remain recorded when you close the app. Stay connected and check that the save succeeds. End any active break before clocking out. Working hours equal clock-out minus clock-in minus recorded breaks. Company and coordinator review are still required. A time correction preserves recorded break deductions."
-      },
-      {
-        "title": "Check location accuracy",
-        "icon": "location-outline",
-        "content": "Location is an estimate, not proof of presence. A phone may use GPS and nearby networks; an Ethernet-only PC may give a rough network estimate. Enable precise location and recapture if the position is wrong. AIMS warns when reported accuracy is over 100 metres or unavailable. This is an app caution, not a school geofence or proof that a closer reading is correct. Contact your coordinator when a reliable capture is unavailable."
-      },
-      {
-        "title": "Request a time correction",
-        "icon": "create-outline",
-        "content": "Open the DTR record and its time-correction form. Enter the proposed clock-in/clock-out times and a clear reason. Your linked company supervisor reviews the request first, then your coordinator makes the school decision. A request alone does not change the recorded times or approved hours. Follow returned feedback. Completed archives may need to be reopened by the coordinator before changes."
-      },
-      {
-        "title": "Statuses and connection failures",
-        "icon": "cloud-offline-outline",
-        "content": "Pending: clock-in saved, clock-out still needed.\nSubmitted: awaiting company confirmation, then coordinator review.\nApproved: counts toward completion only when company confirmation is also recorded.\nRejected: read the review feedback.\nIf the connection drops, refresh the DTR list before retrying; your submission may already have reached the server. Do not repeatedly clock out or create another entry to correct an existing one."
-      }
-    ]
+    id: "3",
+    title: "Record attendance",
+    icon: "calendar-outline",
+    sections: [
+      { title: "Check your start date", content: "You can clock in on your confirmed start date after your coordinator approves deployment." },
+      { title: "Record your shift", content: "Capture your selfie and location when you clock in. Record breaks and clock out when your shift ends." },
+    ],
   },
   "4": {
-    "id": "4",
-    "title": "Weekly journals",
-    "icon": "book-outline",
-    "sections": [
-      {
-        "title": "Prepare a relevant journal",
-        "icon": "create-outline",
-        "content": "Use the journal format published or required by your coordinator. Describe tasks, skills, challenges and lessons learned. Prepare a readable PDF and omit confidential client or company information that you are not authorized to share."
-      },
-      {
-        "title": "Submit and review feedback",
-        "icon": "send-outline",
-        "content": "During an active deployment, open Journals, enter the week number and title, add the requested summary and select the PDF. Submit for coordinator review. A submitted or reviewing journal is not yet approved. Read returned/rejected feedback and follow the available correction or resubmission steps."
-      },
-      {
-        "title": "Journals and completion",
-        "icon": "ribbon-outline",
-        "content": "Approved journals satisfy the relevant part of your completion checklist. Journals alone do not complete your internship or replace company confirmation and coordinator final approval."
-      }
-    ]
+    id: "4",
+    title: "Submit a weekly journal",
+    icon: "book-outline",
+    sections: [
+      { title: "Prepare your entry", content: "Enter the week number and attach one PDF per entry." },
+      { title: "Submit your entry", content: "Submit it for coordinator review and check the status in Weekly Journals." },
+    ],
   },
   "5": {
-    "id": "5",
-    "title": "Documents and replacements",
-    "icon": "documents-outline",
-    "sections": [
-      {
-        "title": "Choose the correct file and type",
-        "icon": "document-text-outline",
-        "content": "Use Official forms for coordinator-published versions, instructions and deadlines. Upload readable, relevant files with your correct student details and academic term. Choosing a file may send it for text extraction and a type suggestion; saving it as a requirement is a separate Upload action. A suggested type is not approval."
-      },
-      {
-        "title": "Understand the review result",
-        "icon": "search-outline",
-        "content": "Pending review: uploaded but not approved. Wait for the responsible reviewer or follow the requested correction.\nVerified / approved: accepted for that requirement by the current checks or review; other application/deployment approvals may still be needed.\nRejected: not accepted; read the reason and submit the correct document.\nOCR assists text and content checks. Neither text extraction nor the Verified label authenticates signatures or guarantees the document issuer is genuine."
-      },
-      {
-        "title": "Replace without losing an approved document",
-        "icon": "copy-outline",
-        "content": "A new replacement does not automatically replace your current approved document. The approved version remains active while a pending replacement is checked. A rejected replacement does not invalidate the approved version. Once approved, the replacement becomes current and the previous version remains in history. Submitted application attachments keep their original versions."
-      },
-      {
-        "title": "View, hide or delete",
-        "icon": "ellipsis-horizontal-outline",
-        "content": "Use the document three-dot menu for available actions. Deletion can be restricted for documents linked to applications or retained academic records. Hide removes an item from the usual view without erasing its server record or review history. Contact your coordinator about an incorrect approved document or a revocation."
-      }
-    ]
+    id: "5",
+    title: "Upload a document",
+    icon: "documents-outline",
+    sections: [
+      { title: "Choose your files", content: "Open Documents and select Upload document. Choose the document type and file. Add another document if needed." },
+      { title: "Check the result", content: "Check the review status after uploading. Your current approved file stays active while a replacement is reviewed." },
+    ],
   },
   "6": {
     "id": "6",
@@ -161,28 +91,43 @@ const guideContents: Record<string, GuideContent> = {
       {
         "title": "Request and confirm completion",
         "icon": "business-outline",
-        "content": "Submit your completion request when eligible. Your company supervisor reviews and confirms the internship, including the required completion evidence. If returned, read the reason, address it and use the available resubmission action. Enough hours alone do not approve completion."
+        "content": "Request completion when eligible. You can submit the company-issued certificate or wait for your supervisor to upload it. Your supervisor evaluates your internship and confirms your completion. If your request is returned, read the feedback and resubmit when ready."
       },
       {
         "title": "Final approval and archive",
         "icon": "school-outline",
-        "content": "After company confirmation, your coordinator makes the final completion decision. Check USTP PRISM for your official internship grade. The completed internship is retained in the archive. Ordinary edits may be locked to protect that history; ask your coordinator about corrections rather than starting another record."
+        "content": "After company confirmation, your coordinator reviews your completion. Open your certificate and completed record in Completion & archive when available. Check USTP PRISM for your official grade."
       }
     ]
   }
 };
 
-export default function GuideDetailScreen() {
+const guideActions = {
+  '2': { label: 'Browse companies', path: '/(student)/applications/new' },
+  '3': { label: 'Open Attendance', path: '/(student)/dtr' },
+  '4': { label: 'Open Weekly Journals', path: '/(student)/journals' },
+  '5': { label: 'Open document upload', path: '/(student)/documents/upload' },
+  '6': { label: 'Open Completion & archive', path: '/(student)/completion' },
+} as const;
+
+export default function GuideDetailScreen({ guest }: { guest?: {
+  id: string;
+  back: () => void;
+  browseCompanies: () => void;
+  onRestricted: (action: string) => void;
+} } = {}) {
   const { colors, isDark } = useTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = guest?.id ?? params.id;
   const guide = id ? guideContents[id] : null;
+  const action = id && Object.hasOwn(guideActions, id) ? guideActions[id as keyof typeof guideActions] : null;
 
   if (!guide) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />
         <View style={styles.header}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Guide Not Found</Text>
@@ -197,7 +142,7 @@ export default function GuideDetailScreen() {
       <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />
 
       <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -248,6 +193,15 @@ export default function GuideDetailScreen() {
           </View>
         ))}
 
+        {action && <TouchableOpacity accessibilityRole="button"
+          style={{ backgroundColor: colors.accent, borderRadius: 12, minHeight: 48, padding: 12, alignItems: 'center', justifyContent: 'center' }}
+          onPress={() => {
+            if (!guest) router.push(action.path);
+            else if (id === '2') guest.browseCompanies();
+            else guest.onRestricted(action.label);
+          }}>
+          <Text style={{ color: colors.onAccent, fontWeight: '700' }}>{action.label}</Text>
+        </TouchableOpacity>}
         <View style={styles.footerSpacer} />
       </ScrollView>
     </View>

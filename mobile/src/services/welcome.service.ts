@@ -17,7 +17,7 @@ export async function resolveLaunchDestination(): Promise<LaunchDestination> {
       await rememberWelcome();
       return '/(student)/dashboard';
     }
-    return await AsyncStorage.getItem(WELCOME_SEEN_KEY) === 'seen' ? '/(auth)/login' : '/welcome';
+    return '/(auth)/login';
   } catch {
     return '/(auth)/login';
   }

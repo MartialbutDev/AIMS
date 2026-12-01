@@ -38,9 +38,7 @@ export default function FloatingBottomTabBar({
   activeTab, 
   translateY = new Animated.Value(0) 
 }: FloatingBottomTabBarProps) {
-  const { colors, isDark } = useTheme();
   const pathname = usePathname();
-  const { width } = useWindowDimensions();
   const [hasNewApplications, setHasNewApplications] = useState(false);
   const activityRequest = useRef(0);
 
@@ -54,8 +52,6 @@ export default function FloatingBottomTabBar({
     }
   });
 
-  // ✅ Choose active color based on theme
-  const activeColor = isDark ? DARK_MODE_ACTIVE : LIGHT_MODE_ACTIVE;
 
   const getActiveTab = () => {
     if (pathname.includes("/dashboard")) return "home";
@@ -73,13 +69,27 @@ export default function FloatingBottomTabBar({
     router.push(tab.route as any);
   };
 
+  return <StudentTabBar currentTab={currentTab} translateY={translateY} hasNewApplications={hasNewApplications} onSelect={tab => handleTabPress(tab)} />;
+}
+
+export function StudentTabBar({ currentTab, translateY, hasNewApplications = false, onSelect }: {
+  currentTab: string;
+  translateY?: Animated.Value;
+  hasNewApplications?: boolean;
+  onSelect: (tab: TabItem) => void;
+}) {
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+  const activeColor = isDark ? DARK_MODE_ACTIVE : LIGHT_MODE_ACTIVE;
+  const stationary = useRef(new Animated.Value(0)).current;
+  const offset = translateY ?? stationary;
   const animatedStyle = {
     transform: [
       {
-        translateY: translateY,
+        translateY: offset,
       },
     ],
-    opacity: translateY.interpolate({
+    opacity: offset.interpolate({
       inputRange: [0, 100],
       outputRange: [1, 0],
       extrapolate: 'clamp',
@@ -110,7 +120,7 @@ export default function FloatingBottomTabBar({
               <TouchableOpacity
                 key={tab.name}
                 style={[styles.tabItem, isDark && isActive && { backgroundColor: colors.accentMuted }]}
-                onPress={() => handleTabPress(tab)}
+                onPress={() => onSelect(tab)}
                 activeOpacity={0.7}
                 accessibilityLabel={hasNewActivity ? `${tab.label}, new activity` : tab.label}
                 accessibilityRole="button"

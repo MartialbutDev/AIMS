@@ -7,21 +7,21 @@ import { useSafeBack } from '../../hooks/useSafeBack';
 import { useTheme } from '../../context/ThemeContext';
 
 type Icon = keyof typeof Ionicons.glyphMap;
-export function AccountHeader({ title }: { title: string }) {
+export function AccountHeader({ title, onBack }: { title: string; onBack?: () => void }) {
   const goBack = useSafeBack();
   const { colors } = useTheme();
   return <View style={ui.header}>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={[ui.back, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack ?? goBack} style={[ui.back, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Ionicons name="arrow-back" size={21} color={colors.textPrimary} />
     </TouchableOpacity>
     <View style={{ flex: 1 }}><Text style={[ui.eyebrow, { color: colors.textSecondary }]}>AIMS · STUDENT</Text><Text accessibilityRole="header" style={[ui.headerTitle, { color: colors.textPrimary }]}>{title}</Text></View>
   </View>;
 }
-export function AccountPage({ title, children }: PropsWithChildren<{ title: string }>) {
+export function AccountPage({ title, children, onBack }: PropsWithChildren<{ title: string; onBack?: () => void }>) {
   const { colors, isDark } = useTheme();
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
     <StatusBar style={isDark ? 'light' : 'dark'} />
-    <AccountHeader title={title} />
+    <AccountHeader title={title} onBack={onBack} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={ui.page}>
         <View style={ui.pageInner}>{children}</View>

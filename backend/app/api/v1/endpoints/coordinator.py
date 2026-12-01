@@ -38,6 +38,7 @@ router = APIRouter()
 REQUIRED_DOCUMENT_TYPES = (
     DocumentType.RESUME,
     DocumentType.APPLICATION_LETTER,
+    DocumentType.ORIENTATION,
     DocumentType.WAIVER,
     DocumentType.MEDICAL_CERTIFICATE,
     DocumentType.INTERNSHIP_PLAN,

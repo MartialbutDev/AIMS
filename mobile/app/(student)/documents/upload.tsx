@@ -35,6 +35,7 @@ const APPLICATION_TYPES: DocumentType[] = [
   { value: "application_letter", label: "Application Letter" },
 ];
 const PRE_DEPLOYMENT_TYPES: DocumentType[] = [
+  { value: "orientation", label: "Orientation Certificate" },
   { value: "waiver", label: "Waiver / Consent" },
   { value: "medical_certificate", label: "Medical Certificate" },
   { value: "internship_plan", label: "Internship Plan" },
@@ -45,7 +46,8 @@ const OTHER_TYPES: DocumentType[] = [{ value: "requirements", label: "Other" }];
 
 export default function UploadDocumentScreen() {
   const { colors, isDark } = useTheme();
-  const { type, applicationId } = useLocalSearchParams<{ type?: string; applicationId?: string }>();
+  const { type, applicationId, returnTo } = useLocalSearchParams<{ type?: string; applicationId?: string; returnTo?: string }>();
+  const fromApplicationDraft = returnTo === 'application-draft';
   const legacyEndorsement = type === 'endorsement_letter' && Boolean(applicationId);
   const documentGroups = [
     { label: 'Application', items: legacyEndorsement ? [...APPLICATION_TYPES, { value: 'endorsement_letter', label: 'Endorsement Letter (earlier application)' }] : APPLICATION_TYPES },
@@ -479,6 +481,7 @@ export default function UploadDocumentScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
+        {fromApplicationDraft && <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>After uploading, return to your application to attach the file once it’s approved.</Text>}
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showHelp }} onPress={() => setShowHelp(value => !value)} style={{ minHeight: 44, justifyContent: 'center', marginBottom: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Document review help</Text></TouchableOpacity>
         {showHelp && <View style={{ padding: 16, marginBottom: 18, gap: 10, borderRadius: 12, backgroundColor: colors.card }}>
           <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>Pending review: wait for your coordinator.</Text>
@@ -618,6 +621,10 @@ export default function UploadDocumentScreen() {
         openDocument={outcome.document?.id ? () => {
           setOutcome(null);
           router.push({ pathname: '/(student)/documents/[id]', params: { id: outcome.document!.id } });
+        } : undefined}
+        returnToDraft={fromApplicationDraft ? () => {
+          if (router.canGoBack()) router.back();
+          else router.replace('/(student)/applications/new');
         } : undefined}
         returnToApplication={applicationId ? () => {
           setOutcome(null);

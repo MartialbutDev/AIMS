@@ -21,7 +21,7 @@ function load(file, mocks) {
 }
 async function main() {
   for (const scenario of [
-    { name: 'fresh install', token: null, seen: null, expected: '/welcome' },
+    { name: 'fresh install opens sign-in before the student tour', token: null, expected: '/(auth)/login' },
     { name: 'returning signed-out user', token: null, seen: 'seen', expected: '/(auth)/login' },
     { name: 'existing saved session', token: 'test-token', seen: null, expected: '/(student)/dashboard' },
     { name: 'saved session with preference write failure', token: 'test-token', writeError: true, expected: '/(student)/dashboard' },

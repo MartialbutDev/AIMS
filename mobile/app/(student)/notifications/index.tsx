@@ -68,7 +68,7 @@ const getTimeAgo = (dateString: string): string => {
   return date.toLocaleDateString();
 };
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen({ guest }: { guest?: { back: () => void; explain: (action: string) => void } } = {}) {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -87,6 +87,7 @@ export default function NotificationsScreen() {
   const fetchNotifications = async () => {
     const seq = ++sequence.current;
     try {
+      if (guest) return;
       const [data, count] = await Promise.all([
         notificationService.getNotifications(page * 30, 30),
         notificationService.getNotificationCount(),
@@ -211,7 +212,7 @@ export default function NotificationsScreen() {
   const renderEmpty = () => (
     <View style={styles.emptyContainer}>
       <Ionicons name="notifications-off-outline" size={64} color={colors.border} />
-      <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Notifications</Text>
+      <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{guest ? 'Sign in to view notifications' : 'No Notifications'}</Text>
       <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
         You&apos;re all caught up! New notifications will appear here.
       </Text>
@@ -238,7 +239,7 @@ export default function NotificationsScreen() {
       <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Notifications</Text>
@@ -259,7 +260,7 @@ export default function NotificationsScreen() {
 
       {!!error && <Text accessibilityRole="alert" style={{color: colors.error, padding: 16}}>{error}</Text>}
       <View style={{flexDirection: 'row', padding: 16, gap: 24}}>
-        <TouchableOpacity onPress={() => router.push('/(student)/notifications/preferences')}><Text style={{color: colors.accent, fontWeight: '700'}}>Preferences</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => guest ? guest.explain('Notification preferences') : router.push('/(student)/notifications/preferences')}><Text style={{color: colors.accent, fontWeight: '700'}}>Preferences</Text></TouchableOpacity>
       </View>
       <FlatList
         data={notifications}

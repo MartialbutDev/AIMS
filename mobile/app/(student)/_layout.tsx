@@ -62,7 +62,7 @@ type AccessState =
 
 export default function StudentLayout() {
   const { colors, isDark } = useTheme();
-  const { translateY } = useScrollContext();
+  const { translateY, tourActive } = useScrollContext();
 
   const insets = useSafeAreaInsets();
   const segments = useSegments();
@@ -314,7 +314,7 @@ export default function StudentLayout() {
         </Stack>
       </View>
 
-      {!shouldHideTabBar && (
+      {!shouldHideTabBar && !tourActive && (
         <FloatingBottomTabBar
           translateY={translateY}
         />

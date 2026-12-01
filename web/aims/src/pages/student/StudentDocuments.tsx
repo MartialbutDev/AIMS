@@ -13,11 +13,11 @@ import { filePath, studentApi, studentWrite, SubmissionUnconfirmedError, type St
 import { Empty, FilePreview, Heading, Loading, Notice, StudentLink, Term } from './StudentUI'
 import { human, useStudentAction, useStudentLoad, type DocumentUploadOutcome } from './studentHooks'
 
-const studentDocumentType = (type: string) => formTypes[type as keyof typeof formTypes] ?? human(type)
+const studentDocumentType = (type: string) => type === 'orientation' ? 'Orientation Certificate' : formTypes[type as keyof typeof formTypes] ?? human(type)
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';

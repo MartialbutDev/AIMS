@@ -24,6 +24,7 @@ class DocumentType(str, PyEnum):
     APPLICATION_LETTER = "application_letter"
 
     # Pre-deployment / CHED-required
+    ORIENTATION = "orientation"
     WAIVER = "waiver"
     MEDICAL_CERTIFICATE = "medical_certificate"
     INTERNSHIP_PLAN = "internship_plan"

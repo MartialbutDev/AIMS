@@ -66,7 +66,7 @@ const statusLabels: Record<string, string> = {
   withdrawn: "Withdrawn",
 };
 
-export default function ApplicationsScreen() {
+export default function ApplicationsScreen({ guest }: { guest?: { back: () => void; find: () => void; explain: (action: string) => void } } = {}) {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const [searchQuery, setSearchQuery] = useState("");
@@ -92,6 +92,7 @@ export default function ApplicationsScreen() {
     hasMore,
   } = usePaginatedData<Application>(
     async (page, limit) => {
+      if (guest) return { data: [], total: 0 };
       const response = await api.get(
         `/applications/?page=${page}&limit=${limit}`
       );
@@ -249,7 +250,7 @@ export default function ApplicationsScreen() {
       />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
           <Ionicons
             name="arrow-back-outline"
             size={24}
@@ -260,13 +261,15 @@ export default function ApplicationsScreen() {
           Applications
         </Text>
         <TouchableOpacity
+          accessibilityRole="button" accessibilityLabel="Find a company"
           style={styles.addButton}
-          onPress={() => router.push("/(student)/applications/new" as any)}
+          onPress={() => guest ? guest.find() : router.push("/(student)/applications/new" as any)}
         >
           <Ionicons name="add-circle-outline" size={28} color={colors.accent} />
         </TouchableOpacity>
       </View>
 
+      {guest && <Text style={{ color: colors.textSecondary, marginHorizontal: 20, marginBottom: 12 }}>Sign in to view your applications. Use Find a company to browse current openings.</Text>}
       <View style={styles.searchWrapper}>
         <View
           style={[
@@ -299,7 +302,7 @@ export default function ApplicationsScreen() {
         </View>
       </View>
 
-      <TouchableOpacity accessibilityRole="button" onPress={() => router.push("/(student)/applications/direct-placements" as never)} style={{ marginHorizontal: 20, marginBottom: 14, padding: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <TouchableOpacity accessibilityRole="button" onPress={() => guest ? guest.explain('School-arranged placements') : router.push("/(student)/applications/direct-placements" as never)} style={{ marginHorizontal: 20, marginBottom: 14, padding: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Ionicons name="people-outline" size={24} color={colors.accent} />
         <View style={{ flex: 1 }}><Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: "700" }}>Direct placements</Text><Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 4 }}>Review school-arranged company proposals</Text></View><Ionicons name="chevron-forward" size={18} color={colors.accent} />
       </TouchableOpacity>
@@ -347,7 +350,7 @@ export default function ApplicationsScreen() {
             <TouchableOpacity
               style={[styles.emptyStateButton,
                 { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
-              onPress={() => router.push("/(student)/applications/new" as any)}
+              onPress={() => guest ? guest.find() : router.push("/(student)/applications/new" as any)}
             >
               <Text style={[styles.emptyStateButtonText, isDark && { color: (false ? colors.textSecondary : colors.onAccent) }]}>Apply Now</Text>
             </TouchableOpacity>

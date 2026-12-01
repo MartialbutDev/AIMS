@@ -29,12 +29,14 @@ function fixture({ replay = false, canGoBack = true, destination = '/(auth)/logi
 async function settle() { await new Promise(resolve => setImmediate(resolve)); }
 async function main() {
   const flow = fixture();
-  assert(words(flow.render()).includes('Prepare & apply'));
-  flow.button('Next')(); assert(words(flow.render()).includes('Track your internship'));
-  flow.button('Next')(); assert(words(flow.render()).includes('Complete your journey'));
-  flow.button('Back')(); assert(words(flow.render()).includes('Track your internship'));
+  assert(words(flow.render()).includes('Find a company'));
+  flow.button('Next')(); assert(words(flow.render()).includes('Prepare your documents'));
+  flow.button('Next')(); assert(words(flow.render()).includes('Track your application'));
+  flow.button('Back')(); assert(words(flow.render()).includes('Prepare your documents'));
   flow.button('Next')(); flow.button('Get Started')(); await settle(); assert.deepEqual(flow.actions, ['/(auth)/login']);
   console.log('PASS: three-step progression, Back and Get Started');
+  const firstSignIn = fixture({ modal: true }); firstSignIn.button('Skip')(); await settle(); assert.deepEqual(firstSignIn.actions, ['close-modal']); assert.equal(firstSignIn.calls, 0);
+  console.log('PASS: dismissing the account tour stays on the student dashboard');
   const skip = fixture(); skip.button('Skip')(); await settle(); assert.deepEqual(skip.actions, ['/(auth)/login']);
   console.log('PASS: Skip completes the tour and reaches sign-in');
   const replay = fixture({ replay: true }); replay.button('Next')(); replay.button('Next')(); replay.button('Back to Help')(); await settle(); assert.deepEqual(replay.actions, ['/(student)/settings/help-support']);

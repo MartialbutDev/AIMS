@@ -1,0 +1,36 @@
+.guest-directory { min-height: 100vh; background: #f5f6fb; color: #111332; }
+.guest-directory-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem max(1rem, calc((100% - 70rem) / 2)); background: #101032; border-bottom: 3px solid #ffc629; }
+.guest-directory-header .brand { color: #fff; }
+.guest-directory-header .primary-button { background: #ffc629; color: #101032; }
+.guest-directory-content { width: min(70rem, calc(100% - 2rem)); margin-inline: auto; padding-block: 2rem; }
+.sw-search.company-search-form { display: flex; flex-direction: row; flex-wrap: wrap; gap: .65rem; align-items: center; margin-block: 1.25rem; }
+.sw-search.company-search-form label { flex-basis: 100%; font-weight: 600; }
+.sw-search.company-search-form input { width: min(100%, 24rem); padding: .7rem; border-radius: .5rem; border: 1px solid #959db3; background: white; color: #111332; }
+.guest-directory-pages { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1rem; }
+.guest-company-details { display: grid; gap: 1rem; margin: 0; overflow-wrap: anywhere; }
+.guest-company-details dt { font-weight: 700; }
+.guest-company-details dd { margin: .2rem 0 0; }
+
+.student-user-guide details { padding-block: .85rem; border-top: 1px solid #dce0ec; }
+.student-user-guide summary { cursor: pointer; font-weight: 700; }
+.student-user-guide li { margin-block: .45rem; }
+.student-spotlight {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; color: #141634;
+}
+.student-spotlight::backdrop { background: transparent; }
+.student-spotlight-ring {
+  position: absolute; border: 3px solid #ffc629; border-radius: 14px;
+  box-shadow: 0 0 0 150vmax rgb(9 10 31 / 68%); pointer-events: none;
+}
+.student-spotlight-dim { position: absolute; inset: 0; background: rgb(9 10 31 / 68%); }
+.student-spotlight-card {
+  position: absolute; left: max(12px, calc(50% - 11rem)); top: 22%;
+  width: min(22rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+  box-sizing: border-box; background: #fff; padding: 1rem;
+  border: 1px solid #dce0ec; border-radius: 14px; box-shadow: 0 12px 34px rgb(0 0 0 / 24%);
+}
+.student-spotlight-card h2 { color: inherit; margin: .25rem 0 .55rem; font-size: 1.25rem; }
+.student-spotlight-card p { margin: 0 0 1rem; }
+.student-spotlight-card .sw-actions { flex-wrap: wrap; }
+@media (min-width: 851px) { .student-tour-applications { display: none; } }

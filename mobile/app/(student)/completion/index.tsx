@@ -16,10 +16,10 @@ function message(error: unknown): string {
 const human = (value: string) => value.replace(/_/g, ' ')
 const timestamp = (value: string) => new Date(value.endsWith('Z') ? value : value + 'Z').toLocaleString()
 
-export default function CompletionScreen() {
+export default function CompletionScreen({ guest }: { guest?: { back: () => void } } = {}) {
   const { isDark, colors } = useTheme()
   const { id } = useLocalSearchParams<{ id?: string }>()
-  const archiveId = typeof id === 'string' ? id : null
+  const archiveId = !guest && typeof id === 'string' ? id : null
   const [list, setList] = useState<CompletionList | null>(null)
   const [selected, setSelected] = useState<CompletionRecord | null>(null)
   const [page, setPage] = useState(1)
@@ -42,6 +42,7 @@ export default function CompletionScreen() {
     const request = ++sequence.current
     setLoading(true); setError('')
     try {
+      if (guest) return
       const result = await service.list(page, filter)
       const id = selectedId.current ?? result.items[0]?.deployment_id
       const detail = id ? await service.detail(id) : null
@@ -49,7 +50,7 @@ export default function CompletionScreen() {
       setList(result); setSelected(detail); selectedId.current = detail?.deployment_id ?? null
     } catch (e) { if (active.current && request === sequence.current) setError(message(e)) }
     finally { if (active.current && request === sequence.current) setLoading(false) }
-  }, [page, filter])
+  }, [page, filter, guest])
 
   useFocusEffect(useCallback(() => {
     active.current = true; void load()
@@ -112,12 +113,12 @@ export default function CompletionScreen() {
   }
 
   return <SafeAreaView style={[styles.root, { backgroundColor: colors.background }]} edges={['bottom']}>
-    <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.back}><Ionicons name="arrow-back" size={24} color={colors.textPrimary} /></TouchableOpacity><View><Text style={[styles.kicker, { color: colors.accent }]}>CITC · INTERNSHIP JOURNEY</Text><Text style={[styles.title, text]}>Completion & archive</Text></View></View>
+    <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" onPress={() => guest ? guest.back() : router.back()} style={styles.back}><Ionicons name="arrow-back" size={24} color={colors.textPrimary} /></TouchableOpacity><View><Text style={[styles.kicker, { color: colors.accent }]}>CITC · INTERNSHIP JOURNEY</Text><Text style={[styles.title, text]}>Completion & archive</Text></View></View>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { if (!busy) void load() }} tintColor={colors.accent} />} keyboardShouldPersistTaps="handled">
       <Text style={[styles.paragraph, muted]}>Request completion after your requirements are reviewed. Company confirmation comes next, followed by your coordinator’s approval.</Text>
       <View style={styles.filters}>{['all', 'active', 'completed'].map(value => <TouchableOpacity key={value} accessibilityRole="button" disabled={busy} onPress={() => { if (value === filter) return; selectedId.current = null; setSelected(null); setFilter(value); setPage(1) }} style={[styles.filter, { backgroundColor: filter === value ? colors.accent : colors.card }]}><Text style={{ color: filter === value ? colors.onAccent : colors.textPrimary }}>{value === 'completed' ? 'Archive' : human(value)}</Text></TouchableOpacity>)}</View>
       {!!error && <View style={card}><Text accessibilityRole="alert" style={{ color: colors.rejected }}>{error}</Text><TouchableOpacity disabled={busy} onPress={() => void load()} style={styles.back}><Text style={{ color: colors.accent }}>Refresh records</Text></TouchableOpacity></View>}
-      {!loading && !list?.items.length && <View style={card}><Text style={text}>No confirmed internships in this view.</Text></View>}
+      {!loading && !list?.items.length && <View style={card}><Text style={text}>{guest ? 'Sign in to review your completion status and archive.' : 'No confirmed internships in this view.'}</Text></View>}
       {list?.items.map(record => <TouchableOpacity accessibilityRole="button" key={record.deployment_id} disabled={busy || loading} onPress={() => void select(record.deployment_id)} style={[...card, selected?.deployment_id === record.deployment_id && { borderColor: colors.accent }]}><Text style={[styles.subtitle, text]}>{record.company_name}</Text><Text style={muted}>AY {record.academic_year} · Semester {record.semester}</Text><Text style={[styles.badge, { color: colors.accent }]}>{human(record.status)}</Text></TouchableOpacity>)}
       {list && list.total > list.limit && <View style={styles.pagination}><TouchableOpacity disabled={page <= 1 || busy || loading} onPress={() => { selectedId.current = null; setPage(p => p - 1) }}><Text style={text}>Previous</Text></TouchableOpacity><Text style={muted}>{page} / {Math.ceil(list.total / list.limit)}</Text><TouchableOpacity disabled={page * list.limit >= list.total || busy || loading} onPress={() => { selectedId.current = null; setPage(p => p + 1) }}><Text style={text}>Next</Text></TouchableOpacity></View>}
       {loading && <ActivityIndicator color={colors.accent} />}

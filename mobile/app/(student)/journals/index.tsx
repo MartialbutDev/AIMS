@@ -49,7 +49,7 @@ const statusLabels: Record<string, string> = {
   rejected: "Rejected",
 };
 
-export default function JournalsScreen() {
+export default function JournalsScreen({ guest }: { guest?: { back: () => void; explain: (action: string) => void } } = {}) {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const [summary, setSummary] = useState<JournalSummary | null>(null);
@@ -79,6 +79,7 @@ export default function JournalsScreen() {
     hasMore,
   } = usePaginatedData<Journal>(
     async (page, limit) => {
+      if (guest) return { data: [], total: 0 };
       const response = await api.get(`/journals/?page=${page}&limit=${limit}`);
       return {
         data: response.data.items ?? [],
@@ -94,7 +95,7 @@ export default function JournalsScreen() {
   );
 
   const fetchSummary = useCallback(async () => {
-    if (summaryRequestInFlight.current) return;
+    if (guest || summaryRequestInFlight.current) return;
     summaryRequestInFlight.current = true;
     setIsRefreshingSummary(true);
     try {
@@ -106,7 +107,7 @@ export default function JournalsScreen() {
       summaryRequestInFlight.current = false;
       setIsRefreshingSummary(false);
     }
-  }, []);
+  }, [guest]);
 
   useEffect(() => {
     void fetchSummary();
@@ -309,7 +310,7 @@ export default function JournalsScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
           <Ionicons
             name="arrow-back-outline"
             size={24}
@@ -321,12 +322,13 @@ export default function JournalsScreen() {
         </Text>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => router.push("/(student)/journals/new" as any)}
+          onPress={() => guest ? guest.explain('New journal entry') : router.push("/(student)/journals/new" as any)}
         >
           <Ionicons name="add-circle-outline" size={28} color={colors.accent} />
         </TouchableOpacity>
       </View>
 
+      {guest && <Text style={{ color: colors.textSecondary, marginHorizontal: 20, marginBottom: 12 }}>Sign in to view or submit your weekly journals.</Text>}
       {summaryUnavailable && (
         <View style={[styles.summaryNotice, { backgroundColor: colors.card }]}>
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
@@ -460,7 +462,7 @@ export default function JournalsScreen() {
             <TouchableOpacity
               style={[styles.emptyStateButton,
                 { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
-              onPress={() => router.push("/(student)/journals/new" as any)}
+              onPress={() => guest ? guest.explain('New journal entry') : router.push("/(student)/journals/new" as any)}
             >
               <Text style={[styles.emptyStateButtonText, isDark && { color: (false ? colors.textSecondary : colors.onAccent) }]}>Upload Journal</Text>
             </TouchableOpacity>

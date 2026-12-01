@@ -15,6 +15,7 @@ import { useTheme } from "../../context/ThemeContext";
 
 interface HeroCardProps {
   greeting: string;
+  guest?: boolean;
   userName: string;
   userAvatar?: string | null;
   currentDate: string;
@@ -25,6 +26,7 @@ interface HeroCardProps {
 
 export default function HeroCard({
   greeting,
+  guest = false,
   userName,
   userAvatar,
   currentDate,
@@ -125,10 +127,10 @@ export default function HeroCard({
                 />
                 <Text style={styles.dateText}>{currentDate}</Text>
               </View>
-              <View style={styles.statusBadge}>
+              {!guest && <View style={styles.statusBadge}>
                 <View style={styles.statusDot} />
                 <Text style={styles.statusText}>In Progress</Text>
-              </View>
+              </View>}
             </View>
           </View>
         </LinearGradient>

@@ -29,6 +29,9 @@
 .citc-auth h1 { margin: 0 0 15px; font: 800 clamp(30px, 3vw, 43px)/1.2 Manrope, sans-serif; letter-spacing: -1.8px; }
 .citc-auth h1 > span { color: #b78500; }
 .citc-intro { color: #676779; font-size: 14px; line-height: 1.75; margin: 0 0 29px; }
+.citc-role-intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: .55rem 1rem; margin: 0 0 29px; }
+.citc-role-intro .citc-intro { margin: 0; }
+.citc-guest-link { display: inline-flex; align-items: center; gap: .35rem; color: var(--citc-navy); font-size: 14px; font-weight: 700; text-underline-offset: 3px; }
 .citc-role-list { display: grid; gap: 10px; }
 .citc-role { display: flex; align-items: center; width: 100%; gap: 15px; padding: 17px 18px; border: 1px solid #e3e3eb; border-radius: 8px; background: #fff; color: var(--citc-navy); text-align: left; cursor: pointer; transition: border-color .18s, background .18s, transform .18s; }
 .citc-role:hover { border-color: #d7aa20; background: #fffcf2; transform: translateX(3px); }

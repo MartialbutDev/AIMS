@@ -1,7 +1,6 @@
-import WelcomeTour from '../../../src/components/WelcomeTour';
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../../src/context/ThemeContext';
 import { APP_VERSION, APP_BUILD } from '../../../src/constants/app';
@@ -10,12 +9,12 @@ const faqs = [
   {
     "id": "apply",
     "question": "How do I apply to a company?",
-    "answer": "Apply with your current approved résumé. Your coordinator prepares, collects signatures for, and sends the combined Letter of Intent and Endorsement."
+    "answer": "Select your approved résumé and attach an approved application letter if you have one. Track the Letter of Intent and the company’s decision in Applications. Your coordinator gets the school letter signed and sends it to the company."
   },
   {
     "id": "deploy",
-    "question": "Does company acceptance mean I can start DTR?",
-    "answer": "No. Complete the Pre-deployment checklist and wait for coordinator deployment approval. DTR and journals require an active deployment in the configured academic term."
+    "question": "When can I start recording attendance?",
+    "answer": "Complete your pre-deployment checklist after the company accepts you. Your coordinator verifies the Acceptance Letter and approves deployment. You can clock in on your confirmed start date."
   },
   {
     "id": "replace",
@@ -50,7 +49,7 @@ const faqs = [
   {
     "id": "complete",
     "question": "How do I finish and see my grade?",
-    "answer": "Open Profile → Completion & archive, or the dashboard Internship Progress shortcut. Complete the checklist and request completion. Your company confirms it; your coordinator approves completion. Check USTP PRISM for your official internship grade. Enough hours alone do not complete the process."
+    "answer": "Open Profile → Completion & archive. Complete the checklist and request completion. Follow your company’s evaluation and confirmation, then coordinator review. Open your certificate and completed record there when available. Check USTP PRISM for your official grade."
   },
   {
     "id": "retry",
@@ -72,30 +71,30 @@ const guides = [
   {
     "id": "1",
     "title": "Getting started",
-    "detail": "Account, orientation/COR and the current academic term",
+    "detail": "Guest browsing, your student account and first sign-in",
     "icon": "rocket-outline"
   },
   {
     "id": "2",
-    "title": "Applying and deployment",
-    "detail": "Endorsement, company acceptance and coordinator deployment",
+    "title": "Apply to a company",
+    "detail": "Application documents, Letter of Intent and pre-deployment",
     "icon": "briefcase-outline"
   },
   {
     "id": "3",
-    "title": "Attendance and corrections",
+    "title": "Record attendance",
     "detail": "Location accuracy, approved hours and the correction review route",
     "icon": "calendar-outline"
   },
   {
     "id": "4",
-    "title": "Weekly journals",
+    "title": "Submit a weekly journal",
     "detail": "PDF reports and coordinator review",
     "icon": "book-outline"
   },
   {
     "id": "5",
-    "title": "Documents and replacements",
+    "title": "Upload a document",
     "detail": "Pending, approved, replacements and retained history",
     "icon": "documents-outline"
   },
@@ -107,12 +106,11 @@ const guides = [
   }
 ] as const;
 
-export default function HelpSupportScreen() {
+export default function HelpSupportScreen({ guest }: { guest?: { back: () => void; openGuide: (id: string) => void; replayTour: () => void } } = {}) {
   const { colors } = useTheme();
-  const [tourOpen, setTourOpen] = useState(false);
   const [search, setSearch] = useState(''), [expanded, setExpanded] = useState<string | null>(null);
   const filtered = faqs.filter(item => `${item.question} ${item.answer}`.toLowerCase().includes(search.trim().toLowerCase()));
-  return <><Modal visible={tourOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setTourOpen(false)}>{tourOpen && <WelcomeTour replaying onClose={() => setTourOpen(false)} />}</Modal><AccountPage title="Help & support">
+  return <AccountPage title="Help & support" onBack={guest?.back}>
     <AccountHero icon="help-buoy-outline" title="A little guidance, every step." description="Find answers and practical guides for your internship journey." label="STUDENT SUPPORT" />
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 15, paddingHorizontal: 14 }}>
       <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
@@ -124,9 +122,9 @@ export default function HelpSupportScreen() {
       <Text style={{ flex: 1, color: colors.textPrimary, fontWeight: '600', fontSize: 14, lineHeight: 21 }}>{item.question}</Text><Ionicons name={expanded === item.id ? 'remove' : 'add'} size={21} color={colors.accent} />
     </TouchableOpacity>{expanded === item.id && <Text style={[ui.description, { color: colors.textSecondary, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }]}>{item.answer}</Text>}</Panel>)}
     {!filtered.length && <Panel><Ionicons name="search-outline" size={26} color={colors.textTertiary} /><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>No matching topics</Text><Text style={[ui.description, { color: colors.textSecondary }]}>Try a shorter phrase, such as documents or DTR.</Text></Panel>}
-    <Panel><MenuRow icon="sparkles-outline" title="Replay the welcome tour" detail="Prepare, track and complete your internship in three quick steps." onPress={() => setTourOpen(true)} /></Panel>
-    <SectionLabel title="Step-by-step guides" />
-    <Panel>{guides.map(guide => <MenuRow key={guide.id} icon={guide.icon} title={guide.title} detail={guide.detail} onPress={() => router.push({ pathname: '/(student)/settings/guide-detail', params: { id: guide.id } })} />)}</Panel>
+    <Panel><MenuRow icon="sparkles-outline" title="Replay the welcome tour" detail="Find companies, prepare documents and track your application." onPress={() => guest ? guest.replayTour() : router.navigate({ pathname: '/(student)/dashboard', params: { tour: '1' } })} /></Panel>
+    <SectionLabel title="Student User Guide" />
+    <Panel>{guides.map(guide => <MenuRow key={guide.id} icon={guide.icon} title={guide.title} detail={guide.detail} onPress={() => guest ? guest.openGuide(guide.id) : router.push({ pathname: '/(student)/settings/guide-detail', params: { id: guide.id } })} />)}</Panel>
     <Panel><MenuRow icon="school-outline" title="Need school assistance?" detail="Contact your assigned coordinator or school administrator through official school channels." /><Text style={[ui.description, { color: colors.textSecondary }]}>When reporting a problem, include the screen, steps you took, exact error, and version below. Keep passwords and OTPs private.</Text><Text selectable style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>{APP_VERSION} · Build {APP_BUILD}</Text></Panel>
-  </AccountPage></>;
+  </AccountPage>;
 }

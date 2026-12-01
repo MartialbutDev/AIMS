@@ -37,6 +37,7 @@ function documentName(type: string): string {
   const labels: Record<string, string> = {
     resume: 'Resume / CV',
     application_letter: 'Application Letter',
+    orientation: 'Orientation Certificate',
     waiver: 'Waiver',
     medical_certificate: 'Medical Certificate',
     internship_plan: 'Internship Plan',

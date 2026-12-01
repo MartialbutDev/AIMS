@@ -295,6 +295,26 @@
   gap:22px;
   align-items:start;
 }
+.sw-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.sw-quick-action.sw-card {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sw-quick-action strong, .sw-quick-action small { display: block; }
+.sw-quick-action small { margin-top: .25rem; }
+.sw-quick-action:hover { border-color: #9b80c2; }
+
 .sw-stats {
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));
@@ -823,7 +843,27 @@
   .sw-topbar {
     padding-inline:24px;
   }
-  .sw-stats {
+  .sw-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.sw-quick-action.sw-card {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sw-quick-action strong, .sw-quick-action small { display: block; }
+.sw-quick-action small { margin-top: .25rem; }
+.sw-quick-action:hover { border-color: #9b80c2; }
+
+.sw-stats {
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
   .sw-chart>div {
@@ -927,7 +967,27 @@
     padding:20px;
     border-radius:13px;
   }
-  .sw-stats {
+  .sw-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.sw-quick-action.sw-card {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sw-quick-action strong, .sw-quick-action small { display: block; }
+.sw-quick-action small { margin-top: .25rem; }
+.sw-quick-action:hover { border-color: #9b80c2; }
+
+.sw-stats {
     gap:10px;
   }
   .sw-stats .sw-card {
@@ -1126,6 +1186,9 @@
 .sw-access .signup-policies > p { margin:0 0 14px; font-size:12px; color:#626579; line-height:1.6; }
 .signup-policy-row + .signup-policy-row { margin-top:18px; }
 .sw-access button.signup-policy-link { min-height:36px; padding:4px 0; background:none; border:0; color:#24245c; font:inherit; font-size:13px; font-weight:700; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.aims-policy-links { display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:8px; }
+.aims-policy-links button { min-height:44px; padding:0 2px; border:0; background:none; color:#24245c; font:inherit; font-size:13px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.aims-policy-links button:focus-visible { outline:2px solid #a66b00; outline-offset:2px; }
 .signup-policy-dialog { width:min(720px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); border:1px solid #dfe2ec; border-radius:16px; padding:0; background:white; color:#0b0b2f; box-sizing:border-box; box-shadow:0 24px 80px #0003; }
 .signup-policy-dialog[open] { display:flex; flex-direction:column; }
 .signup-policy-dialog::backdrop { background:#0b0b2f99; }

@@ -1,7 +1,9 @@
+import { Link } from 'react-router-dom'
 import { AuthIdentity } from './AuthIdentity'
 import { Icon } from './Icons'
 import { roleDescriptions, roleLabels, roles } from '../types/auth'
 import type { UserRole } from '../types/auth'
+import { AimsPolicyLinks } from '../pages/student/StudentSignupPolicies'
 
 interface RoleSelectorProps { onSelectRole: (role: UserRole) => void }
 const roleIcons: Record<UserRole, 'users' | 'briefcase' | 'chart' | 'settings'> = {
@@ -17,7 +19,10 @@ export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
         <div className="citc-workspace-content">
           <p className="citc-overline">CHOOSE YOUR ROLE</p>
           <h1 id="workspace-heading">Welcome to AIMS<span>.</span></h1>
-          <p className="citc-intro">One internship journey. A shared commitment.</p>
+          <div className="citc-role-intro">
+            <p className="citc-intro">One internship journey. A shared commitment.</p>
+            <Link className="citc-guest-link" to="/guest">Explore as guest <Icon name="arrow" size={16} /></Link>
+          </div>
           <div className="citc-role-list">
             {roles.map((role, index) => (
               <button className="citc-role" type="button" key={role} onClick={() => onSelectRole(role)}>
@@ -28,6 +33,7 @@ export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
             ))}
           </div>
           <p className="citc-student-note"><Icon name="users" size={18} /><span>Students can use <strong>web or mobile</strong> with the same account. Contact your coordinator for access.</span></p>
+          <AimsPolicyLinks />
         </div>
         <footer className="citc-auth-footer"><span>© {new Date().getFullYear()} USTP · CITC</span><span>Academic Internship Management System</span></footer>
       </section>

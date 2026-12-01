@@ -368,15 +368,15 @@ async def identify_document_type(
                     except Exception:
                         pass  # The user can still choose a type manually.
             detected = result['detected_type']
-            supported = {'resume', 'application_letter', 'waiver', 'medical_certificate',
+            supported = {'resume', 'application_letter', 'orientation', 'waiver', 'medical_certificate',
                          'internship_plan', 'insurance', 'endorsement_letter',
                          'acceptance_letter', 'certificate_of_completion', 'internship_contract'}
             if detected in supported:
                 return {'status': 'suggested', 'suggested_type': detected,
                         'message': 'Suggested from the document. Confirm the type before uploading.',
                         }
-            if detected in {'cor', 'orientation'}:
-                message = 'This appears to be a registration or orientation document. Submit it through the onboarding requirements screen.'
+            if detected == 'cor':
+                message = 'This appears to be a registration document. Ask your coordinator if you need to update your registration details.'
             elif detected == 'unrelated_receipt':
                 message = 'This appears to be a receipt or invoice. Check that you selected the correct internship document.'
             else:

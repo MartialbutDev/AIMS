@@ -24,6 +24,7 @@ class DocumentType(str, Enum):
     RESUME = "resume"
     APPLICATION_LETTER = "application_letter"
 
+    ORIENTATION = "orientation"
     WAIVER = "waiver"
     MEDICAL_CERTIFICATE = "medical_certificate"
     INTERNSHIP_PLAN = "internship_plan"

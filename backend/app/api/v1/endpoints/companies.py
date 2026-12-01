@@ -5,7 +5,7 @@ from app.services.direct_placement_service import moa_state
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
 from pydantic import Field
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,6 +13,7 @@ from app.core.security import get_current_user, require_role
 from app.services import company_intake as intake_service
 from app.services.excel_service import ExcelExportService
 from app.models.company import Company
+from app.models.company_intake import CompanyIntake
 from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent
 from app.models.user import User
 from app.schemas.company import (
@@ -20,6 +21,8 @@ from app.schemas.company import (
     CompanyResponse,
     CompanyIntakeSummary,
     CompanyUpdate,
+    PublicInternshipCompany,
+    PublicInternshipDirectory,
 )
 
 router = APIRouter()
@@ -167,10 +170,21 @@ def get_company_or_404(
 # COMPANY DIRECTORY
 # ============================================================
 
+def filter_company_search(query, text: str):
+    search = text.strip().lower()
+    if not search:
+        return query
+    return query.filter(or_(
+        func.lower(Company.name).contains(search, autoescape=True),
+        func.lower(Company.industry).contains(search, autoescape=True),
+    ))
+
+
 @router.get("/", response_model=List[CompanyResponse])
 async def get_companies(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
+    q: str = Query('', max_length=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -179,15 +193,55 @@ async def get_companies(
 
     Only active companies are returned.
     """
-    rows = (
-        db.query(Company)
-        .filter(Company.is_active.is_(True))
-        .order_by(Company.name.asc())
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
+    query = filter_company_search(db.query(Company).filter(Company.is_active.is_(True)), q)
+    rows = query.order_by(Company.name.asc(), Company.id.asc()).offset(skip).limit(limit).all()
     return with_intakes(db, rows)
+
+
+@router.get("/public-directory", response_model=PublicInternshipDirectory)
+def get_public_internship_directory(
+    response: Response,
+    q: str = Query("", max_length=100),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(30, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    """Expose placement availability and basic company information only."""
+    response.headers["Cache-Control"] = "no-store"
+    year, semester = intake_service.term(db)
+    intake_service.require_schema(db)
+    query = db.query(Company).join(CompanyIntake, CompanyIntake.company_id == Company.id).filter(
+        Company.is_active.is_(True),
+        Company.is_moa_signed.is_(True),
+        CompanyIntake.academic_year == year,
+        CompanyIntake.semester == semester,
+        CompanyIntake.accepting.is_(True),
+    )
+    query = filter_company_search(query, q).order_by(func.lower(Company.name), Company.id)
+
+    # Apply the same term, MOA and remaining-capacity rules used for signed-in students.
+    # Offset counts candidates so unavailable records cannot leave holes in the visible page.
+    items = []
+    while True:
+        rows = query.offset(offset).limit(100).all()
+        availability = intake_service.summaries(db, rows, year, semester)
+        for company in rows:
+            state = availability[company.id]
+            if state["can_apply"]:
+                if len(items) == limit:
+                    return PublicInternshipDirectory(
+                        academic_year=year, semester=semester, items=items, next_offset=offset,
+                    )
+                items.append(PublicInternshipCompany(
+                    id=company.id, name=company.name, industry=company.industry,
+                    address=company.address, ustp_coverage=company.ustp_coverage,
+                    remaining_slots=state["remaining"],
+                ))
+            offset += 1
+        if len(rows) < 100:
+            return PublicInternshipDirectory(
+                academic_year=year, semester=semester, items=items, next_offset=None,
+            )
 
 
 @router.get("/manage", response_model=List[CompanyResponse])

@@ -79,6 +79,38 @@ class DeploymentApprovalTests(unittest.TestCase):
         self.regular()
         with self.assertRaises(HTTPException): DeploymentService.require_active_deployment(self.db, 's1')
 
+    def test_orientation_must_be_verified_in_the_deployment_term(self):
+        deployment = self.regular()
+        self.f.documents()
+        orientation = self.db.query(Document).filter_by(type=DocumentType.ORIENTATION).one()
+        orientation.semester = '2'
+        self.db.commit()
+
+        def assert_orientation_blocked(expected_status):
+            approval = self.snapshot().json()['items'][0]['approval']
+            item = next(row for row in approval['checklist']['items'] if row['document_type'] == 'orientation')
+            self.assertTrue(item['required'])
+            self.assertEqual(item['status'], expected_status)
+            result = self.confirm(deployment)
+            self.assertEqual(result.status_code, 409, result.text)
+            self.assertIn('Orientation Certificate is verified', result.json()['detail']['blockers'])
+            self.db.refresh(deployment)
+            self.assertEqual(deployment.status, DeploymentStatus.PRE_DEPLOYMENT)
+
+        assert_orientation_blocked('missing')
+        orientation.semester = '1'
+        for status in ('pending', 'rejected'):
+            orientation.verification_status = status
+            self.db.commit()
+            assert_orientation_blocked(status)
+
+        orientation.verification_status = 'verified'
+        self.db.commit()
+        self.assertEqual(self.confirm(deployment).status_code, 200)
+        self.db.delete(orientation)
+        self.db.commit()
+        self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
+
     def test_pending_replacement_does_not_revoke_existing_approval(self):
         deployment = self.regular(); self.f.documents()
         self.assertTrue(self.snapshot().json()['items'][0]['approval']['ready'])

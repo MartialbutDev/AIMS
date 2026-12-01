@@ -15,31 +15,32 @@ async function main(){
   });
   for(const name of ['settings','about','help'])dispatch({type:'PUSH',payload:{name}});
   const initial=JSON.stringify(state),goBack=createBack();
-  // Tour replay is local modal state, so opening and closing cannot change route history.
-  let cursor=0;const hooks=[];const colors=new Proxy({},{get:()=> '#000080'});
+  let cursor=0;const hooks=[],replays=[];const colors=new Proxy({},{get:()=> '#000080'});
   const {default:Help}=load('app/(student)/settings/help-support.tsx',{
     react:{useState:initial=>{const i=cursor++;if(!(i in hooks))hooks[i]=initial;return[hooks[i],value=>{hooks[i]=value;}];}},
     'react/jsx-runtime':jsx,'react-native':{Modal:'Modal',Text:'Text',TextInput:'TextInput',TouchableOpacity:'Button',View:'View'},
-    'expo-router':{router:{push:()=>{throw Error('Replay must not push a root route');}}},
+    'expo-router':{router:{navigate:route=>replays.push(route)}},
     '@expo/vector-icons':{Ionicons:'Icon'},'../../../src/context/ThemeContext':{useTheme:()=>({colors})},
     '../../../src/constants/app':{APP_VERSION:'test',APP_BUILD:'test'},
     '../../../src/components/WelcomeTour':{__esModule:true,default:'WelcomeTour'},
     '../../../src/components/account/AccountUI':{AccountPage:'Page',AccountHero:'Hero',Panel:'Panel',SectionLabel:'SectionLabel',MenuRow:'MenuRow',ui:{}}
   });
-  const render=()=>{cursor=0;return nodes(Help());};
-  for(let round=0;round<3;round++){
-    render().find(n=>n.type==='MenuRow'&&n.props.title==='Replay the welcome tour').props.onPress();
-    assert.equal(render().find(n=>n.type==='Modal').props.visible,true);
-    if(round===0)render().find(n=>n.type==='WelcomeTour').props.onClose();
-    else render().find(n=>n.type==='Modal').props.onRequestClose();
-    assert.equal(render().find(n=>n.type==='Modal').props.visible,false);assert.equal(JSON.stringify(state),initial);
-  }
+  const replayButton=(guest)=>{cursor=0;return nodes(Help({guest})).find(n=>n.type==='MenuRow'&&n.props.title==='Replay the welcome tour');};
+  replayButton().props.onPress();
+  assert.equal(replays.length,1);
+  assert.equal(replays[0].pathname,'/(student)/dashboard');
+  assert.equal(replays[0].params.tour,'1');
+  let guestReplays=0;
+  replayButton({replayTour:()=>guestReplays++}).props.onPress();
+  assert.equal(guestReplays,1);
+  assert.equal(replays.length,1);
+  assert.equal(JSON.stringify(state),initial);
   goBack();goBack();assert.equal(calls,1);assert.equal(state.routes[state.index].name,'about');
   focus();goBack();assert.equal(state.routes[state.index].name,'settings');
   focus();goBack();assert.equal(state.routes[state.index].name,'dashboard');
   focus();goBack();assert.equal(calls,3);assert.equal(fallbacks,1);
   focus();focused=false;goBack();assert.equal(fallbacks,1);
-  console.log('PASS: Help replay/close and Android modal back preserve history across repeated tours');
+  console.log('PASS: Help opens the dashboard tour and keeps guest replay in guest mode');
   console.log('PASS: Help → About → Settings → Dashboard handles each back action; rapid taps are ignored');
   console.log('PASS: empty history uses Dashboard fallback; unfocused screens do not navigate');
 }

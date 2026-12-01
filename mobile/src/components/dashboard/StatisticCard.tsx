@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { readableAccent } from "../../theme/readableAccent";
 // src/components/dashboard/StatisticCard.tsx
 import { Ionicons } from "@expo/vector-icons";
@@ -8,11 +9,12 @@ import { useTheme } from "../../context/ThemeContext";
 
 interface StatisticCardProps {
   icon: keyof typeof Ionicons.glyphMap;
-  value: number;
+  value: number | null;
   label: string;
   color: string;
   subtitle?: string;
   onPress?: () => void;
+  anchorRef?: Ref<View>;
 }
 
 export default function StatisticCard({
@@ -22,17 +24,18 @@ export default function StatisticCard({
   color,
   subtitle = "Last updated today",
   onPress,
+  anchorRef,
 }: StatisticCardProps) {
   const { colors, isDark } = useTheme();
 
   const iconColor = isDark ? readableAccent(color, colors.card) : color;
 
   return (
+    <View ref={anchorRef} collapsable={!anchorRef} style={styles.container}>
     <MotiView
       from={{ scale: 0.95, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: "spring", delay: 100 }}
-      style={styles.container}
     >
       <TouchableOpacity
         style={[
@@ -55,12 +58,13 @@ export default function StatisticCard({
         ]}>
           <Ionicons name={icon} size={20} color={iconColor} />
         </View>
-        <Text style={[styles.value, { color: colors.textPrimary }]}>{value}</Text>
+        <Text style={[styles.value, { color: colors.textPrimary }]}>{value ?? '—'}</Text>
         <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary, opacity: isDark ? 1 : 0.5 }]}>{subtitle}</Text>
         <View style={[styles.accentBar, { backgroundColor: iconColor }]} />
       </TouchableOpacity>
     </MotiView>
+    </View>
   );
 }
 

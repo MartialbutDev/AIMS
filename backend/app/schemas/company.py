@@ -73,6 +73,22 @@ class CompanyIntakeSummary(BaseModel):
     version: int
 
 
+class PublicInternshipCompany(BaseModel):
+    id: str
+    name: str
+    industry: str | None
+    address: str | None
+    ustp_coverage: str | None
+    remaining_slots: int
+
+
+class PublicInternshipDirectory(BaseModel):
+    academic_year: str
+    semester: str
+    items: list[PublicInternshipCompany]
+    next_offset: int | None
+
+
 class CompanyResponse(CompanyBase):
     intake: CompanyIntakeSummary | None = None
     id: str

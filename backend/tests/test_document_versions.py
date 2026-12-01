@@ -18,6 +18,7 @@ from app.services.endorsement_service import endorsement_state
 from app.models.document import Document,DocumentType
 from app.models.document_review import DocumentReview
 from app.models.application import Application,ApplicationStatus
+from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
 from app.models.user import User,UserRole
 
 YEAR='2026-2027';SEMESTER='1'
@@ -81,6 +82,19 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(result['document']['version_label'],'Rejected')
         self.assertIn('does not match',result['document']['validation_message'])
 
+    def test_orientation_upload_requires_coordinator_review(self):
+        result = self.upload(
+            'INTERNSHIP ORIENTATION CERTIFICATE\n'
+            'This certifies that Alex M. Rivera attended the internship orientation for AY 2026-2027.',
+            kind='orientation',
+        )
+        self.assertEqual(result['status'], 'pending')
+        self.assertIsNone(self.current(DocumentType.ORIENTATION))
+        document_id = result['document']['id']
+        response = self.review(document_id)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.current(DocumentType.ORIENTATION).id, document_id)
+
     def test_short_unrelated_caption_requires_reupload_for_each_mobile_type(self):
         from fastapi import HTTPException
         self.doc('approved')
@@ -132,7 +146,8 @@ class DocumentVersionTests(unittest.TestCase):
     def test_pending_requirement_does_not_block_deployment_checklist(self):
         for kind in DeploymentService.REQUIRED_DOCUMENTS:self.doc(kind.value,kind)
         self.doc('new-waiver',DocumentType.WAIVER,'pending',days=0)
-        deployment=type('Deployment',(),{'application_id':'fixture-application','student_id':'s1','academic_year':YEAR,'semester':SEMESTER})()
+        deployment = InternshipDeployment(application_id='fixture-application', student_id='s1', academic_year=YEAR,
+                                         semester=SEMESTER, status=DeploymentStatus.PRE_DEPLOYMENT)
         checklist = DeploymentService.get_checklist(self.db, deployment)
         self.assertTrue(checklist['documents_ready'])
         contract = next(item for item in checklist['items'] if item['document_type'] == 'internship_contract')

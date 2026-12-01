@@ -20,6 +20,7 @@ from app.services.document_version_service import effective_documents
 DOCUMENTS = {
     "resume": "Résumé / CV",
     "application_letter": "Application Letter",
+    "orientation": "Orientation Certificate",
     "waiver": "Waiver / Consent",
     "medical_certificate": "Medical Certificate",
     "internship_plan": "Internship Plan",

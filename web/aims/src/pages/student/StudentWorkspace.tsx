@@ -2,14 +2,13 @@ import { genderLabel, type Gender } from '../../types/profile'
 import { AccountMenu } from '../../components/AccountMenu'
 import { AccountAvatar } from '../../components/AccountAvatar'
 import { ApiResponseError } from '../../services/apiClient'
+import { StudentFirstTour, StudentUserGuide } from './StudentLearning'
+import { AimsPolicyLinks } from './StudentSignupPolicies'
 import { updateCurrentSession } from '../../services/sessionStorage'
-import { Icon, type IconName } from '../../components/Icons'
 import { StudentOnboardingGate } from './StudentOnboardingGate'
-import { sectionCategories } from '../../services/activitySections'
-import { ActivityProvider, ActivityBadges, PageActivity, type ActivityCategory } from '../../components/ActivityIndicators'
+import { ActivityProvider, ActivityBadges } from '../../components/ActivityIndicators'
 import { useEffect, useState } from 'react'
-import { Navigate, Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Brand } from '../../components/Brand'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { SidebarAccount } from '../../components/SidebarAccount'
 import { NotificationCenter } from '../../components/NotificationCenter'
 import { WorkspaceSettings } from '../shared/WorkspaceSettings'
@@ -23,61 +22,7 @@ import { StudentJournals } from './StudentJournals'
 import { StudentOverview, StudentPreDeployment, StudentReports } from './StudentProgress'
 import { Heading, Notice, StudentLink } from './StudentUI'
 import { useStudentAction, useStudentLoad } from './studentHooks'
-import './student.css'
-
-type NavigationLink = [slug: string, label: string, icon: IconName, tab?: 'notifications']
-const accountNavigation = { title: 'Your account', links: [
-  ['profile', 'Profile', 'user'],
-  ['settings', 'Settings', 'settings'],
-  ['settings', 'Notification preferences', 'bell', 'notifications'],
-  ['help-center', 'Help & about AIMS', 'help'],
-] satisfies NavigationLink[] }
-const navigation: { title: string; links: NavigationLink[] }[] = [
-  { title: 'Your internship', links: [
-    ['dashboard', 'Dashboard', 'grid'],
-    ['applications', 'Applications', 'briefcase'],
-    ['documents', 'Documents', 'file'],
-    ['attendance', 'Attendance', 'clock'],
-    ['journals', 'Journals', 'book'],
-  ] },
-  accountNavigation,
-]
-const pageGroups: Record<string, string> = {
-  companies: 'applications', 'direct-placements': 'applications', 'pre-deployment': 'applications',
-  onboarding: 'documents', forms: 'documents',
-  completion: 'profile', reports: 'dashboard',
-}
-const pageTitles: Record<string, string> = {
-  dashboard: 'Dashboard', applications: 'Applications', companies: 'Partner companies',
-  'direct-placements': 'School-arranged placements', 'pre-deployment': 'Pre-deployment',
-  documents: 'Documents', onboarding: 'Eligibility & onboarding', forms: 'Approved forms',
-  attendance: 'Attendance & corrections', journals: 'Weekly journals', reports: 'Reports & activity',
-  profile: 'Profile', completion: 'Completion & archive', settings: 'Settings', 'help-center': 'Help & about AIMS',
-}
-const relatedPages: Record<string, { label: string; links: NavigationLink[] }> = {
-  applications: { label: 'Application tools', links: [['applications', 'My applications', 'briefcase'], ['companies', 'Find a company', 'building'], ['direct-placements', 'School-arranged placements', 'users'], ['pre-deployment', 'Pre-deployment checklist', 'clipboard']] },
-  documents: { label: 'Document tools', links: [['documents', 'My documents', 'file'], ['forms', 'Download approved forms', 'download']] },
-}
-const navigationActivity: Record<string, ActivityCategory[]> = {
-  profile: ['completion'],
-  applications: ['applications', 'placements', 'deployment'],
-  documents: ['documents', 'onboarding', 'forms', 'assignments'],
-}
-
-function RelatedPages({ section, parent }: { section: string; parent: string }) {
-  const group = relatedPages[parent]
-  if (!group) return null
-  return <nav className="sw-related" aria-label={group.label}>
-    <span>{group.label}</span>
-    <div>{group.links.map(([slug, label, icon]) => (
-      <Link key={slug} to={`/student/${slug}`} aria-current={section === slug ? 'page' : undefined}>
-        <Icon name={icon} size={17} />
-        <span className="sw-nav-label">{label}</span>
-        <ActivityBadges compact categories={sectionCategories[slug] || []} />
-      </Link>
-    ))}</div>
-  </nav>
-}
+import { StudentWorkspaceLayout } from './StudentWorkspaceLayout'
 
 export function StudentWorkspace(props: { session: UserSession; onLogout: () => void }) {
   return <StudentOnboardingGate session={props.session} onLogout={props.onLogout}>
@@ -90,14 +35,8 @@ export function StudentWorkspace(props: { session: UserSession; onLogout: () => 
 type CoordinatorAssignment = Onboarding['coordinator_assignment']
 
 function StudentWorkspaceShell({ session, onLogout, assignment }: { session: UserSession; onLogout: () => void; assignment?: CoordinatorAssignment }) {
-  const { section = 'dashboard' } = useParams(), [open, setOpen] = useState(false), [notifications, setNotifications] = useState(false)
+  const { section = 'dashboard' } = useParams(), [notifications, setNotifications] = useState(false)
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const settingsTab = searchParams.get('tab') === 'notifications' ? 'notifications' : undefined
-  useEffect(() => { if (!open) return; const old = document.body.style.overflow; document.body.style.overflow = 'hidden'; const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }; window.addEventListener('keydown', escape); return () => { document.body.style.overflow = old; window.removeEventListener('keydown', escape) } }, [open])
-  const title = pageTitles[section] || 'Dashboard'
-  const parent = pageGroups[section] || section
-  const visibleNavigation = navigation
   let content
   switch (section) {
     case 'onboarding': content = <Navigate to="/student/dashboard" replace />; break
@@ -113,51 +52,16 @@ function StudentWorkspaceShell({ session, onLogout, assignment }: { session: Use
     case 'completion': content = <CompletionPage role="student" />; break
     case 'profile': content = <StudentProfile session={session} assignment={assignment} />; break
     case 'settings': content = <WorkspaceSettings session={session} onLogout={onLogout} />; break
-    case 'help-center': content = <StudentHelp />; break
-    default: content = <StudentOverview />
+    case 'help-center': content = <><StudentHelp /></>; break
+    default: content = <><StudentFirstTour account={session.email} /><StudentOverview /></>
   }
-  return <div className="sw-workspace">
-    <a className="sw-skip" href="#sw-content">Skip to content</a>
-    {open && <button className="sw-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} />}
-    <aside className={`sw-sidebar ${open ? 'open' : ''}`} id="sw-navigation">
-      <div className="sw-sidebar-brand">
-        <Brand />
-        <button type="button" className="sw-mobile-close" aria-label="Close navigation" onClick={() => setOpen(false)}><Icon name="close" size={20} /></button>
-      </div>
-      <SidebarAccount session={session} />
-      <nav aria-label="Student navigation">
-        {visibleNavigation.map(group => <div key={group.title}>
-          <p>{group.title}</p>
-          {group.links.map(([slug, label, icon, tab]) => {
-            const to = `/student/${slug}${tab ? '?tab=notifications' : ''}`
-            const active = parent === slug && (slug !== 'settings' || settingsTab === tab)
-            return <Link key={to} to={to}
-              className={active ? 'active' : undefined}
-              aria-current={active ? (section === slug ? 'page' : 'location') : undefined}
-              onClick={() => { setOpen(false); setNotifications(false) }}>
-              <span className="sw-nav-icon"><Icon name={icon} size={18} /></span>
-              <span className="sw-nav-label">{label}</span>
-              <ActivityBadges compact categories={navigationActivity[slug] || sectionCategories[slug] || []} />
-            </Link>
-          })}
-        </div>)}
-      </nav>
-    </aside>
-    <div className="sw-main">
-      <header className="sw-topbar">
-        <button type="button" className="sw-menu-toggle" aria-label="Open navigation" aria-controls="sw-navigation" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" size={22} /></button>
-        <div><span>USTP · CITC</span><strong>{title}</strong></div>
-        <div className="sw-topbar-actions">
-          <NotificationCenter session={session} open={notifications} onOpenChange={setNotifications} onSettings={() => navigate('/student/settings?tab=notifications')} />
-          <AccountMenu session={session} onLogout={onLogout} notificationsOpen={notifications} onOpen={() => { setNotifications(false); setOpen(false) }} />
-        </div>
-      </header>
-      <main className="sw-content" id="sw-content" key={section}>
-        {parent !== section && <Link className="sw-back-link" to={`/student/${parent}`}>← Back to {pageTitles[parent]}</Link>}
-        <RelatedPages section={section} parent={parent} />
-        <PageActivity section={section} />
-        {content}
-      </main><footer className="sw-footer">Academic Internship Management System · CITC, USTP Cagayan de Oro</footer></div></div>
+  return <StudentWorkspaceLayout section={section}
+    account={<SidebarAccount session={session} />}
+    onNavigation={() => setNotifications(false)}
+    topbar={<>
+      <NotificationCenter session={session} open={notifications} onOpenChange={setNotifications} onSettings={() => navigate('/student/settings?tab=notifications')} />
+      <AccountMenu session={session} onLogout={onLogout} notificationsOpen={notifications} onOpen={() => setNotifications(false)} />
+    </>}>{content}</StudentWorkspaceLayout>
 }
 interface Profile { first_name: string; middle_name?: string; last_name: string; email: string; student_id: string; phone?: string; gender?: Gender | null; avatar_url?: string }
 function StudentCoordinatorCard({ assignment }: { assignment?: CoordinatorAssignment }) {
@@ -190,4 +94,24 @@ function StudentProfile({ session, assignment }: { session: UserSession; assignm
     updateCurrentSession(session.accessToken, { avatarPath: null })
   }, 'Profile photo removed.')}>Remove photo</button>}</div></form><div className="sw-profile-account-link"><StudentLink to="settings">Edit profile & account security</StudentLink></div></section><div><StudentCoordinatorCard assignment={assignment} /><section className="sw-card"><p className="sw-eyebrow">YOUR ACADEMIC RECORD</p><h2>Completion & archive</h2><p>Review your completion checklist, request final confirmation and access your archived internship records.</p><StudentLink to="completion">Open completion & archive <ActivityBadges categories={['completion']} /></StudentLink><hr /><h2>Account & preferences</h2><StudentLink to="settings">Password, sessions & notification settings</StudentLink><StudentLink to="help-center">Help & about AIMS</StudentLink></section></div></div></>
 }
-function StudentHelp() { return <><Heading title="Help & about AIMS" description="A guide to your internship journey at CITC, USTP Cagayan de Oro." /><section className="sw-card"><h2>Your journey, step by step</h2><ol className="sw-timeline"><li><strong>Prepare and apply</strong><p>Use your approved résumé to apply to a company.</p></li><li><strong>Get endorsed</strong><p>Your coordinator prepares and sends the signed Letter of Intent and Endorsement.</p></li><li><strong>Get accepted and deployed</strong><p>The company decides on your application. After acceptance, complete the pre-deployment checklist. Your coordinator authorizes deployment.</p></li><li><strong>Record your internship</strong><p>Clock in and out with photos, submit weekly journals and check review feedback. Time corrections go to the company, then coordinator.</p></li><li><strong>Complete and archive</strong><p>Request completion after satisfying your checklist. The company confirms completion; the coordinator approves completion. Check USTP PRISM for your official internship grade.</p></li></ol></section><div className="sw-two-col"><section className="sw-card"><h2>When something needs attention</h2><details><summary>My document is pending or rejected</summary><p>Read the review notes in Documents. Uncertain documents need human review. A new upload does not replace a current approved version until approved.</p></details><details><summary>A submission failed or the connection dropped</summary><p>Refresh the relevant record list before retrying. Your submission may have reached the server even when the browser could not confirm it.</p></details><details><summary>Who can help?</summary><p>Your assigned coordinator handles requirements, endorsement, attendance reviews and completion. The career center handles company partnerships. Contact the administrator for account access problems.</p></details></section><section className="sw-card"><h2>About AIMS</h2><p>The Academic Internship Management System connects students, coordinators, companies, the career center, dean and administrator throughout the internship process.</p><p>Your web and mobile accounts share the same backend records. Student pages show your own records; approval actions remain with the responsible stakeholder.</p><p>Document text extraction assists validation and classification. It does not verify the authenticity of signatures.</p><StudentLink to="settings">Privacy, active sessions & notifications</StudentLink></section></div></> }
+function StudentHelp() {
+  return <>
+    <Heading title="Help & about AIMS" description="Find guidance for your CITC internship at USTP Cagayan de Oro." />
+    <StudentUserGuide />
+    <div className="sw-two-col">
+      <section className="sw-card">
+        <h2>When something needs attention</h2>
+        <details><summary>My document is pending or rejected</summary><p>Check the review notes in Documents. Your current approved file stays active while a replacement is reviewed.</p></details>
+        <details><summary>A submission failed or the connection dropped</summary><p>Refresh the relevant record list and check whether your submission appears before trying again.</p></details>
+        <details><summary>Who can help?</summary><p>Contact your coordinator for internship requirements and reviews. Contact Career Center for company partnership questions or the AIMS administrator for account access. Include the screen and error when reporting a problem. Keep passwords and one-time codes private.</p></details>
+      </section>
+      <section className="sw-card">
+        <h2>About AIMS</h2>
+        <p>The Academic Internship Management System helps CITC students find placements, submit documents, track attendance and journals, and access completed internship records. Students use the same account on web and mobile. Guests can browse companies accepting interns.</p>
+        <p>Coordinators create student accounts and review assigned interns. Department Heads and the Dean review internship progress and sign school letters. Career Center manages partner companies, agreements and supervisor access. Company supervisors review applicants, attendance and completion. Administrators manage system accounts and academic settings.</p>
+        <StudentLink to="settings">Active sessions & notifications</StudentLink>
+        <AimsPolicyLinks />
+      </section>
+    </div>
+  </>
+}

@@ -17,6 +17,7 @@ import { useAuthSession } from './hooks/useAuthSession'
 
 import { rolePaths as ROLE_PATHS, type UserRole, type UserSession } from './types/auth'
 
+import { GuestCompanyDirectory } from './pages/student/StudentDemo'
 import './App.css'
 import { StudentAccess } from './pages/student/StudentAccess'
 import { EmailActionPage } from './pages/shared/EmailActionPage'
@@ -224,6 +225,14 @@ function DashboardRoute({
 }
 
 function App() {
+  return <Routes>
+    <Route path="/guest" element={<GuestCompanyDirectory />} />
+    <Route path="/guest/*" element={<Navigate to="/guest" replace />} />
+    <Route path="*" element={<SessionApp />} />
+  </Routes>
+}
+
+function SessionApp() {
   const {
     session,
     isSigningIn,
@@ -265,6 +274,7 @@ function App() {
 
   return (
     <Routes>
+
       <Route path="/student-signup" element={session ? <Navigate to={dashboardPath} replace /> : <Navigate to="/login/student" replace />} />
       <Route path="/student-forgot-password" element={<StudentAccess />} />
       <Route path="/forgot-password" element={<EmailActionPage mode="forgot" />} />

@@ -1,3 +1,4 @@
+import { StudentAccountTour } from '../../../src/components/StudentAccountTour';
 import { StageRequirementsCard } from '../../../src/components/StageRequirementsCard';
 import { useNotificationRefresh } from '../../../src/hooks/useNotificationRefresh';
 
@@ -12,6 +13,7 @@ import {
   View,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  useWindowDimensions,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useState, useRef, useCallback } from "react";
@@ -29,7 +31,7 @@ import { useScrollContext } from "../../../src/context/ScrollContext";
 import HeroCard from "../../../src/components/dashboard/HeroCard";
 import InternshipProgressCard from "../../../src/components/dashboard/InternshipProgressCard";
 import StatisticCard from "../../../src/components/dashboard/StatisticCard";
-import QuickActionCard from "../../../src/components/dashboard/QuickActionCard";
+import { StudentQuickActions } from "../../../src/components/dashboard/StudentQuickActions";
 import ActivityTimeline from "../../../src/components/dashboard/ActivityTimeline";
 import SectionHeader from "../../../src/components/dashboard/SectionHeader";
 import SkeletonLoader from "../../../src/components/dashboard/SkeletonLoader";
@@ -167,15 +169,21 @@ function formatFullName(
 // DASHBOARD SCREEN
 // ============================================================
 
-export default function DashboardScreen() {
+export default function DashboardScreen({ guest }: { guest?: {
+  open: (screen: 'companies' | 'applications' | 'documents' | 'dtr' | 'journals' | 'profile' | 'notifications') => void
+  explain: (action: string) => void
+  replayTour?: boolean
+  onTourClosed?: () => void
+} } = {}) {
   const { colors, isDark } = useTheme();
-  const { setScrollValue } = useScrollContext();
+  const { setScrollValue, tourActive } = useScrollContext();
+  const { height: windowHeight } = useWindowDimensions();
 
   // ==========================================================
   // STATES
   // ==========================================================
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!guest);
   const [refreshing, setRefreshing] = useState(false);
 
   const [stats, setStats] =
@@ -187,6 +195,7 @@ export default function DashboardScreen() {
   const [notificationCount, setNotificationCount] =
     useState(0);
   useNotificationRefresh(async () => {
+    if (guest) return;
     try { const count = await notificationService.getNotificationCount(); setNotificationCount(Math.max(0, count.unread)); } catch { /* Preserve last known badge while offline. */ }
   });
 
@@ -198,7 +207,7 @@ export default function DashboardScreen() {
   );
 
   const [userName, setUserName] =
-    useState("Student");
+    useState(guest ? "Guest" : "Student");
 
   const [userAvatar, setUserAvatar] =
     useState<string | null>(null);
@@ -215,6 +224,13 @@ export default function DashboardScreen() {
   // REFERENCES
   // ==========================================================
 
+  const [, setTourOffset] = useState(0);
+  const [tourContentHeight, setTourContentHeight] = useState(0);
+  const tourScroll = useRef<ScrollView>(null);
+  const tourContent = useRef<View>(null);
+  const tourCompany = useRef<View>(null);
+  const tourDocuments = useRef<View>(null);
+  const tourApplications = useRef<View>(null);
   const lastScrollY = useRef(0);
   const requestIdRef = useRef(0);
   const mountedRef = useRef(false);
@@ -508,6 +524,7 @@ export default function DashboardScreen() {
 
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
+      if (guest) return;
       const requestId =
         ++requestIdRef.current;
 
@@ -544,6 +561,7 @@ export default function DashboardScreen() {
       fetchProgress,
       fetchDeployment,
       isCurrentRequest,
+      guest,
     ]
   );
 
@@ -575,6 +593,21 @@ export default function DashboardScreen() {
   // ==========================================================
 
   const navigateTo = (route: string) => {
+    if (guest) {
+      switch (route) {
+        case '/(student)/applications/new': return guest.open('companies');
+        case '/(student)/applications': return guest.open('applications');
+        case '/(student)/documents': return guest.open('documents');
+        case '/(student)/dtr': return guest.open('dtr');
+        case '/(student)/journals': return guest.open('journals');
+        case '/(student)/notifications': return guest.open('notifications');
+        case '/(student)/profile': return guest.open('profile');
+        case '/(student)/documents/upload': return guest.explain('Upload Document');
+        case '/(student)/dtr/new': return guest.explain('Submit DTR');
+        case '/(student)/journals/new': return guest.explain('Weekly Journal');
+        default: return guest.explain('Student sign-in');
+      }
+    }
     const isInternshipRoute =
       route === "/(student)/dtr" || route.startsWith("/(student)/dtr/") ||
       route === "/(student)/journals" || route.startsWith("/(student)/journals/");
@@ -619,6 +652,12 @@ export default function DashboardScreen() {
   ) => {
     const currentOffsetY =
       event.nativeEvent.contentOffset.y;
+
+    if (tourActive) {
+      lastScrollY.current = currentOffsetY;
+      setTourOffset(currentOffsetY);
+      return;
+    }
 
     const diff =
       currentOffsetY - lastScrollY.current;
@@ -679,10 +718,15 @@ export default function DashboardScreen() {
       />
 
       <ScrollView
+        ref={tourScroll}
+        pointerEvents={tourActive ? 'none' : 'auto'}
+        importantForAccessibility={tourActive ? 'no-hide-descendants' : 'auto'}
+        scrollEnabled={!tourActive}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        onContentSizeChange={(_width, height) => setTourContentHeight(height)}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={
-          styles.scrollContent
-        }
+        contentContainerStyle={[styles.scrollContent, tourActive && { paddingBottom: windowHeight * .55 }]}
         scrollEventThrottle={16}
         onScroll={handleScroll}
         refreshControl={
@@ -694,11 +738,13 @@ export default function DashboardScreen() {
           />
         }
       >
+        <View ref={tourContent} collapsable={false}>
         {/* ============================================= */}
         {/* STUDENT HERO CARD */}
         {/* ============================================= */}
 
         <HeroCard
+          guest={Boolean(guest)}
           greeting={greeting}
           userName={userName}
           userAvatar={userAvatar}
@@ -744,7 +790,7 @@ export default function DashboardScreen() {
           onViewCompletion={() => router.push("/(student)/completion")}
         />)}
 
-        <StageRequirementsCard />
+        <StageRequirementsCard onSignInRequired={guest ? () => guest.explain('Internship requirements') : undefined} />
 
         {/* ============================================= */}
         {/* DASHBOARD STATISTICS */}
@@ -756,8 +802,10 @@ export default function DashboardScreen() {
           <View style={styles.statsRow}>
             <StatisticCard
               icon="briefcase-outline"
-              value={stats.applications}
+              value={guest ? null : stats.applications}
+              subtitle={guest ? 'Sign in required' : undefined}
               label="Applications"
+              anchorRef={tourApplications}
               color={colors.accent}
               onPress={() =>
                 navigateTo(
@@ -768,7 +816,8 @@ export default function DashboardScreen() {
 
             <StatisticCard
               icon="document-text-outline"
-              value={stats.documents}
+              value={guest ? null : stats.documents}
+              subtitle={guest ? 'Sign in required' : undefined}
               label="Documents"
               color="#0EA5E9"
               onPress={() =>
@@ -782,7 +831,8 @@ export default function DashboardScreen() {
           <View style={styles.statsRow}>
             <StatisticCard
               icon="calendar-outline"
-              value={stats.dtr}
+              value={guest ? null : stats.dtr}
+              subtitle={guest ? 'Sign in required' : undefined}
               label="DTR Records"
               color="#10B981"
               onPress={() =>
@@ -794,7 +844,8 @@ export default function DashboardScreen() {
 
             <StatisticCard
               icon="book-outline"
-              value={stats.journals}
+              value={guest ? null : stats.journals}
+              subtitle={guest ? 'Sign in required' : undefined}
               label="Journals"
               color="#F59E0B"
               onPress={() =>
@@ -811,61 +862,12 @@ export default function DashboardScreen() {
         {/* ============================================= */}
 
         <View style={styles.section}>
-          <SectionHeader
-            title="Quick Actions"
-          />
-
-          <View
-            style={styles.quickActionsGrid}
-          >
-            <QuickActionCard
-              icon="briefcase-outline"
-              label="Apply Internship"
-              subtitle="Start your application"
-              color={colors.accent}
-              onPress={() =>
-                navigateTo(
-                  "/(student)/applications/new"
-                )
-              }
-            />
-
-            <QuickActionCard
-              icon="document-text-outline"
-              label="Upload Document"
-              subtitle="Submit requirements"
-              color="#0EA5E9"
-              onPress={() =>
-                navigateTo(
-                  "/(student)/documents/upload"
-                )
-              }
-            />
-
-            <QuickActionCard
-              icon="calendar-outline"
-              label="Submit DTR"
-              subtitle="Log your daily time"
-              color="#10B981"
-              onPress={() =>
-                navigateTo(
-                  "/(student)/dtr/new"
-                )
-              }
-            />
-
-            <QuickActionCard
-              icon="book-outline"
-              label="Weekly Journal"
-              subtitle="Submit your journal"
-              color="#F59E0B"
-              onPress={() =>
-                navigateTo(
-                  "/(student)/journals/new"
-                )
-              }
-            />
-          </View>
+          <StudentQuickActions guest={Boolean(guest)} companyRef={tourCompany} documentsRef={tourDocuments} onAction={key => navigateTo({
+            company: "/(student)/applications/new",
+            documents: "/(student)/documents/upload",
+            attendance: "/(student)/dtr/new",
+            journals: "/(student)/journals/new",
+          }[key])} />
         </View>
 
         {/* ============================================= */}
@@ -879,9 +881,14 @@ export default function DashboardScreen() {
 
           <ActivityTimeline
             activities={activities}
+            emptyLabel={guest ? 'Sign in to view your recent activity' : undefined}
           />
         </View>
+        </View>
       </ScrollView>
+      <StudentAccountTour scroll={tourScroll} content={tourContent} company={tourCompany} documents={tourDocuments}
+        applications={tourApplications} scrollY={lastScrollY.current} contentHeight={tourContentHeight} guest={Boolean(guest)} guestReplay={guest?.replayTour}
+        onGuestClose={guest?.onTourClosed} onClose={() => setScrollValue(0)} />
     </View>
   );
 }
@@ -914,13 +921,5 @@ const styles = StyleSheet.create({
   section: {
     marginTop: 28,
     paddingHorizontal: 20,
-  },
-
-  quickActionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 12,
-    marginTop: 16,
   },
 });

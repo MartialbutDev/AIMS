@@ -10,40 +10,29 @@ import { finishWelcome } from '../services/welcome.service';
 
 const slides = [
   {
-    title: 'Prepare & apply',
-    description: 'Prepare your résumé, then apply to a partner company.',
+    title: 'Find a company',
+    description: 'Open Find a company to browse partners accepting interns this term.',
+    icon: 'briefcase-outline',
+    steps: [{ icon: 'business-outline', label: 'Check available slots' }],
+    note: 'Open a company card to review its details.',
+  },
+  {
+    title: 'Prepare your documents',
+    description: 'Open Documents to upload your résumé and application letter.',
     icon: 'documents-outline',
-    steps: [
-      { icon: 'document-text-outline', label: 'Required documents' },
-      { icon: 'briefcase-outline', label: 'Internship applications' },
-    ],
-    note: 'Get your required documents approved before your application advances.',
+    steps: [{ icon: 'checkmark-circle-outline', label: 'Check the review status' }],
+    note: 'Use your current approved files when you apply.',
   },
   {
-    title: 'Track your internship',
-    description: 'Once your coordinator approves deployment, record your attendance and share what you learn.',
-    icon: 'time-outline',
-    steps: [
-      { icon: 'checkmark-circle-outline', label: 'Deployment approval' },
-      { icon: 'calendar-outline', label: 'Attendance & approved hours' },
-      { icon: 'book-outline', label: 'Weekly journals' },
-    ],
-    note: 'Only approved attendance counts toward your required internship hours.',
-  },
-  {
-    title: 'Complete your journey',
-    description: 'Meet your checklist, request completion and follow your final reviews in one place.',
-    icon: 'ribbon-outline',
-    steps: [
-      { icon: 'business-outline', label: 'Company confirmation' },
-      { icon: 'people-outline', label: 'Coordinator final approval' },
-      { icon: 'school-outline', label: 'Completed internship archive' },
-    ],
-    note: 'Check USTP PRISM for your official internship grade.',
+    title: 'Track your application',
+    description: 'Open Applications to follow your Letter of Intent and the company’s decision.',
+    icon: 'list-outline',
+    steps: [{ icon: 'clipboard-outline', label: 'Review your pre-deployment checklist' }],
+    note: 'Once accepted, check your requirements and confirmed start date.',
   },
 ] as const;
 
-export default function WelcomeTour({ replaying = false, onClose }: { replaying?: boolean; onClose?: () => void }) {
+export default function WelcomeTour({ replaying = false, firstSignIn = false, onClose }: { replaying?: boolean; firstSignIn?: boolean; onClose?: () => void }) {
   const { colors, isDark } = useTheme();
   const { height } = useWindowDimensions();
   const [index, setIndex] = useState(0), [busy, setBusy] = useState(false);
@@ -57,9 +46,10 @@ export default function WelcomeTour({ replaying = false, onClose }: { replaying?
     finishing.current = true;
     setBusy(true);
     try {
-      if (replaying) {
-        if (onClose) onClose();
-        else router.dismissTo('/(student)/settings/help-support');
+      if (onClose) {
+        onClose();
+      } else if (replaying) {
+        router.dismissTo('/(student)/settings/help-support');
       } else {
         router.replace(await finishWelcome());
       }
@@ -98,7 +88,7 @@ export default function WelcomeTour({ replaying = false, onClose }: { replaying?
           {busy ? <ActivityIndicator color={isDark ? (Boolean(busy) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} /> : <><Text style={[styles.nextText, isDark && { color: (Boolean(busy) ? colors.textSecondary : colors.onAccent) }]}>{last ? replaying ? 'Back to Help' : 'Get Started' : 'Next'}</Text><Ionicons name="arrow-forward" size={18} color={isDark ? (Boolean(busy) ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} /></>}
         </TouchableOpacity>
       </View>
-      <Text style={[styles.footerNote, { color: colors.textSecondary }]}>{replaying ? 'Revisit this tour any time from Help & support.' : 'Next, sign in with your student account.'}</Text>
+      <Text style={[styles.footerNote, { color: colors.textSecondary }]}>{replaying || firstSignIn ? 'Revisit this tour any time from Help & support.' : 'Next, sign in with your student account.'}</Text>
     </View>
   </SafeAreaView>;
 }

@@ -1,15 +1,28 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { signupPolicies, type SignupPolicyKind } from './signupPolicies'
+import { aimsPolicies, type PolicyKind } from './signupPolicies'
+
+export function AimsPolicyLinks() {
+  const [open, setOpen] = useState<PolicyKind | null>(null)
+  const opener = useRef<HTMLButtonElement | null>(null)
+
+  return <>
+    <nav className="aims-policy-links" aria-label="AIMS policies">
+      {(['terms', 'privacy'] as const).map(kind => <button type="button" key={kind} aria-haspopup="dialog"
+        onClick={event => { opener.current = event.currentTarget; setOpen(kind) }}>{aimsPolicies[kind].title}</button>)}
+    </nav>
+    {open && <PolicyDialog key={open} kind={open} onClose={() => setOpen(null)} returnFocus={() => opener.current?.focus()} />}
+  </>
+}
 
 export function StudentSignupPolicies({ busy, onConsentChange }: { busy: boolean; onConsentChange: (accepted: boolean) => void }) {
   const [read, setRead] = useState({ terms: false, privacy: false })
   const [accepted, setAccepted] = useState({ terms: false, privacy: false })
-  const [open, setOpen] = useState<SignupPolicyKind | null>(null)
+  const [open, setOpen] = useState<PolicyKind | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
   const hint = useId()
   const checkboxId = useId()
 
-  function acknowledge(kind: SignupPolicyKind, checked: boolean) {
+  function acknowledge(kind: PolicyKind, checked: boolean) {
     const next = { ...accepted, [kind]: checked }
     setAccepted(next)
     onConsentChange(next.terms && next.privacy && read.terms && read.privacy)
@@ -25,7 +38,7 @@ export function StudentSignupPolicies({ busy, onConsentChange }: { busy: boolean
           required disabled={!read[kind]} checked={accepted[kind]} onChange={event => acknowledge(kind, event.target.checked)} />
         <div className="signup-policy-choice-copy">
           <label htmlFor={checkboxId + kind}>{kind === 'terms' ? 'I agree to the ' : 'I have read the '}</label>
-          <button type="button" className="signup-policy-link" aria-label={'Read ' + signupPolicies[kind].title} aria-haspopup="dialog" onClick={event => { opener.current = event.currentTarget; setOpen(kind) }}>{signupPolicies[kind].title}</button>
+          <button type="button" className="signup-policy-link" aria-label={'Read ' + aimsPolicies[kind].title} aria-haspopup="dialog" onClick={event => { opener.current = event.currentTarget; setOpen(kind) }}>{aimsPolicies[kind].title}</button>
         </div>
       </div>)}
     </fieldset>
@@ -33,8 +46,8 @@ export function StudentSignupPolicies({ busy, onConsentChange }: { busy: boolean
   </>
 }
 
-function PolicyDialog({ kind, onClose, onRead, returnFocus }: { kind: SignupPolicyKind; onClose: () => void; onRead: () => void; returnFocus: () => void }) {
-  const policy = signupPolicies[kind]
+function PolicyDialog({ kind, onClose, onRead, returnFocus }: { kind: PolicyKind; onClose: () => void; onRead?: () => void; returnFocus: () => void }) {
+  const policy = aimsPolicies[kind]
   const dialog = useRef<HTMLDialogElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -66,7 +79,7 @@ function PolicyDialog({ kind, onClose, onRead, returnFocus }: { kind: SignupPoli
     }
   }, [])
 
-  return <dialog ref={dialog} className="signup-policy-dialog" aria-labelledby={title} aria-describedby={hint} onKeyDown={event => {
+  return <dialog ref={dialog} className="signup-policy-dialog" aria-labelledby={title} aria-describedby={onRead ? hint : undefined} onKeyDown={event => {
     if (event.key !== 'Tab') return
     const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')).filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0)
     const first = elements[0], last = elements[elements.length - 1]
@@ -78,6 +91,6 @@ function PolicyDialog({ kind, onClose, onRead, returnFocus }: { kind: SignupPoli
     <div ref={body} className="signup-policy-body" tabIndex={0} role="region" aria-label={`${policy.title} content`} onScroll={checkEnd}>
       <div ref={content}>{policy.sections.map(section => <section key={section.title}><h3>{section.title}</h3><p>{section.body}</p></section>)}</div>
     </div>
-    <footer><p id={hint} role="status">{atEnd ? 'Return to the form to select your checkbox.' : 'Scroll to the end to continue.'}</p><button type="button" className="signup-policy-done" disabled={!atEnd} onClick={onRead}>Done reading</button></footer>
+    {onRead && <footer><p id={hint} role="status">{atEnd ? 'Return to the form to select your checkbox.' : 'Scroll to the end to continue.'}</p><button type="button" className="signup-policy-done" disabled={!atEnd} onClick={onRead}>Done reading</button></footer>}
   </dialog>
 }

@@ -17,7 +17,7 @@ interface SettingItem {
   color?: string;
 }
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ guest }: { guest?: { back: () => void; profile: () => void; help: () => void; journals: () => void; completion: () => void; signIn: () => void; explain: (action: string) => void } } = {}) {
   const goBack = useSafeBack();
   const { colors, isDark } = useTheme();
 
@@ -47,39 +47,43 @@ export default function SettingsScreen() {
     {
       icon: "person-outline",
       label: "Edit Profile",
-      onPress: () => router.push("/(student)/profile"),
+      onPress: () => guest ? guest.profile() : router.push("/(student)/profile"),
     },
     {
       icon: "key-outline",
       label: "Change Password",
-      onPress: () => router.push("/(student)/profile/change-password"),
+      onPress: () => guest ? guest.explain('Change password') : router.push("/(student)/profile/change-password"),
     },
     {
       icon: "notifications-outline",
       label: "Notification Preferences",
-      onPress: () => router.push("/(student)/notifications/preferences" as any),
+      onPress: () => guest ? guest.explain('Notification preferences') : router.push("/(student)/notifications/preferences" as any),
     },
     {
       icon: "shield-outline",
       label: "Privacy & Security",
-      onPress: () => router.push("/(student)/settings/privacy-security" as any),
+      onPress: () => guest ? guest.explain('Privacy & security') : router.push("/(student)/settings/privacy-security" as any),
     },
     {
       icon: "settings-outline", // ✅ NEW: App Settings
       label: "App Settings",
-      onPress: () => router.push("/(student)/settings/app-settings" as any),
+      onPress: () => guest ? guest.explain('App settings') : router.push("/(student)/settings/app-settings" as any),
     },
     {
       icon: "help-circle-outline",
       label: "Help & Support",
-      onPress: () => router.push("/(student)/settings/help-support" as any),
+      onPress: () => guest ? guest.help() : router.push("/(student)/settings/help-support" as any),
     },
     {
       icon: "information-circle-outline",
       label: "About AIMS",
-      onPress: () => router.push("/(student)/about" as any),
+      onPress: () => guest ? guest.help() : router.push("/(student)/about" as any),
     },
   ];
+  if (guest) settings.push(
+    { icon: 'book-outline', label: 'Weekly Journals', onPress: guest.journals },
+    { icon: 'school-outline', label: 'Completion & archive', onPress: guest.completion },
+  );
 
   const renderSetting = (item: SettingItem, index: number) => {
     const iconColor = item.color || colors.accent;
@@ -107,7 +111,7 @@ export default function SettingsScreen() {
       <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
+        <TouchableOpacity onPress={guest?.back ?? goBack} style={styles.backButton}>
           <Ionicons name="arrow-back-outline" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Settings</Text>
@@ -118,7 +122,7 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Appearance</Text>
           <View style={[styles.sectionCard, { backgroundColor: colors.card, borderWidth: isDark ? 1 : 0, borderColor: colors.border }]}>
-            <ThemeToggle />
+            {guest ? <Text style={{ color: colors.textSecondary, padding: 14 }}>Sign in to change your preferences.</Text> : <ThemeToggle />}
           </View>
         </View>
 
@@ -137,10 +141,10 @@ export default function SettingsScreen() {
               borderColor: `${colors.error}30`,
             }
           ]}
-          onPress={handleLogout}
+          onPress={guest?.signIn ?? handleLogout}
         >
           <Ionicons name="log-out-outline" size={22} color={colors.error} />
-          <Text style={[styles.logoutButtonText, { color: colors.error }]}>Logout</Text>
+          <Text style={[styles.logoutButtonText, { color: colors.error }]}>{guest ? 'Sign in' : 'Logout'}</Text>
         </TouchableOpacity>
 
         <Text style={[styles.versionText, { color: colors.textSecondary }]}>{APP_VERSION}</Text>

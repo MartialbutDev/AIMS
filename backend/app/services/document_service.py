@@ -169,6 +169,7 @@ class DocumentService:
     VALIDATION_FUNCTIONS = {
         "resume": validate_resume,
         "application_letter": validate_application_letter,
+        "orientation": validate_generic_document,
         "waiver": validate_waiver,
         "medical_certificate": validate_medical_certificate,
         "internship_plan": validate_internship_plan,
@@ -186,6 +187,7 @@ class DocumentService:
     _TYPE_ALIASES = {
         "resume": "RESUME",
         "application_letter": "APPLICATION_LETTER",
+        "orientation": "ORIENTATION",
         "waiver": "WAIVER",
         "medical_certificate": "MEDICAL_CERTIFICATE",
         "internship_plan": "INTERNSHIP_PLAN",
@@ -203,6 +205,7 @@ class DocumentService:
     _TYPE_LABELS = {
         DocumentType.RESUME: "Resume/CV",
         DocumentType.APPLICATION_LETTER: "Application Letter",
+        DocumentType.ORIENTATION: "Orientation Certificate",
         DocumentType.WAIVER: "Waiver / Consent",
         DocumentType.MEDICAL_CERTIFICATE: "Medical Certificate",
         DocumentType.INTERNSHIP_PLAN: "Internship Plan",

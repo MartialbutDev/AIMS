@@ -51,11 +51,11 @@ const statusLabels: Record<string, string> = {
   rejected: "Rejected",
 };
 
-export default function DTRScreen() {
+export default function DTRScreen({ guest }: { guest?: { back: () => void; explain: (action: string) => void } } = {}) {
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const [scheduleRevision, setScheduleRevision] = useState(0);
-  const today = useTodaySchedule(scheduleRevision);
+  const today = useTodaySchedule(scheduleRevision, !guest);
   const deployed = Boolean(today.schedule && !['not_deployed', 'not_started'].includes(today.schedule.status));
   const [summary, setSummary] = useState<DTRSummary | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
@@ -77,6 +77,7 @@ export default function DTRScreen() {
     hasMore,
   } = usePaginatedData<DTR>(
     async (page, limit) => {
+      if (guest) return { data: [], total: 0 };
       const response = await api.get(`/dtr/?page=${page}&limit=${limit}`);
       return {
         data: response.data.items ?? [],
@@ -97,6 +98,7 @@ export default function DTRScreen() {
   }, []);
 
   const fetchSummary = async () => {
+    if (guest) return;
     try {
       const summaryData = await dtrService.getDTRSummary();
       setSummary(summaryData);
@@ -106,6 +108,7 @@ export default function DTRScreen() {
   };
 
   const handleExport = async () => {
+    if (guest) return guest.explain('Export attendance');
     setExporting(true);
     try {
       const { data } = await api.get('/excel/export/dtr/terms');
@@ -330,7 +333,7 @@ export default function DTRScreen() {
       />
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => guest ? guest.back() : router.back()} style={styles.backButton}>
           <Ionicons
             name="arrow-back-outline"
             size={24}
@@ -359,7 +362,7 @@ export default function DTRScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.addButton}
-            onPress={() => router.push("/(student)/dtr/new" as any)}
+            onPress={() => guest ? guest.explain('Clock in') : router.push("/(student)/dtr/new" as any)}
           >
             <Ionicons name="add-circle-outline" size={28} color={colors.accent} />
           </TouchableOpacity>
@@ -429,8 +432,9 @@ export default function DTRScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={<>
-          <TodaySchedule today={today} formatTime={formatTime} />
-          <StudentAbsenceRequests active={deployed} revision={scheduleRevision} />
+          {guest ? <Text style={{ color: colors.textSecondary }}>Sign in to view your attendance schedule.</Text> : <TodaySchedule today={today} formatTime={formatTime} />}
+          {!guest && !deployed && <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>You can clock in on your confirmed start date after your coordinator approves deployment.</Text>}
+          {!guest && <StudentAbsenceRequests active={deployed} revision={scheduleRevision} />}
         </>}
         refreshControl={
           <RefreshControl
@@ -466,7 +470,7 @@ export default function DTRScreen() {
             </Text>
             <TouchableOpacity
               style={[styles.emptyStateButton, { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
-              onPress={() => router.push("/(student)/dtr/new" as any)}
+              onPress={() => guest ? guest.explain('Clock in') : router.push("/(student)/dtr/new" as any)}
             >
               <Text style={[styles.emptyStateButtonText, isDark && { color: (false ? colors.textSecondary : colors.onAccent) }]}>Submit DTR</Text>
             </TouchableOpacity>

@@ -8,9 +8,10 @@ import { RecentActivity } from "../../services/dashboard.service";
 
 interface ActivityTimelineProps {
   activities: RecentActivity[];
+  emptyLabel?: string;
 }
 
-export default function ActivityTimeline({ activities }: ActivityTimelineProps) {
+export default function ActivityTimeline({ activities, emptyLabel = 'No recent activity' }: ActivityTimelineProps) {
   const { colors, isDark } = useTheme();
 
   const getStatusColor = (status?: string) => {
@@ -62,7 +63,7 @@ export default function ActivityTimeline({ activities }: ActivityTimelineProps) 
   if (activities.length === 0) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No recent activity</Text>
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>{emptyLabel}</Text>
       </View>
     );
   }

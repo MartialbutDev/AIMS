@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { readableAccent } from "../../theme/readableAccent";
 // src/components/dashboard/QuickActionCard.tsx
 import { Ionicons } from "@expo/vector-icons";
@@ -13,6 +14,8 @@ interface QuickActionCardProps {
   color: string;
   onPress: () => void;
   fullWidth?: boolean;
+  requiresSignIn?: boolean;
+  anchorRef?: Ref<View>;
 }
 
 export default function QuickActionCard({
@@ -22,17 +25,19 @@ export default function QuickActionCard({
   color,
   onPress,
   fullWidth = false,
+  requiresSignIn = false,
+  anchorRef,
 }: QuickActionCardProps) {
   const { colors, isDark } = useTheme();
 
   const iconColor = isDark ? readableAccent(color, colors.card) : color;
 
   return (
+    <View ref={anchorRef} collapsable={!anchorRef} style={[styles.container, fullWidth && styles.fullWidth]}>
     <MotiView
       from={{ scale: 0.95, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: "spring", delay: 100 }}
-      style={[styles.container, fullWidth && styles.fullWidth]}
     >
       <TouchableOpacity
         style={[
@@ -42,6 +47,8 @@ export default function QuickActionCard({
             borderColor: isDark ? colors.border : 'rgba(0,0,0,0.06)',
           }
         ]}
+        accessibilityRole="button"
+        accessibilityHint={requiresSignIn ? 'Opens the student sign-in prompt' : undefined}
         onPress={onPress}
         activeOpacity={0.7}
       >
@@ -59,13 +66,14 @@ export default function QuickActionCard({
           <View style={styles.textContainer}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1} ellipsizeMode="tail">
-              {subtitle}
+              {requiresSignIn ? 'Sign in required' : subtitle}
             </Text>
           </View>
-          <Ionicons name="chevron-forward-outline" size={18} color={colors.textSecondary} />
+          <Ionicons name={requiresSignIn ? 'lock-closed-outline' : 'chevron-forward-outline'} size={18} color={colors.textSecondary} />
         </View>
       </TouchableOpacity>
     </MotiView>
+    </View>
   );
 }
 

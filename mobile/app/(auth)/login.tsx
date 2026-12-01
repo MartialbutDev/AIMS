@@ -754,6 +754,9 @@ export default function LoginScreen() {
                   </TouchableOpacity>
 
                   {/* =========================================== */}
+                  <TouchableOpacity accessibilityRole="button" disabled={loading} onPress={() => router.push('/guest')} style={{ padding: 12, alignSelf: 'center' }}>
+                    <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>Explore as guest</Text>
+                  </TouchableOpacity>
                   <Text style={[styles.signUpSubtext, { color: colors.textSecondary }]}>
                     Use your coordinator-issued account. For your first sign-in, enter your student ID in both fields.
                   </Text>
