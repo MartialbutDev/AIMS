@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { ActivityBadges, ActivityViewed } from './ActivityIndicators'
 import { ApiResponseError, apiRequest } from '../services/apiClient'
 import './CompanyRequestsPanel.css'
 
@@ -42,6 +43,9 @@ export function CompanyRequestsPanel({ role, onApply, onAddPartner }: {
   onAddPartner?: () => void
 }) {
   const location = useLocation()
+  const focus = location.hash === '#company-requests' ? new URLSearchParams(location.search).get('request') : null
+  const allRequests = new URLSearchParams(location.search)
+  allRequests.delete('request')
   const [open, setOpen] = useState(location.hash === '#company-requests')
   const [page, setPage] = useState(0)
   const [refresh, setRefresh] = useState(0)
@@ -58,20 +62,23 @@ export function CompanyRequestsPanel({ role, onApply, onAddPartner }: {
   useEffect(() => {
     if (location.hash === '#company-requests') {
       setOpen(true)
+      if (focus) setSelected(focus)
       document.getElementById('company-requests')?.scrollIntoView({ block: 'nearest' })
     }
-  }, [location])
+  }, [location, focus])
 
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
-    apiRequest<RequestPage>(base + '?offset=' + (page * size), { signal: controller.signal })
+    setData(null)
+    const query = focus ? new URLSearchParams({ request_id: focus }) : new URLSearchParams({ offset: String(page * size) })
+    apiRequest<RequestPage>(base + '?' + query, { signal: controller.signal })
       .then(result => { setData(result); setLoadError('') })
       .catch(cause => {
         if (!controller.signal.aborted) setLoadError(errorMessage(cause, 'Could not load company requests.'))
       })
     return () => controller.abort()
-  }, [open, page, refresh])
+  }, [open, page, refresh, focus])
 
   function reload(nextPage = page) {
     setData(null)
@@ -120,7 +127,7 @@ export function CompanyRequestsPanel({ role, onApply, onAddPartner }: {
   }
 
   return <details id="company-requests" className="company-requests" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{student ? 'Request a company' : 'Company requests'}</summary>
+    <summary>{student ? 'Request a company' : 'Company requests'} <ActivityBadges compact categories={['company_requests']} /></summary>
     <div className="company-requests-body">
       {student && <form className="company-request-form" onSubmit={event => void submit(event)}>
         <p>Suggest an internship company you can’t find in AIMS. Provide an email or phone number.</p>
@@ -136,10 +143,13 @@ export function CompanyRequestsPanel({ role, onApply, onAddPartner }: {
       {existing && <button type="button" className="outline-button" disabled={busy} onClick={() => void apply(existing)}>View &amp; apply</button>}
       <div className="company-request-heading">
         <h3>{student ? 'Your requests' : 'Current term'}</h3>
+        {focus && <Link to={{ pathname: location.pathname, search: allRequests.toString(), hash: '#company-requests' }}>View all requests</Link>}
         <button type="button" className="outline-button" onClick={() => reload()}>Refresh</button>
       </div>
       {loadError ? <p role="alert">{loadError}</p> : !data ? <p role="status">Loading requests…</p> :
         !data.items.length ? <p>No company requests on this page.</p> : data.items.map(record => <article className="company-request-record" key={record.id}>
+          <ActivityViewed categories={['company_requests']} ready={open && (student || selected === record.id)}
+            recordIds={[record.id]} revision={record.version + ':' + record.status} />
           <div className="company-request-heading">
             <h4>{record.company_name}</h4><span className="company-request-status">{statuses[record.status]}</span>
           </div>
@@ -161,7 +171,7 @@ export function CompanyRequestsPanel({ role, onApply, onAddPartner }: {
               <ReviewRequest key={record.id + ':' + record.version} record={record} onSaved={() => reload()} onAddPartner={onAddPartner} />}
           </details>}
         </article>)}
-      {(page > 0 || !!data && data.total > size) && <nav aria-label="Company request pages" className="company-request-heading">
+      {!focus && (page > 0 || !!data && data.total > size) && <nav aria-label="Company request pages" className="company-request-heading">
         <button type="button" className="outline-button" disabled={page === 0} onClick={() => reload(page - 1)}>Previous</button>
         <span>Page {page + 1}</span>
         <button type="button" className="outline-button" disabled={!data || (page + 1) * size >= data.total} onClick={() => reload(page + 1)}>Next</button>

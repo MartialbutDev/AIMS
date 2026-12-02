@@ -128,6 +128,8 @@ class HeaderUploadTests(unittest.TestCase):
         ]:
             result = self.f.upload(body + '\nBest regards,\nRecruitment office', 'application_letter')
             self.assertNotEqual(result['status'], 'verified')
+            if result['status'] == 'pending':
+                self.assertEqual(self.f.review(result['document']['id'], 'rejected').status_code, 200)
 
     def test_untitled_official_documents_require_review(self):
         from app.utils.official_document_evidence import official_evidence

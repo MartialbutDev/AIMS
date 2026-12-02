@@ -64,7 +64,8 @@ def notify(db,row,title):
     dep=deployment(db,row)
     ids.update(x.supervisor_id for x in db.query(HTESupervisorCompany).filter_by(company_id=dep.company_id,is_active=True))
     enqueue(db,ids,'dtr',title,'Open the attendance record to review the company decision and next step.',
-            data={'source':'attendance_review','dtr_id':row.id,'student_id':row.student_id},exclude_actor=False)
+            data={'source':'attendance_review','dtr_id':row.id,'student_id':row.student_id,
+                  'deployment_id':dep.id},exclude_actor=False)
 
 def confirm_company(db,user,row,decision,reason,expected_revision,expected_status='awaiting'):
     company_access(db,user,row,True)

@@ -40,13 +40,18 @@ export default function FloatingBottomTabBar({
 }: FloatingBottomTabBarProps) {
   const pathname = usePathname();
   const [hasNewApplications, setHasNewApplications] = useState(false);
+  const [hasNewAttendance, setHasNewAttendance] = useState(false);
   const activityRequest = useRef(0);
 
   useNotificationRefresh(async () => {
     const request = ++activityRequest.current;
     try {
-      const unread = await notificationService.getUnreadApplicationActivity();
-      if (request === activityRequest.current) setHasNewApplications(unread.length > 0);
+      const sections = await notificationService.getActivitySections();
+      if (request === activityRequest.current) {
+        setHasNewApplications(Boolean(sections.applications?.unread.length || sections.acceptance_letters?.unread.length
+          || sections.company_requests?.unread.length || sections.placements?.unread.length));
+        setHasNewAttendance(Boolean(sections.absences?.unread.length));
+      }
     } catch {
       // Keep the last known activity while the phone is offline.
     }
@@ -69,13 +74,15 @@ export default function FloatingBottomTabBar({
     router.push(tab.route as any);
   };
 
-  return <StudentTabBar currentTab={currentTab} translateY={translateY} hasNewApplications={hasNewApplications} onSelect={tab => handleTabPress(tab)} />;
+  return <StudentTabBar currentTab={currentTab} translateY={translateY} hasNewApplications={hasNewApplications}
+    hasNewAttendance={hasNewAttendance} onSelect={tab => handleTabPress(tab)} />;
 }
 
-export function StudentTabBar({ currentTab, translateY, hasNewApplications = false, onSelect }: {
+export function StudentTabBar({ currentTab, translateY, hasNewApplications = false, hasNewAttendance = false, onSelect }: {
   currentTab: string;
   translateY?: Animated.Value;
   hasNewApplications?: boolean;
+  hasNewAttendance?: boolean;
   onSelect: (tab: TabItem) => void;
 }) {
   const { colors, isDark } = useTheme();
@@ -112,7 +119,7 @@ export function StudentTabBar({ currentTab, translateY, hasNewApplications = fal
         <View style={styles.tabContainer}>
           {tabs.map((tab) => {
             const isActive = currentTab === tab.name;
-            const hasNewActivity = tab.name === "applications" && hasNewApplications;
+            const hasNewActivity = (tab.name === "applications" && hasNewApplications) || (tab.name === "dtr" && hasNewAttendance);
             // ✅ Use activeColor (changes based on theme)
             const tabColor = isActive ? activeColor : colors.textSecondary;
 

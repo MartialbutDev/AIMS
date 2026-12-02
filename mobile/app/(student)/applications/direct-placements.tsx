@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
-import { router, useFocusEffect } from 'expo-router'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Ionicons } from '@expo/vector-icons'
 import { useTheme } from '../../../src/context/ThemeContext'
 import { directPlacementService as service } from '../../../src/services/directPlacement.service'
 import type { DirectPlacement } from '../../../src/services/directPlacement.service'
+import { notificationService } from '../../../src/services/notification.service'
 
 function label(p: DirectPlacement) {
   if (!['pending','released'].includes(p.status)) return p.status.replace(/_/g,' ')
@@ -20,10 +21,36 @@ function label(p: DirectPlacement) {
   return 'Awaiting company decision'
 }
 export default function DirectPlacementsScreen() {
+  const { placement } = useLocalSearchParams<{ placement?: string }>()
   const { colors, isDark } = useTheme()
   const [result,setResult] = useState<{items:DirectPlacement[];total:number;limit:number}|null>(null),[page,setPage]=useState(1)
   const [loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const [selected,setSelected]=useState<DirectPlacement|null>(null),[declining,setDeclining]=useState(false),[reason,setReason]=useState('')
+  useFocusEffect(useCallback(() => {
+    if (!placement) return
+    let active = true
+    setBusy(true)
+    service.detail(placement).then(result => {
+      if (!active) return
+      setSelected(result)
+      setDeclining(false)
+      setReason('')
+    }).catch(() => {
+      if (active) setError('Could not open this placement.')
+    }).finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [placement]))
+  const selectedId = selected?.id
+  useFocusEffect(useCallback(() => {
+    if (!selectedId) return
+    let active = true
+    void notificationService.getActivitySections().then(sections => {
+      if (!active) return
+      const ids = sections.placements?.unread.filter(alert => alert.record_id === selectedId).map(alert => alert.id) ?? []
+      return notificationService.markActivityRead(ids)
+    }).catch(() => { /* Keep unread until the next successful view. */ })
+    return () => { active = false }
+  }, [selectedId]))
   useFocusEffect(useCallback(() => { let active=true;setLoading(true);service.list(page).then(data=>{if(active){setResult(data);setError('')}}).catch(e=>{if(active)setError(e.response?.data?.detail||'Could not load direct placements.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false} },[page]))
   async function refresh() {setRefreshing(true);try{setResult(await service.list(page));if(selected)setSelected(await service.detail(selected.id));setError('')}catch(e:any){setError(e.response?.data?.detail||'Could not refresh placements.')}finally{setRefreshing(false)}}
   async function open(id:string){setBusy(true);try{setSelected(await service.detail(id));setDeclining(false);setReason('');setError('')}catch(e:any){setError(e.response?.data?.detail||'Could not open placement.')}finally{setBusy(false)}}

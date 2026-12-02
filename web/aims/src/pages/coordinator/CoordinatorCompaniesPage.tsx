@@ -85,13 +85,18 @@ export function CoordinatorCompaniesPage() {
   const [params] = useSearchParams()
   const companyId = params.get('company')
   const focusApplication = params.get('application') || ''
+  const focusDtr = params.get('dtr') || ''
+  const attendanceReview = params.get('tab') === 'attendance'
+  const journalReview = params.get('tab') === 'journals'
   const view = params.get('view')
   const focusLetter = params.get('letter') || ''
   if (view === 'reviews') return <>
     <Link className="co-company-back" to={companyId ? home + '?' + new URLSearchParams({ company: companyId, view: 'applicants' }) : home}>
       ← {companyId ? 'Company applications' : 'Applications & Companies'}
     </Link>
-    <ApplicationsPage key={companyId || 'review-queue'} companyId={companyId || undefined} />
+    <ApplicationsPage key={[companyId, focusApplication, focusDtr, attendanceReview, journalReview].join(':')} companyId={companyId || undefined}
+      focusApplication={focusApplication || undefined} focusDtr={focusDtr || undefined} attendanceReview={attendanceReview}
+      journalReview={journalReview} />
   </>
   return <main className="co-page co-companies">
     {companyId ? (view === 'applicants' || focusApplication || focusLetter

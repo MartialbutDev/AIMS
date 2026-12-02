@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icons'
 import { apiRequest } from '../../services/apiClient'
 import { deadlineDate, deadlineStatus, type DocumentDeadline } from '../../services/documentDeadlines'
@@ -14,8 +15,11 @@ interface CoordinatorDeadlines {
 }
 
 export function DocumentDeadlinePanel() {
-  const [open, setOpen] = useState(false)
-  const [kind, setKind] = useState('resume')
+  const [params] = useSearchParams()
+  const linked = params.get('deadlines') === 'overdue'
+  const linkedKind = params.get('document')
+  const [open, setOpen] = useState(linked)
+  const [kind, setKind] = useState(linkedKind || 'resume')
   const [studentId, setStudentId] = useState('')
   const [data, setData] = useState<CoordinatorDeadlines | null>(null)
   const [date, setDate] = useState('')
@@ -24,6 +28,15 @@ export function DocumentDeadlinePanel() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (linked) {
+      setOpen(true)
+      setStudentId('')
+      setKind(linkedKind || 'resume')
+      document.getElementById('document-submission-deadlines')?.scrollIntoView({ block: 'start' })
+    }
+  }, [linked, linkedKind])
 
   useEffect(() => {
     if (!open) return
@@ -73,7 +86,7 @@ export function DocumentDeadlinePanel() {
   const outstanding = data?.students.flatMap(({ id, name, deadline }) =>
     deadline && deadline.status !== 'verified' ? [{ id, name, deadline }] : []) ?? []
 
-  return <details className="dv-panel document-deadlines" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details id="document-submission-deadlines" className="dv-panel document-deadlines" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="dv-toolbar deadline-heading">
       <span className="deadline-heading-main">
         <span className="deadline-icon"><Icon name="clock-edit" size={20} /></span>

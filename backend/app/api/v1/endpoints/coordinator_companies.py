@@ -15,6 +15,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.application import Application, ApplicationStatus as Status
 from app.models.company import Company
+from app.models.direct_placement import DirectPlacement
 from app.models.faculty_signing import FacultyLetter
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment as Deployment
@@ -150,6 +151,10 @@ def detail(company_id: str, offset: int = Query(0, ge=0), limit: int = Query(30,
     deployments = dict(db.query(Deployment.application_id, Deployment.status).filter(
         Deployment.application_id.in_(ids),
     )) if ids else {}
+    proposals = {
+        proposal.application_id: proposal
+        for proposal in db.query(DirectPlacement).filter(DirectPlacement.application_id.in_(ids))
+    } if ids and direct_placement_service.available(db) else {}
     student_ids = {row.student_id for row in page}
     assignments = db.query(Assignment).filter_by(coordinator_id=actor.id, academic_year=term[0], semester=term[1]).filter(
         Assignment.student_id.in_(student_ids),
@@ -164,7 +169,9 @@ def detail(company_id: str, offset: int = Query(0, ge=0), limit: int = Query(30,
                     students[row.student_id].middle_name, students[row.student_id].last_name))),
                 "student_number": students[row.student_id].student_id, "program": programs.get(row.student_id),
                 "position": row.position, "status": row.status.value, "program_code": codes.get(row.student_id),
-                "can_remove": designation and row.status in REMOVABLE and deployments.get(row.id) not in
+                "can_remove": designation and row.status in REMOVABLE
+                    and (row.id not in proposals or direct_placement_service.is_proposal_creator(proposals[row.id], actor))
+                    and deployments.get(row.id) not in
                     (DeploymentStatus.DEPLOYED, DeploymentStatus.COMPLETED),
                 "letter": letter_state(db, row) if row.placement_letter is not None else None,
                 "letter_read_only": not designation or row.status not in REVIEW,
@@ -197,6 +204,10 @@ def remove(company_id: str, application_id: str, payload: Removal,
         raise HTTPException(404, "Application not found in your workspace.")
     if row.status == Status.WITHDRAWN:
         return {"message": "Application already removed."}
+    if direct_placement_service.available(db):
+        proposal = db.query(DirectPlacement).filter_by(application_id=row.id).first()
+        if proposal and not direct_placement_service.is_proposal_creator(proposal, actor):
+            raise HTTPException(403, "Only the person who created this direct placement can cancel it.")
     deployment = db.query(Deployment).filter_by(application_id=row.id).with_for_update().first()
     if row.status not in REMOVABLE or (deployment and deployment.status in (DeploymentStatus.DEPLOYED, DeploymentStatus.COMPLETED)):
         raise HTTPException(409, "Only open applications and placements awaiting deployment can be removed.")

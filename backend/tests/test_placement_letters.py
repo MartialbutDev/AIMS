@@ -305,7 +305,9 @@ class PlacementLetterTests(unittest.TestCase):
         self.fixture.as_user('c1', UserRole.COORDINATOR)
         blocked = self.client.post(confirm, json=details)
         self.assertEqual(blocked.status_code, 409)
-        self.assertIn('All required pre-deployment documents are verified', blocked.json()['detail']['blockers'])
+        blockers = blocked.json()['detail']['blockers']
+        self.assertIn('Orientation Certificate is verified', blockers)
+        self.assertIn('Other required pre-deployment documents are verified', blockers)
         self.fixture.documents(include_acceptance=False)
         self.assertEqual(self.client.post(confirm, json=details).status_code, 409)
         self.fixture.as_user('hte', UserRole.HTE_SUPERVISOR)

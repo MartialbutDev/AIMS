@@ -60,10 +60,12 @@ function Status({ value }: { value: string }) {
   return <span className={`co-review-status co-review-status--${value}`}>{label(value)}</span>
 }
 
-export function ApplicationsPage({ companyId }: { companyId?: string }) {
+export function ApplicationsPage({ companyId, focusApplication, focusDtr, attendanceReview, journalReview }: {
+  companyId?: string; focusApplication?: string; focusDtr?: string; attendanceReview?: boolean; journalReview?: boolean
+}) {
   const [queue, setQueue] = useState<CoordinatorReviewQueue>(EMPTY_QUEUE)
-  const [tab, setTab] = useState<ReviewTab>('applications')
-  const [filter, setFilter] = useState<ReviewFilter>(companyId ? 'all' : 'pending')
+  const [tab, setTab] = useState<ReviewTab>((focusDtr || attendanceReview) ? 'dtrs' : journalReview ? 'journals' : 'applications')
+  const [filter, setFilter] = useState<ReviewFilter>(companyId || focusApplication || focusDtr ? 'all' : 'pending')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
@@ -71,7 +73,7 @@ export function ApplicationsPage({ companyId }: { companyId?: string }) {
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(focusApplication ?? null)
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
@@ -79,7 +81,7 @@ export function ApplicationsPage({ companyId }: { companyId?: string }) {
     if (showLoader) setLoading(true)
     setError('')
     try {
-      const result = await getCoordinatorReviewQueue()
+      const result = await getCoordinatorReviewQueue(focusApplication, focusDtr)
       setQueue(result)
       setLastUpdated(new Date())
     } catch (err) {
@@ -87,9 +89,13 @@ export function ApplicationsPage({ companyId }: { companyId?: string }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [focusApplication, focusDtr])
 
   useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    const letterId = queue.applications.find(item => item.id === focusApplication)?.endorsement.faculty_letter_id
+    if (letterId) setOpenLetterId(letterId)
+  }, [focusApplication, queue.applications])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url) }, [preview])
 
   useEffect(() => {
@@ -113,13 +119,17 @@ export function ApplicationsPage({ companyId }: { companyId?: string }) {
   const records = useMemo(() => {
     const query = search.trim().toLowerCase()
     return queue[tab].filter((item) => {
+      if (tab === 'applications' && focusApplication && item.id !== focusApplication) return false
+      if (tab === 'dtrs' && focusDtr && item.id !== focusDtr) return false
+      if (tab === 'dtrs' && attendanceReview && filter === 'pending'
+          && (!('company_status' in item) || item.company_status !== 'confirmed')) return false
       if (companyId && (!('company_id' in item) || item.company_id !== companyId)) return false
       const searchable = JSON.stringify(item).toLowerCase()
       if (query && !searchable.includes(query)) return false
       const pending = isPending(item.status, tab) || ('acceptance_letter' in item && item.acceptance_letter?.status === 'pending')
       return filter === 'all' || (filter === 'pending' ? pending : !pending)
     })
-  }, [queue, tab, filter, search, companyId])
+  }, [queue, tab, filter, search, companyId, focusApplication, focusDtr, attendanceReview])
 
   const applicationPanels = useMemo(() => {
     if (tab !== 'applications') return []

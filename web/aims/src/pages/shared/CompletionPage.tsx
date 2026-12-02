@@ -16,7 +16,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : '
 export function CompletionPage({ role }: { role: UserRole }) {
   const [params] = useSearchParams()
   const archiveId = role === 'student' ? params.get('id') : null
-  const completionId = archiveId || (role === 'student' || role === 'career_center' ? params.get('deployment') : null)
+  const completionId = archiveId || params.get('deployment')
   const archiveOnly = Boolean(archiveId || (role === 'career_center' && params.get('view') === 'archive' && !completionId))
   const [filter, setFilter] = useState(archiveOnly ? 'completed' : 'all')
   const [page, setPage] = useState(1)

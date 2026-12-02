@@ -1,7 +1,7 @@
 
 import uuid
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.sql import func
 
 from app.core.database import Base
@@ -47,3 +47,11 @@ class Company(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class CompanyMOAAlertReceipt(Base):
+    __tablename__ = 'company_moa_alert_receipts'
+
+    company_id = Column(String(36), ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    expires_at = Column(Date, primary_key=True)
+    stage = Column(String(12), primary_key=True)

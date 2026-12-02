@@ -43,9 +43,10 @@ export function AttendanceRecordDialog({ record, today, mayEdit, busy, close, cl
   const heading = Number.isNaN(dateValue.getTime()) ? date : dateLabel.format(dateValue)
   const open = record.status === 'pending' && !record.time_out
   const showClockOut = open && isToday
+  const missedClockOut = open && date < (today || attendanceWorkday())
   const actionHint = showClockOut && record.on_break ? 'End your break before clocking out.'
     : showClockOut && !mayEdit ? 'Clock-out requires an active internship.'
-    : open && !isToday && mayEdit ? 'Request a correction to add a clock-out for this workday.'
+    : missedClockOut ? 'Contact your coordinator for help with the missing clock-out.'
     : ''
   const clockIn = attendanceClockTime(record.time_in)
   const clockOutTime = attendanceClockTime(record.time_out)
@@ -70,7 +71,7 @@ export function AttendanceRecordDialog({ record, today, mayEdit, busy, close, cl
       </section>}
       {actionHint && <p className="student-attendance-next">{actionHint}</p>}
       {breakControl.error && <p className="sw-notice error student-attendance-next" role="alert">{breakControl.error}</p>}
-      {(showClockOut || mayEdit) && <div className="sw-actions student-attendance-record-actions">
+      {(showClockOut || (mayEdit && !missedClockOut)) && <div className="sw-actions student-attendance-record-actions">
         {showClockOut && <button type="button" className="primary-button" disabled={!mayEdit || busy || record.on_break || breakControl.busy || breakControl.needsRefresh} onClick={clockOut}>Clock out</button>}
         {showClockOut && mayEdit && !breakControl.needsRefresh && <button type="button"
           className={record.on_break ? 'primary-button' : 'outline-button'}
@@ -80,7 +81,7 @@ export function AttendanceRecordDialog({ record, today, mayEdit, busy, close, cl
         {breakControl.needsRefresh && <button type="button" className="outline-button" disabled={breakControl.busy} onClick={breakControl.refresh}>
           {breakControl.busy ? 'Refreshing…' : 'Refresh break status'}
         </button>}
-        {mayEdit && <button type="button" className="outline-button" disabled={busy || breakControl.busy} onClick={correct}>Request correction</button>}
+        {mayEdit && !missedClockOut && <button type="button" className="outline-button" disabled={busy || breakControl.busy} onClick={correct}>Request correction</button>}
       </div>}
       <details className="student-attendance-evidence">
         <summary>View attendance evidence</summary>

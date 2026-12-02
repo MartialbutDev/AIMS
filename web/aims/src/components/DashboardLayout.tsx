@@ -324,7 +324,7 @@ function DashboardWorkspace({
             >
               <span className="workspace-nav-icon"><Icon name={item.icon} size={18} /></span>
               <span className="workspace-nav-text">{item.label}</span>
-              <ActivityBadges compact categories={activityCategoriesForSection(item.slug)} />
+              <ActivityBadges compact categories={activityCategoriesForSection(item.slug, session.role)} />
             </button>
           ))}
         </nav>
@@ -395,7 +395,7 @@ function DashboardWorkspace({
           <strong className="topbar-page-title">{activeNav}</strong>
 
           <div className="topbar-actions">
-            {data?.academic_year && data.semester && (
+            {data?.academic_year && data.semester && (session.role !== 'coordinator' || data.has_active_designation === true) && (
               <span className="workspace-term">
                 <span>{session.role === 'dean' ? 'Current ' : ''}AY {data.academic_year}</span>
                 <span className="workspace-term-divider" aria-hidden="true"> · </span>

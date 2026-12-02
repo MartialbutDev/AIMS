@@ -69,6 +69,59 @@ class InternshipReminderTests(unittest.TestCase):
     def notices(self):
         return self.db.query(Notification).all()
 
+    def test_open_attendance_from_yesterday_links_to_record_without_a_schedule(self):
+        dep = self.add_deployment()
+        row = DTR(id="open-yesterday", student_id="s1", deployment_id=dep.id, **TERM,
+                  date=datetime.combine(MONDAY, time.min), time_in=time(8), status=DTRStatus.PENDING)
+        self.db.add(row)
+        self.db.commit()
+        self.assertEqual(self.tick(17, 7, 59), 0)
+        self.assertEqual(self.tick(17, 8), 1)
+        notice, = self.notices()
+        self.assertEqual(notice.title, "Yesterday’s attendance is still open")
+        self.assertEqual(notice.user_id, dep.student_id)
+        data = json.loads(notice.data)
+        self.assertEqual(data["dtr_id"], row.id)
+        self.assertEqual(push_service.phone_preview(notice)[0], notice.title)
+        self.assertEqual(push_service.notification_route(notice), "/(student)/dtr")
+        when = datetime(2026, 11, 17, 8, tzinfo=reminders.PHILIPPINE_TIME)
+        self.assertTrue(reminders.reminder_is_current(self.db, dep.student_id, data, when))
+        self.assertEqual(self.tick(17, 8, 30), 0)
+        self.assertEqual(self.tick(18, 8), 0)
+        row.time_out = time(17)
+        self.db.commit()
+        self.assertFalse(reminders.reminder_is_current(self.db, dep.student_id, data, when))
+
+    def test_schedule_change_notifies_only_affected_student_and_skips_identical_saves(self):
+        self.enterContext(patch.object(company_monitoring, "_attendance_today", return_value=MONDAY))
+        dep = self.add_deployment()
+        self.add_schedule(dep.id)
+        self.add_deployment("s2", "other")
+        path = f"/company/interns/{dep.id}/attendance/reminder-schedule"
+        self.fixture.as_user("hte", UserRole.HTE_SUPERVISOR)
+        new_schedule = {"workdays": [0, 1, 2, 3, 4], "clock_in_at": "09:00", "clock_out_at": "18:00"}
+        self.assertEqual(self.client.put(path, json=new_schedule).status_code, 200)
+        self.assertEqual(self.client.put(path, json={**new_schedule, "enabled": False}).status_code, 200)
+        notice, = self.notices()
+        self.assertEqual(notice.user_id, "s1")
+        self.assertEqual(notice.title, "Your internship schedule changed")
+        self.assertIn("09:00–18:00", notice.message)
+        self.assertEqual(push_service.notification_route(notice), "/(student)/dtr")
+        holiday = f"/company/attendance/holidays/partner/{MONDAY}"
+        self.assertEqual(self.client.put(holiday).status_code, 204)
+        self.assertEqual(self.client.put(holiday).status_code, 204)
+        exception = f"/company/interns/{dep.id}/attendance/reminder-exceptions/{MONDAY}"
+        self.assertEqual(self.client.put(exception, json={
+            "kind": "shift_change", "clock_in_at": "10:00", "clock_out_at": "16:00",
+        }).status_code, 200)
+        self.assertEqual(len(self.notices()), 2)
+        self.assertEqual(self.client.delete(holiday).status_code, 204)
+        notices = self.notices()
+        self.assertEqual(len(notices), 3)
+        self.assertEqual({item.user_id for item in notices}, {"s1"})
+        self.assertTrue(any("No shift scheduled" in item.message for item in notices))
+        self.assertTrue(any("10:00–16:00" in item.message for item in notices))
+
     def test_attendance_uses_local_shift_and_survives_notice_deletion(self):
         dep = self.add_deployment()
         self.add_schedule(dep.id)
@@ -299,8 +352,10 @@ class InternshipReminderTests(unittest.TestCase):
         self.assertFalse(reminders.reminder_is_current(
             self.db, "s1", data, datetime(2026, 11, 16, 7, 52, tzinfo=reminders.PHILIPPINE_TIME),
         ))
-        for day, hour, minute in [(16, 16, 50), (16, 17, 10), (17, 7, 50), (17, 8, 10)]:
+        for day, hour, minute in [(16, 16, 50), (16, 17, 10), (17, 7, 50)]:
             self.assertEqual(self.tick(day, hour, minute), 0)
+        self.assertEqual(self.tick(17, 8, 10), 1)
+        self.assertEqual(self.notices()[-1].title, "Yesterday’s attendance is still open")
         self.assertEqual(self.tick(18, 7, 50), 1)
 
     def test_one_day_shift_uses_adjusted_times_on_a_normally_unscheduled_day(self):
@@ -325,7 +380,8 @@ class InternshipReminderTests(unittest.TestCase):
         self.assertEqual(self.tick(21, 16, 10), 1)
         self.assertEqual(self.tick(21, 16, 50), 0)
         self.assertEqual(self.tick(21, 17, 10), 0)
-        self.assertEqual(self.tick(22, 8, 50), 0)
+        self.assertEqual(self.tick(22, 8, 50), 1)
+        self.assertEqual(self.notices()[-1].title, "Yesterday’s attendance is still open")
 
     def test_linked_supervisor_can_manage_one_exception_per_date(self):
         self.enterContext(patch.object(company_monitoring, "_attendance_today", return_value=MONDAY))

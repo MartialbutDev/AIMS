@@ -27,6 +27,7 @@ export interface DashboardData {
   progress?: InternshipProgress
   academic_year?: string
   semester?: string
+  has_active_designation?: boolean
   completion?: CompletionCounts
   greeting: string
   subtitle: string

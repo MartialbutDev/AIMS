@@ -28,6 +28,8 @@ from app.models.coordinator_evaluation import CoordinatorEvaluation
 from app.models.notification import Notification
 from app.api.v1.endpoints import internship_completion as endpoint
 from app.services import completion_service as service
+from app.services.internship_review_reminders import process_internship_review_reminders
+from app.services.push_service import notification_route, phone_preview, push_allowed
 
 
 class CompletionTests(unittest.TestCase):
@@ -81,6 +83,43 @@ class CompletionTests(unittest.TestCase):
         return method(self.base+'/'+name,json={'version':self.version(),**payload})
     def completed(self):
         for response in [self.request(),self.company(),self.action('acknowledge'),self.action('archive')]:self.assertEqual(response.status_code,200,response.text)
+
+    def test_ready_notice_follows_real_checklist_and_is_sent_once_to_student(self):
+        title = 'You’re ready to request internship completion'
+        pending = Journal(id='needs-review', student_id='s1', academic_year='2026-2027', semester='1',
+                          week=2, title='Still in review', file_path='journal.pdf', status=JournalStatus.SUBMITTED)
+        self.db.add(pending)
+        self.db.commit()
+        self.assertFalse(self.detail().json()['checklist']['ready_to_request'])
+        process_internship_review_reminders(self.db)
+        self.assertEqual(self.db.query(Notification).filter_by(title=title).count(), 0)
+        pending.status = JournalStatus.APPROVED
+        self.db.commit()
+        self.assertTrue(self.detail().json()['checklist']['ready_to_request'])
+        self.assertEqual(process_internship_review_reminders(self.db), 1)
+        notice = self.db.query(Notification).filter_by(title=title).one()
+        self.assertEqual(notice.user_id, 's1')
+        self.assertEqual(json.loads(notice.data)['deployment_id'], self.deployment.id)
+        self.assertEqual(notification_route(notice), '/(student)/completion')
+        self.assertEqual(phone_preview(notice)[0], title)
+        self.assertTrue(push_allowed(self.db, 's1', notice))
+        pending.status = JournalStatus.REVIEWING
+        self.db.commit()
+        self.assertFalse(push_allowed(self.db, 's1', notice))
+        pending.status = JournalStatus.APPROVED
+        self.db.commit()
+        self.assertEqual(process_internship_review_reminders(self.db), 0)
+        self.assertEqual(self.request().status_code, 200)
+        self.assertFalse(push_allowed(self.db, 's1', notice))
+
+    def test_ready_notice_skips_already_submitted_and_returned_requests(self):
+        title = 'You’re ready to request internship completion'
+        self.assertEqual(self.request().status_code, 200)
+        process_internship_review_reminders(self.db)
+        self.assertEqual(self.db.query(Notification).filter_by(title=title).count(), 0)
+        self.assertEqual(self.action('return', reason='Please review your submitted work.').status_code, 200)
+        process_internship_review_reminders(self.db)
+        self.assertEqual(self.db.query(Notification).filter_by(title=title).count(), 0)
 
     def test_approval_archives_without_grade_and_retires_grade_actions(self):
         self.assertTrue(self.detail().json()['checklist']['ready_to_request'])
@@ -302,6 +341,10 @@ class CompletionTests(unittest.TestCase):
         self.assertEqual(submitted.status_code, 200, submitted.text)
         self.assertTrue(submitted.json()['student_certificate_submitted'])
         self.assertEqual(self.client.post(upload_path, data=data, files=files).json()['version'], submitted.json()['version'])
+        replacement = self.client.post(upload_path, data={'version': submitted.json()['version']}, files={
+            'certificate': ('replacement.pdf', self.pdf + b'\n% replacement\n', 'application/pdf'),
+        })
+        self.assertEqual(replacement.status_code, 409, replacement.text)
         self.assertEqual(self.client.get(self.base + '/certificate').content, self.pdf)
         self.as_user('c1', UserRole.COORDINATOR)
         self.assertEqual(self.client.get(self.base + '/certificate').content, self.pdf)

@@ -1,5 +1,5 @@
 import { useNotificationRefresh } from '../../../src/hooks/useNotificationRefresh';
-import { getStudentReminderRoute } from "../../../src/utils/studentReminderRoute";
+import { getStudentNotificationTarget, getStudentReminderRoute } from "../../../src/utils/studentReminderRoute";
 // app/(student)/notifications/index.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -169,6 +169,12 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
           !item.is_read && styles.unreadItem,
         ]}
         onPress={() => {
+          const target = getStudentNotificationTarget(item.data);
+          if (target) {
+            if (target.pathname === '/(student)/dtr/[id]' && !item.is_read) void handleMarkAsRead(item.id);
+            router.push(target);
+            return;
+          }
           if (!item.is_read) {
             handleMarkAsRead(item.id);
           }

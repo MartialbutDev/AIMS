@@ -228,15 +228,15 @@ class NotificationTests(unittest.TestCase):
     def test_historical_edit_does_not_notify_current_coordinator(self):
         self.db.add(Journal(id='old', student_id='s1', file_path='old.pdf', week=1, title='Old', status=JournalStatus.SUBMITTED, academic_year='2025-2026', semester='1')); self.db.commit(); self.assertEqual(self.notices(), [])
 
-    def test_direct_placement_proposal_and_student_ack_notify_staff(self):
+    def test_direct_placement_proposal_and_student_ack_notify_creator(self):
         self.as_user('c1'); response = self.client.post('/direct', json=self.payload); self.assertEqual(response.status_code, 201, response.text)
-        self.assertEqual(self.targets(), {'s1', 'dean1'})
+        self.assertEqual(self.targets(), {'s1'})
         self.clear(); self.as_user('s1'); response = self.client.post('/direct/'+response.json()['id']+'/student-decision', json={'decision': 'acknowledge', 'reason': ''}); self.assertEqual(response.status_code, 200, response.text)
-        self.assertTrue({'c1', 'dean1'} <= self.targets()); self.assertFalse({'hte', 'hte2'} & self.targets())
+        self.assertEqual(self.targets(), {'c1'})
 
     def test_no_moa_proposal_notifies_career_center(self):
         self.as_user('c1'); response = self.client.post('/direct', json={**self.payload, 'company_id': 'pending'}); self.assertEqual(response.status_code, 201, response.text)
-        self.assertEqual(self.targets(), {'s1', 'dean1', 'career'})
+        self.assertEqual(self.targets(), {'s1', 'career'})
 
     def test_approved_form_publication_and_withdrawal(self):
         self.as_user('c1')

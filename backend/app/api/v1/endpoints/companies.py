@@ -25,6 +25,8 @@ from app.schemas.company import (
     PublicInternshipDirectory,
 )
 
+from app.services.partnership_service import MOA_EXPIRING_WITHIN_DAYS
+
 router = APIRouter()
 
 def with_intakes(db, rows):
@@ -33,7 +35,6 @@ def with_intakes(db, rows):
 
 
 COMPANY_MANAGER_ROLES = {"career_center"}
-MOA_EXPIRING_WITHIN_DAYS = 90
 
 
 # ============================================================

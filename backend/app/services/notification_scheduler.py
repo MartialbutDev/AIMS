@@ -10,6 +10,10 @@ from app.models.notification_campaign import NotificationCampaign
 from app.services.notification_campaign_service import deliver_campaign
 from app.services.internship_reminders import process_internship_reminders
 from app.services.company_requests import process_updates as process_company_request_updates
+from app.services.moa_alerts import process_moa_alerts
+from app.services.faculty_signing import process_signature_reminders
+from app.services.placement_reminders import process_placement_reminders
+from app.services.internship_review_reminders import process_internship_review_reminders
 from app.services.push_service import process_push_deliveries
 
 
@@ -72,6 +76,26 @@ def process_due_notification_campaigns(check_reminders: bool = True) -> int:
             except Exception:
                 db.rollback()
                 logger.exception("Company request availability check failed")
+            try:
+                process_moa_alerts(db)
+            except Exception:
+                db.rollback()
+                logger.exception("Company MOA alert check failed")
+            try:
+                process_signature_reminders(db)
+            except Exception:
+                db.rollback()
+                logger.exception("Unsigned Letter of Intent reminder check failed")
+            try:
+                process_placement_reminders(db)
+            except Exception:
+                db.rollback()
+                logger.exception("Placement reminder check failed")
+            try:
+                process_internship_review_reminders(db)
+            except Exception:
+                db.rollback()
+                logger.exception("Internship review reminder check failed")
         # A transport failure must not block the other delivery channel.
         from app.services.notification_email_service import process_email_deliveries
         for worker in (process_push_deliveries, process_email_deliveries):

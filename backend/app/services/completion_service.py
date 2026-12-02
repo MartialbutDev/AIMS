@@ -24,8 +24,8 @@ from app.models.internship_completion import InternshipCompletionCase as Case, I
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
 from app.models.dean_coordinator_designation import DeanCoordinatorDesignation as Designation
 from app.models.hte_supervisor_company import HTESupervisorCompany as CompanyAccess
-from app.models.dtr import DTR
-from app.models.journal import Journal
+from app.models.dtr import DTR, DTRStatus
+from app.models.journal import Journal, JournalStatus
 from app.models.document import Document, DocumentType
 from app.models.notification import Notification, NotificationType
 from app.services.deployment_service import DeploymentService
@@ -89,6 +89,22 @@ def case_for(db, obj):
     return db.query(Case).filter(Case.deployment_id == obj.id).populate_existing().first()
 
 
+def first_request_candidates(db, year, semester):
+    existing_request = db.query(Case.id).filter(Case.deployment_id == Deployment.id).exists()
+    approved_attendance = db.query(DTR.id).filter_by(
+        academic_year=year, semester=semester, status=DTRStatus.APPROVED,
+    ).filter(DTR.student_id == Deployment.student_id).exists()
+    approved_journal = db.query(Journal.id).filter_by(
+        academic_year=year, semester=semester, status=JournalStatus.APPROVED,
+    ).filter(Journal.student_id == Deployment.student_id).exists()
+    return db.query(Deployment).filter_by(
+        academic_year=year, semester=semester, status=DeploymentStatus.DEPLOYED,
+    ).filter(
+        Deployment.confirmed_by.is_not(None), Deployment.confirmed_at.is_not(None),
+        Deployment.deployment_date.is_not(None), ~existing_request, approved_attendance, approved_journal,
+    )
+
+
 def expect(case, version, states):
     if not case or case.version != version: raise HTTPException(409, 'This completion record changed. Refresh before trying again.')
     if case.status not in states: raise HTTPException(409, 'This action is unavailable at the current completion stage')
@@ -134,7 +150,9 @@ def certificate_file_matches(details):
 
 def submit_student_certificate(db, obj, case, actor, version, data):
     existing = student_certificate(db, case)
-    if existing and existing['sha256'] == hashlib.sha256(data).hexdigest():
+    if existing:
+        if existing['sha256'] != hashlib.sha256(data).hexdigest():
+            raise HTTPException(409, 'Your certificate is awaiting review. You can submit a new copy if your request is returned.')
         try:
             certificate_file_matches(existing)
             return

@@ -1,4 +1,4 @@
-import { getStudentReminderRoute } from '../utils/studentReminderRoute'
+import { getStudentNotificationTarget, getStudentReminderRoute } from '../utils/studentReminderRoute'
 import { notificationsChanged } from './notification.service'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
@@ -56,6 +56,14 @@ export async function listenForPushNavigation(): Promise<()=>void> {
       // Verify inbox ownership before following a notification from a shared phone.
       if (typeof id !== 'string') return
       const {data: notice} = await api.get(`/notifications/detail/${encodeURIComponent(id)}`)
+      const target = getStudentNotificationTarget(notice.data)
+      if (target) {
+        if (target.pathname === '/(student)/dtr/[id]') {
+          void api.put(`/notifications/${encodeURIComponent(id)}/read`).then(() => notificationsChanged()).catch(() => {})
+        }
+        router.push(target)
+        return
+      }
       await api.put(`/notifications/${encodeURIComponent(id)}/read`)
       notificationsChanged()
       const route = getStudentReminderRoute(notice.data) ?? '/(student)/notifications'

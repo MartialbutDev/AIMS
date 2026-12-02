@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiRequest, apiRequestBlob } from '../../services/apiClient'
+import { ActivityViewed } from '../../components/ActivityIndicators'
 import { SignedPdfPreview } from './SignedPdfPreview'
 import './faculty-letters.css'
 import './faculty-letter-preview.css'
@@ -172,6 +173,8 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
   </ol>
 
   return <div className={embeddedLetterId ? 'faculty-page faculty-page--embedded' : 'faculty-page'}>
+    {selected && <ActivityViewed categories={['signing']} recordIds={[selected.id]}
+      ready={!loading && !loadError} revision={selected.next_role ?? 'complete'} />}
     {!embeddedLetterId && <section className="panel faculty-panel">
       <div className="faculty-actions"><h1>Documents to Sign</h1>
         <button className="outline-button" type="button" disabled={busy || loading} onClick={reload}>Refresh</button>

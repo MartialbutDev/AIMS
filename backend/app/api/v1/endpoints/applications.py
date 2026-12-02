@@ -1026,7 +1026,11 @@ def save_start_schedule(application_id: str, payload: StartScheduleInput,
     date_label = payload.start_date.strftime("%B %d, %Y").replace(" 0", " ")
     title = "Internship start date proposed" if not previous else "Internship start proposal updated"
     student_name = f"{application.student.first_name} {application.student.last_name}"
-    data = {"source": "application", "application_id": application.id}
+    data = {
+        "source": "deployment_review", "application_id": application.id,
+        "company_id": application.company_id, "student_id": application.student_id,
+        "deployment_id": deployment.id if deployment else None,
+    }
     application.start_schedule = {
         **updated, "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": current_user.id,
         "status": "proposed",

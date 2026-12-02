@@ -8,11 +8,13 @@ from app.core.config import settings
 from app.models.push import PushDevice, PushDelivery
 from app.models.notification import Notification
 from app.models.notification_settings import NotificationSettings
-from app.models.user import User
+from app.models.internship_deployment import InternshipDeployment
+from app.models.user import User, UserRole
+from app.core.assignment_access import get_current_academic_term
 from app.services.notification_scope import destinations, value
 from app.services.onboarding_notifications import onboarding_message
-from app.services import company_requests, document_deadlines
-from app.services.internship_reminders import REMINDERS, SOURCE, reminder_is_current
+from app.services import company_requests, completion_service, document_deadlines
+from app.services.internship_reminders import REMINDERS, SOURCE, predeployment_ready, reminder_is_current
 
 logger = logging.getLogger(__name__)
 ROUTES = {'/(student)/completion','/(student)/documents','/(student)/dtr','/(student)/journals','/(student)/applications','/(student)/applications/new','/(student)/applications/direct-placements','/(student)/notifications','/(student)/documents/templates','/(student)/pre-deployment','/onboarding'}
@@ -36,6 +38,23 @@ def push_allowed(db, user_id, notification=None, channel='push'):
     if notification is None:
         return True
     data = _notification_data(notification)
+    if data.get('source') == 'predeployment_verified':
+        if preferences is not None and not preferences.document_verifications:
+            return False
+        year, semester = get_current_academic_term(db)
+        deployment = db.query(InternshipDeployment).filter_by(
+            id=data.get('deployment_id'), student_id=user_id, academic_year=year, semester=semester,
+        ).first()
+        return predeployment_ready(db, deployment)
+    if data.get('source') == 'completion' and data.get('action') == 'request_ready':
+        deployment_id = data.get('deployment_id')
+        if (user.role != UserRole.STUDENT or (preferences is not None and not preferences.system_announcements)
+                or not isinstance(deployment_id, str) or not completion_service.tables_available(db)):
+            return False
+        deployment = completion_service.first_request_candidates(db, *get_current_academic_term(db)).filter_by(
+            id=deployment_id, student_id=user_id,
+        ).first()
+        return deployment is not None and completion_service.checklist(db, deployment)['ready_to_request']
     if data.get('source') == SOURCE:
         kind = data.get('reminder_kind')
         if not isinstance(kind, str) or kind not in REMINDERS:
@@ -171,8 +190,16 @@ def phone_preview(notification):
         return company_requests.MESSAGES[status]
     if source == 'deployment' and status == 'deployed':
         return ('Internship start confirmed', 'Open AIMS to see your confirmed date and reporting instructions.')
+    if source == 'predeployment_verified':
+        return ('Your pre-deployment documents are verified', 'Open Pre-deployment to track your start date.')
+    if source == 'attendance_schedule_changed':
+        return ('Your internship schedule changed', 'Open Attendance to check your schedule.')
     if source == 'completion' and data.get('action') == 'company_confirmed':
         return ('Certificate of Completion available', 'Open AIMS to view your certificate.')
+    if source == 'completion' and data.get('action') == 'request_ready':
+        return ('You’re ready to request internship completion', 'Open Completion to submit your request.')
+    if source == 'completion' and data.get('action') == 'returned_reminder':
+        return ('Completion request needs attention', 'Open Completion to review your next step.')
     if source == 'completion' and value(data.get('action')) == 'completed':
         return ('Internship completion approved', 'View your completed record in AIMS.')
     if kind == 'document' and value(data.get('action')) == 'approval_revoked':

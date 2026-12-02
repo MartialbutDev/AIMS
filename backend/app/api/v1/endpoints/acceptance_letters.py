@@ -108,7 +108,7 @@ def save_letter(db, applications, actor, content, *, batch_fingerprint=None):
                 **({"group_copy": len(applications) > 1, "batch_fingerprint": batch_fingerprint} if batch_fingerprint else {}),
             }
             coordinators = student_coordinator_ids(db, application.student_id, application.academic_year, application.semester)
-            event = {"source": "application", "application_id": application.id}
+            event = {"source": "acceptance_letter", "application_id": application.id, "company_id": application.company_id}
             enqueue(db, coordinators, "application", "Acceptance Letter ready for review",
                     "The company accepted the student and uploaded the Acceptance Letter. The original is ready for pickup. Review the copy and agree on who will pick it up.",
                     event)
@@ -210,7 +210,7 @@ def review(application_id: str, payload: Review, db: Session = Depends(get_db), 
     enqueue(db, {application.student_id}, "application",
             "Acceptance Letter verified" if payload.decision == "verified" else "Acceptance Letter needs attention",
             "Open Pre-deployment to see your requirements." if payload.decision == "verified" else "Open Applications to see the review feedback.",
-            {"source": "application", "application_id": application.id})
+            {"source": "acceptance_letter", "application_id": application.id, "company_id": application.company_id})
     if letter.get("submitted_by_role") == UserRole.HTE_SUPERVISOR.value:
         uploader = db.query(HTESupervisorCompany).filter_by(
             supervisor_id=letter.get("submitted_by"), company_id=application.company_id, is_active=True
@@ -219,6 +219,6 @@ def review(application_id: str, payload: Review, db: Session = Depends(get_db), 
             enqueue(db, {uploader.supervisor_id}, "application",
                     "Acceptance Letter verified" if payload.decision == "verified" else "Acceptance Letter needs replacement",
                     "Open the applicant record to see the coordinator’s review.",
-                    {"source": "application", "application_id": application.id})
+                    {"source": "acceptance_letter", "application_id": application.id, "company_id": application.company_id})
     db.commit()
     return acceptance_state(application)

@@ -90,6 +90,7 @@ def submit_request(payload: RequestInput, db: Session = Depends(get_db), actor: 
 
 @router.get("")
 def list_requests(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=50),
+                  request_id: str | None = Query(None, max_length=36),
                   db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     if actor.role not in (UserRole.STUDENT, UserRole.COORDINATOR, UserRole.CAREER_CENTER):
         raise HTTPException(403, "Company request access is unavailable for this role.")
@@ -100,6 +101,9 @@ def list_requests(offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=
     elif actor.role == UserRole.COORDINATOR:
         assigned = coordinator_student_ids(db, actor, year, semester)
         query = query.filter(CompanyRequest.student_id.in_(assigned))
+    if request_id:
+        query = query.filter_by(id=request_id)
+        offset = 0
     total = query.count()
     rows = query.order_by(CompanyRequest.updated_at.desc(), CompanyRequest.id).offset(offset).limit(limit).all()
     companies, intakes = service.company_states(db, rows, year, semester)

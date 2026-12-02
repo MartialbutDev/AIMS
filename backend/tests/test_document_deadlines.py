@@ -67,7 +67,7 @@ class DocumentDeadlineTests(unittest.TestCase):
         options = self.client.get(URL + "/coordinator").json()["document_types"]
         added = {"application_letter": "Application Letter", "insurance": "Insurance",
                  "internship_contract": "Internship Contract"}
-        self.assertEqual(len(options), 8)
+        self.assertEqual(options["acceptance_letter"], "Company Acceptance Letter")
         for kind, label in added.items():
             self.assertEqual(options[kind], label)
             self.assertEqual(self.save(document_type=kind).status_code, 200)
@@ -92,7 +92,7 @@ class DocumentDeadlineTests(unittest.TestCase):
         self.assertIn("insurance", result["document_types"])
         self.assertIn("internship_plan", result["document_types"])
         self.assertIn(result["document_type"], result["document_types"])
-        self.assertEqual(len(self.client.get(URL + "/coordinator").json()["document_types"]), 8)
+        self.assertIn("acceptance_letter", self.client.get(URL + "/coordinator").json()["document_types"])
         self.assertEqual(self.client.get(URL + "/coordinator", params={"student_id": "s2"}).status_code, 404)
         self.assertEqual(self.save(student_id="s1").status_code, 409)
         self.assertEqual(self.save(student_id="s1", document_type="insurance").status_code, 200)

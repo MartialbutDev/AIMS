@@ -114,6 +114,28 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(result['document']['version_status'],'pending_replacement')
         self.assertEqual(self.current().id,'approved')
 
+    def test_pending_upload_blocks_replacement_before_file_save_and_releases_after_review(self):
+        self.doc('approved')
+        candidate = self.upload('RESUME')['document']
+        self.doc('historical-waiver', DocumentType.WAIVER, 'pending', term='2')
+        listing = self.client.get('/documents/pending-uploads')
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertEqual(listing.json(), {'resume': {'id': candidate['id'], 'filename': 'replacement.pdf'}})
+        self.f.as_user('s2', UserRole.STUDENT)
+        self.assertEqual(self.client.get('/documents/pending-uploads').json(), {})
+        self.f.as_user('s1', UserRole.STUDENT)
+        with patch.object(document_service.OCRService, 'save_file') as save:
+            response = self.client.post('/documents/upload', data={'document_type': 'resume'},
+                                        files={'file': ('duplicate.pdf', b'fixture', 'application/pdf')})
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertIn('awaiting review', response.json()['detail'])
+            save.assert_not_called()
+        self.assertEqual(self.current().id, 'approved')
+        self.assertEqual(self.review(candidate['id'], 'rejected').status_code, 200)
+        self.f.as_user('s1', UserRole.STUDENT)
+        self.assertEqual(self.client.get('/documents/pending-uploads').json(), {})
+        self.assertEqual(self.upload('RESUME')['status'], 'pending')
+
     def test_auto_approved_replacement_becomes_current_and_history_stays(self):
         old=self.doc('approved')
         result=self.upload(RESUME)

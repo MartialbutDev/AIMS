@@ -3,6 +3,8 @@ import {
   listAttendanceAbsences, requestAttendanceAbsence, reviewAttendanceAbsence, type AttendanceAbsence,
 } from '../../services/attendanceAbsenceService'
 import { FormDialog } from '../../components/FormDialog'
+import { ActivityViewed } from '../../components/ActivityIndicators'
+import { useSearchParams } from 'react-router-dom'
 import './attendance-absences.css'
 
 const statusLabels = { pending: 'Pending supervisor review', approved: 'Approved', declined: 'Declined' }
@@ -13,6 +15,8 @@ type Props =
   | { role: 'coordinator'; id: string }
 
 export function AttendanceAbsences(props: Props) {
+  const [params] = useSearchParams()
+  const focus = params.get('absence')
   const scope = props.role === 'student' ? 'mine' : `${props.role}/${encodeURIComponent(props.id)}`
   const [items, setItems] = useState<AttendanceAbsence[] | null>(null)
   const [editing, setEditing] = useState(false)
@@ -32,6 +36,12 @@ export function AttendanceAbsences(props: Props) {
     })
     return () => controller.abort()
   }, [scope, revision])
+
+  useEffect(() => {
+    if (focus && items?.some(item => item.id === focus)) {
+      document.getElementById('absence-' + focus)?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [focus, items])
 
   async function update(action: () => Promise<AttendanceAbsence>, message: string) {
     if (pending.current) return
@@ -91,7 +101,8 @@ export function AttendanceAbsences(props: Props) {
     {!items && (feedback ? <button type="button" onClick={() => setRevision(value => value + 1)}>Retry absence requests</button> : <p role="status">Loading absence requests…</p>)}
     {items?.length === 0 && <p>No absence requests yet.</p>}
     {items && items.length > 0 && <ul>
-      {items.map(item => <li key={item.id}>
+      {items.map(item => <li key={item.id} id={'absence-' + item.id}>
+        <ActivityViewed categories={['absences']} ready={!focus || focus === item.id} recordIds={[item.id]} revision={item.status} />
         <div className="attendance-absence-heading">
           <strong><time dateTime={item.workday}>{item.workday}</time> · {item.kind === 'planned' ? 'Planned absence' : 'Emergency absence'}</strong>
           <span className={`attendance-absence-status is-${item.status}`}>{statusLabels[item.status]}</span>

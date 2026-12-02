@@ -25,7 +25,7 @@ const relatedPages: Record<string, { label: string; links: NavigationLink[] }> =
 }
 const navigationActivity: Record<string, ActivityCategory[]> = {
   profile: ['completion'],
-  applications: ['applications', 'placements', 'deployment'],
+  applications: ['applications', 'acceptance_letters', 'company_requests', 'placements', 'deployment'],
   documents: ['documents', 'onboarding', 'forms', 'assignments'],
 }
 

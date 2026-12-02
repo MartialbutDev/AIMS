@@ -1,6 +1,7 @@
 """Coordinator company workbench tests with isolated synthetic records."""
 import asyncio
 import json
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -21,6 +22,7 @@ from app.models.company import Company
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
 from app.models.notification import Notification
 from app.models.user import User, UserRole
+from app.services.faculty_signing import process_signature_reminders
 
 
 class CoordinatorCompanyTests(unittest.TestCase):
@@ -306,6 +308,45 @@ class CoordinatorCompanyTests(unittest.TestCase):
         self.assertEqual(student_roster.confirm(successful, ("2026-2027", "1", "c1", "BSIT"), self.db)["created"], 1)
         student = self.db.query(User).filter_by(student_id="2026999901").one()
         self.assertEqual(self.db.query(fixtures.Assignment).filter_by(student_id=student.id).one().roster_program, "BSIT")
+
+    def test_unsigned_letter_reminds_only_the_current_signer_once_per_turn(self):
+        generated = self.client.post(self.path + '/partner/letters', json={'application_ids': ['mine']})
+        self.assertEqual(generated.status_code, 200, generated.text)
+        identifier = generated.headers['X-AIMS-Letter-Id']
+        path = '/faculty-letters/' + identifier + '/sign'
+        letter = self.db.get(FacultyLetter, identifier)
+        friday = datetime(2026, 11, 27, 2, tzinfo=timezone.utc)
+        letter.data = {**letter.data, 'created_at': friday.isoformat()}
+        self.db.add_all([
+            FacultyLetter(id='voided', coordinator_id='c1', company_name=letter.company_name,
+                          academic_year=letter.academic_year, semester=letter.semester,
+                          data={**letter.data, 'voided_at': friday.isoformat()}),
+            FacultyLetter(id='historical', coordinator_id='c1', company_name=letter.company_name,
+                          academic_year='2025-2026', semester=letter.semester, data=letter.data),
+        ])
+        self.db.commit()
+        tuesday = friday + timedelta(days=4)
+        self.assertEqual(process_signature_reminders(self.db, tuesday - timedelta(minutes=1)), 0)
+
+        notices = self.db.query(Notification).filter_by(title='Letter of Intent still awaiting your signature')
+        for signer, role, due in (
+            ('c1', 'coordinator', tuesday),
+            ('c2', 'department_head', tuesday + timedelta(days=2)),
+            ('dean1', 'dean', tuesday + timedelta(days=6)),
+        ):
+            self.assertEqual(process_signature_reminders(self.db, due), 1)
+            notice = notices.filter_by(user_id=signer).one()
+            self.assertEqual(json.loads(notice.data)['letter_id'], identifier)
+            self.assertEqual(json.loads(notice.data)['signing_role'], role)
+            self.assertEqual(process_signature_reminders(self.db, due), 0)
+            self.as_coordinator(signer)
+            with patch.object(faculty_signing, 'now', return_value=due.isoformat()):
+                signed = self.client.post(path, json={'role': role})
+            self.assertEqual(signed.status_code, 200, signed.text)
+            self.assertEqual(process_signature_reminders(self.db, due), 0)
+
+        self.assertEqual({notice.user_id for notice in notices}, {'c1', 'c2', 'dean1'})
+        self.assertEqual(process_signature_reminders(self.db, tuesday + timedelta(days=30)), 0)
 
     def test_faculty_timeline_and_handoffs(self):
         self.db.query(fixtures.Assignment).filter_by(student_id="s2").one().coordinator_id = "c1"

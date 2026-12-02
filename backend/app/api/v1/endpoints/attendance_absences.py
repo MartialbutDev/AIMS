@@ -100,7 +100,8 @@ def submit_absence(body: NewAbsence, db: Session = Depends(get_db), actor: User 
     db.add(row)
     enqueue(db, (uid for (uid,) in supervisors), "dtr", "Absence request awaiting review",
             "An intern submitted an absence request. Open Intern Monitoring to review it.",
-            {"source": "attendance_absence", "status": "pending"})
+            {"source": "attendance_absence", "status": "pending", "absence_id": row.id,
+             "deployment_id": deployment.id, "student_id": deployment.student_id})
     db.commit()
     return row
 
@@ -146,7 +147,8 @@ def review_absence(
     row.reviewed_at = datetime.now(timezone.utc)
     enqueue(db, {deployment.student_id}, "dtr", f"Absence request {row.status}",
             "Open Attendance to view the decision on your absence request.",
-            {"source": "attendance_absence", "status": row.status, "web_path": "/student/attendance"})
+            {"source": "attendance_absence", "status": row.status, "absence_id": row.id,
+             "deployment_id": deployment.id, "student_id": deployment.student_id})
     db.commit()
     return row
 

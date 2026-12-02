@@ -7,10 +7,11 @@ from fastapi import HTTPException
 
 MOA_RENEWAL_REQUIRED = 'Applications paused — MOA renewal required'
 MOA_REQUIRED = 'Applications paused — valid MOA required'
+MOA_EXPIRING_WITHIN_DAYS = 90
 
 
-def moa_state(company):
-    today = datetime.now(timezone(timedelta(hours=8))).date()
+def moa_state(company, *, today=None):
+    today = today or datetime.now(timezone(timedelta(hours=8))).date()
     expired = bool(company and company.is_moa_signed and company.moa_expires_at and company.moa_expires_at < today)
     checks = [
         ('Company is active', bool(company and company.is_active)),

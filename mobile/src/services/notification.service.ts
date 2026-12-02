@@ -26,13 +26,19 @@ interface ApplicationAlert {
   record_id: string | null;
 }
 
+type ActivitySection = 'applications' | 'acceptance_letters' | 'company_requests' | 'absences' | 'placements';
+
 export const notificationService = {
-  async getUnreadApplicationActivity(): Promise<ApplicationAlert[]> {
-    const response = await api.get<{ sections: { applications?: { unread: ApplicationAlert[] } } }>(
-      '/notifications/activity-summary',
-      { timeout: 4000 },
+  async getActivitySections(): Promise<Partial<Record<ActivitySection, { unread: ApplicationAlert[] }>>> {
+    const response = await api.get<{ sections: Partial<Record<ActivitySection, { unread: ApplicationAlert[] }>> }>(
+      '/notifications/activity-summary', { timeout: 4000 },
     );
-    return response.data.sections.applications?.unread ?? [];
+    return response.data.sections;
+  },
+
+  async getUnreadApplicationActivity(): Promise<ApplicationAlert[]> {
+    const sections = await notificationService.getActivitySections();
+    return [...(sections.applications?.unread ?? []), ...(sections.acceptance_letters?.unread ?? [])];
   },
 
   async markActivityRead(ids: readonly string[]): Promise<void> {

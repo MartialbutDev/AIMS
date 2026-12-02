@@ -14,6 +14,7 @@ from app.services.application_activity import career_application_activity, compa
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.assignment_access import has_active_dean_designation
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, require_role
@@ -408,7 +409,10 @@ async def get_dashboard_analytics(
     return {
         **reporting.term_metadata(year,semester),
         "completion": reporting.completion_counts(db,reporting.deployments(db,current_user,year,semester)),
-        **({"progress": coordinator_progress(db, current_user, year, semester)} if role == UserRole.COORDINATOR else {}),
+        **({
+            "has_active_designation": has_active_dean_designation(db, current_user.id, year, semester),
+            "progress": coordinator_progress(db, current_user, year, semester),
+        } if role == UserRole.COORDINATOR else {}),
         **({"application_activity": career_application_activity(db, current_user, year, semester)} if role == UserRole.CAREER_CENTER else {}),
         **({"company_application_activity": company_application_activity(db, current_user, year, semester)} if role == UserRole.HTE_SUPERVISOR else {}),
         "greeting": greeting,

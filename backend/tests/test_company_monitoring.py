@@ -64,7 +64,8 @@ class CompanyMonitoringTests(unittest.TestCase):
         return monitoring.list_interns(**args)
 
     def detail(self, identifier="d1", **kwargs):
-        args = dict(deployment_id=identifier, attendance_page=1, journal_page=1, limit=10, db=self.db, current_user=self.actor)
+        args = dict(deployment_id=identifier, attendance_page=1, journal_page=1, limit=10, dtr_id=None,
+                    db=self.db, current_user=self.actor)
         args.update(kwargs)
         return monitoring.get_intern(**args)
 

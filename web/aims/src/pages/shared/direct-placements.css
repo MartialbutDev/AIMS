@@ -47,6 +47,22 @@
 .dp-two { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
 .dp-checkbox { display:flex !important; flex-direction:row !important; align-items:center; line-height:1.7; }
 .dp-checkbox input { width:17px; height:17px; accent-color:var(--dp-navy); flex-shrink:0; }
+.dp-student-picker {
+  display:grid;
+  gap:10px;
+  min-width:0;
+  margin:0;
+  padding:12px;
+  border:1px solid #d9d9e5;
+  border-radius:8px;
+}
+.dp-student-picker legend { padding:0 4px; font-weight:700; }
+.dp-student-picker p, .dp-selected-students { margin:0; }
+.dp-student-options { max-height:15rem; overflow-y:auto; }
+.dp-student-options label { min-height:44px; padding:4px; cursor:pointer; }
+.dp-student-options small { overflow-wrap:anywhere; }
+.dp-selected-students { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+.dp-selected-students .dp-secondary { white-space:normal; min-height:36px; }
 .dp-editor > .dp-muted { margin:12px 0 20px; }
 .dp-editor { border-color:#d6c47d; background:#fffefa; }
 .dp-action { margin-top:20px; padding-block:20px; border-block:1px solid #e9e9f0; }

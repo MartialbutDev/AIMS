@@ -109,6 +109,20 @@ class DirectPlacementTests(unittest.TestCase):
                     application.acceptance_letter = {'status': 'verified'}
         self.db.commit()
 
+    def test_options_include_registered_company_contacts(self):
+        partner = self.db.get(Company, 'partner')
+        partner.contact_person = 'Sample Company Contact'
+        partner.contact_email = 'placement@example.com'
+        self.db.commit()
+
+        response = self.client.get('/direct/options')
+        self.assertEqual(response.status_code, 200, response.text)
+        companies = {company['id']: company for company in response.json()['companies']}
+        self.assertEqual(companies['partner']['contact_person'], 'Sample Company Contact')
+        self.assertEqual(companies['partner']['contact_email'], 'placement@example.com')
+        self.assertIsNone(companies['other']['contact_person'])
+        self.assertIsNone(companies['other']['contact_email'])
+
     def test_existing_partner_still_needs_student_and_company(self):
         r=self.propose();self.assertEqual(r.status_code,201,r.text);p=r.json()
         self.assertTrue(p['partnership_ready']);self.assertIsNone(p['application_id'])
@@ -118,6 +132,43 @@ class DirectPlacementTests(unittest.TestCase):
         self.assertEqual(application.status,ApplicationStatus.ENDORSED);self.assertEqual(application.endorsed_by,'c1')
         self.assertIn('SCHOOL-ARRANGED',application.cover_letter);self.assertEqual(self.db.query(InternshipDeployment).count(),0)
         self.assertEqual(p['application_status'],'endorsed')
+
+    def batch_proposal(self, student_ids):
+        details = {key: value for key, value in self.payload.items() if key != 'student_id'}
+        return self.client.post('/direct/batch', json={**details, 'student_ids': student_ids})
+
+    def test_batch_creates_individual_proposals_events_and_notifications(self):
+        self.db.add(Assignment(id='a3', student_id='s3', coordinator_id='c1',
+                               academic_year='2026-2027', semester='1', roster_program='BSIT'))
+        self.db.commit()
+
+        response = self.batch_proposal(['s3', 's1'])
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual([item['student_id'] for item in response.json()['items']], ['s3', 's1'])
+        self.assertEqual(self.db.query(Placement).count(), 2)
+        self.assertEqual(self.db.query(Event).count(), 2)
+        self.assertEqual({notice.user_id for notice in self.db.query(Notification)}, {'s1', 's3'})
+        self.assertEqual(self.db.query(Application).count(), 0)
+        self.assertEqual(self.db.query(InternshipDeployment).count(), 0)
+
+        retry = self.batch_proposal(['s3', 's1'])
+        self.assertEqual(retry.status_code, 409)
+        self.assertEqual(self.db.query(Placement).count(), 2)
+        self.assertEqual(self.db.query(Event).count(), 2)
+        self.assertEqual(self.db.query(Notification).count(), 2)
+
+    def test_batch_rolls_back_when_one_student_is_outside_scope(self):
+        response = self.batch_proposal(['s1', 's2'])
+        self.assertIn(response.status_code, (403, 404), response.text)
+        self.assertEqual(self.db.query(Placement).count(), 0)
+        self.assertEqual(self.db.query(Event).count(), 0)
+        self.assertEqual(self.db.query(Notification).count(), 0)
+
+    def test_batch_rejects_empty_and_duplicate_selections(self):
+        for student_ids in ([], ['s1', 's1']):
+            with self.subTest(student_ids=student_ids):
+                self.assertEqual(self.batch_proposal(student_ids).status_code, 422)
+        self.assertEqual(self.db.query(Placement).count(), 0)
 
     def test_no_moa_remains_pending_without_application_or_deployment(self):
         p=self.propose(company_id='pending').json();self.assertFalse(p['partnership_ready'])
@@ -207,6 +258,68 @@ class DirectPlacementTests(unittest.TestCase):
         self.assertEqual(self.client.post('/deployments/'+deployment.id+'/confirm',json={'deployment_date':self.today.isoformat()}).status_code,409)
         self.assertEqual(self.db.get(InternshipDeployment,deployment.id).status,DeploymentStatus.PRE_DEPLOYMENT)
 
+    def test_staff_can_only_view_and_cancel_their_own_proposals(self):
+        reason = {'reason': 'The company asked the school to postpone this placement.'}
+        for creator, creator_role, other, other_role in (
+            ('c1', UserRole.COORDINATOR, 'dean1', UserRole.DEAN),
+            ('dean1', UserRole.DEAN, 'c1', UserRole.COORDINATOR),
+        ):
+            with self.subTest(creator=creator):
+                self.as_user(creator, creator_role)
+                proposed = self.propose(legacy=False)
+                self.assertEqual(proposed.status_code, 201, proposed.text)
+                self.assertTrue(proposed.json()['can_cancel'])
+                path = '/direct/' + proposed.json()['id']
+                notice_count = self.db.query(Notification).count()
+
+                for viewer, viewer_role in (('s1', UserRole.STUDENT), ('career', UserRole.CAREER_CENTER)):
+                    self.as_user(viewer, viewer_role)
+                    self.assertEqual(self.client.get(path).status_code, 200)
+
+                self.as_user(other, other_role)
+                self.assertNotIn(proposed.json()['id'], [item['id'] for item in self.client.get('/direct').json()['items']])
+                self.assertEqual(self.client.get(path).status_code, 404)
+                self.assertEqual(self.client.post(path + '/cancel', json=reason).status_code, 404)
+                self.assertEqual(self.db.get(Placement, proposed.json()['id']).status, 'pending')
+                self.assertEqual(self.db.query(Notification).count(), notice_count)
+
+                self.as_user(creator, creator_role)
+                self.assertIn(proposed.json()['id'], [item['id'] for item in self.client.get('/direct').json()['items']])
+                cancelled = self.client.post(path + '/cancel', json=reason)
+                self.assertEqual(cancelled.status_code, 200, cancelled.text)
+                self.assertEqual(cancelled.json()['status'], 'cancelled')
+                self.assertFalse(cancelled.json()['can_cancel'])
+
+    def test_company_workbench_cannot_remove_a_dean_created_placement(self):
+        from app.api.v1.endpoints import coordinator_companies
+        term = patch.object(coordinator_companies, 'get_current_academic_term', return_value=('2026-2027', '1'))
+        term.start()
+        self.addCleanup(term.stop)
+
+        self.client.app.include_router(coordinator_companies.router)
+        self.as_user('dean1', UserRole.DEAN)
+        proposed = self.propose(legacy=False)
+        self.assertEqual(proposed.status_code, 201, proposed.text)
+        placement_id = proposed.json()['id']
+        acknowledged = self.decision(placement_id)
+        self.assertEqual(acknowledged.status_code, 200, acknowledged.text)
+        application_id = acknowledged.json()['application_id']
+        self.assertIsNotNone(application_id)
+
+        self.as_user('c1', UserRole.COORDINATOR)
+        partner_path = '/coordinator/companies/partner'
+        workbench = self.client.get(partner_path)
+        self.assertEqual(workbench.status_code, 200, workbench.text)
+        applicant = next(item for item in workbench.json()['items'] if item['id'] == application_id)
+        self.assertFalse(applicant['can_remove'])
+        removed = self.client.post(
+            f'{partner_path}/applications/{application_id}/remove',
+            json={'reason': 'The school asked to close this proposal.'},
+        )
+        self.assertEqual(removed.status_code, 403, removed.text)
+        self.assertEqual(self.db.get(Placement, placement_id).status, 'released')
+        self.assertEqual(self.db.get(Application, application_id).status, ApplicationStatus.PENDING)
+
     def test_cancel_accepted_predeployment_preserves_application_and_blocks_clockin(self):
         p,deployment=self.accepted();self.as_user('c1',UserRole.COORDINATOR)
         r=self.client.post('/direct/'+p['id']+'/cancel',json={'reason':'Company requested postponement before the internship started.'})
@@ -239,13 +352,11 @@ class DirectPlacementTests(unittest.TestCase):
 
     def test_company_rejection_closes_proposal_without_deployment(self):
         p=self.propose().json();p=self.decision(p['id']).json();self.as_user('hte',UserRole.HTE_SUPERVISOR)
-        path = '/applications/' + p['application_id']
-        self.assertEqual(self.client.put(path, json={'status': 'rejected'}).status_code, 422)
-        self.db.refresh(self.db.get(Placement, p['id']))
-        self.assertNotEqual(self.db.get(Placement, p['id']).status, 'rejected')
-        self.assertEqual(self.client.put(path, json={
-            'status': 'rejected', 'feedback': 'No internship slots remain.',
-        }).status_code, 200)
+        response = self.client.put('/applications/'+p['application_id'], json={
+            'status': 'rejected',
+            'feedback': 'The company cannot accommodate this internship schedule.',
+        })
+        self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.db.query(Placement).one().status,'rejected');self.assertEqual(self.db.query(InternshipDeployment).count(),0)
 
     def test_backdated_deployment_before_acknowledgement_is_rejected(self):

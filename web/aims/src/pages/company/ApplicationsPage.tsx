@@ -83,6 +83,11 @@ function CompanyProgress({ applicant, revision }: { applicant: CompanyApplicatio
 
   const confirmedDate = progress?.deployment_date || applicant.deployment_date
   return <section className="company-progress" aria-label="Internship progress">
+    {applicant.acceptance_letter && <ActivityViewed categories={['acceptance_letters']} recordIds={[applicant.id]}
+      revision={applicant.acceptance_letter.status} />}
+    {progress?.deployment_id && <ActivityViewed categories={['deployment']} recordIds={[progress.deployment_id]}
+      revision={progress.status} />}
+    {applicant.acceptance_letter?.status === 'rejected' && <p>The Acceptance Letter needs a replacement. Contact your coordinator to resolve the review.</p>}
     <h3>{progressLabel(progress?.status || applicant.deployment_status, confirmedDate, progress?.ready)}</h3>
     {confirmedDate && <p>Confirmed deployment date <strong>{new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(confirmedDate + 'T00:00:00Z'))}</strong></p>}
     {error ? <p role="alert">{error} <button className="outline-button" type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>

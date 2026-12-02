@@ -155,6 +155,10 @@ def application_changed(db, application, actor_id):
     event(db, placement, actor_id, 'application_'+application.status.value, {'application_id': application.id})
 
 
+def is_proposal_creator(placement, actor):
+    return actor.role in (UserRole.COORDINATOR, UserRole.DEAN) and placement.proposed_by == actor.id
+
+
 def serialize(db, placement, actor, history=False):
     company = db.query(Company).filter(Company.id == placement.company_id).first() if placement.company_id else None
     student = db.query(User).filter(User.id == placement.student_id).one()
@@ -168,6 +172,11 @@ def serialize(db, placement, actor, history=False):
         partnership_ready=partnership_ready(db, placement), moa=moa_state(company),
         coordinator_ready=assigned_coordinator_ready(db, placement), deployment=None,
         endorsement=endorsement_state(db, placement.student_id, placement.academic_year, placement.semester))
+    result['can_cancel'] = (
+        is_proposal_creator(placement, actor)
+        and placement.status in ACTIVE
+        and not (deployment and deployment.status in (DeploymentStatus.DEPLOYED, DeploymentStatus.COMPLETED))
+    )
     if application:
         from app.services.acceptance_letter import acceptance_state
         result['acceptance_letter'] = acceptance_state(application)

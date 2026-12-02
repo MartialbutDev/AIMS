@@ -73,3 +73,11 @@ class InternshipReminderReceipt(Base):
     deployment_id = Column(String(36), ForeignKey("internship_deployments.id", ondelete="CASCADE"), primary_key=True)
     kind = Column(String(24), primary_key=True)
     period = Column(Date, primary_key=True)
+
+
+class PlacementReminderReceipt(Base):
+    __tablename__ = "placement_reminder_receipts"
+
+    kind = Column(String(32), primary_key=True)
+    record_id = Column(String(36), primary_key=True)
+    step_id = Column(String(80), primary_key=True)

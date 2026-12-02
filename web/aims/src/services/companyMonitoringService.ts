@@ -81,8 +81,9 @@ export function getCompanyInterns(page: number, search: string, status: string, 
   return apiRequest<CompanyInternPage>(`/api/v1/company/interns?${params}`, { signal })
 }
 
-export function getCompanyInternDetail(id: string, attendancePage: number, journalPage: number, signal: AbortSignal) {
+export function getCompanyInternDetail(id: string, attendancePage: number, journalPage: number, signal: AbortSignal, dtrId?: string | null) {
   const params = new URLSearchParams({ attendance_page: String(attendancePage), journal_page: String(journalPage), limit: '10' })
+  if (dtrId) params.set('dtr_id', dtrId)
   return apiRequest<CompanyInternDetail>(`/api/v1/company/interns/${encodeURIComponent(id)}?${params}`, { signal })
 }
 

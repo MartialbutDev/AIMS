@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import api from '../services/api';
+import { notificationService } from '../services/notification.service';
 import { submissionErrorMessage } from '../services/submissionRecovery';
 import { FormSheet } from './FormSheet';
 
@@ -23,7 +24,7 @@ function dateInPhilippines(value: Date) {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-export function StudentAbsenceRequests({ active, revision }: { active: boolean; revision: number }) {
+export function StudentAbsenceRequests({ active, revision, absenceId }: { active: boolean; revision: number; absenceId?: string }) {
   const { isDark, colors } = useTheme();
   const focused = useIsFocused();
   const [items, setItems] = useState<Absence[] | null>(null);
@@ -44,12 +45,20 @@ export function StudentAbsenceRequests({ active, revision }: { active: boolean; 
     const controller = new AbortController();
     setFeedback('');
     void api.get<Absence[]>('/attendance-absences/mine', { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted && !sending.current) setItems(data);
+      if (controller.signal.aborted || sending.current) return;
+      const displayed = absenceId ? data.filter(item => item.id === absenceId) : data;
+      setItems(displayed);
+      const visible = new Set(displayed.map(item => item.id));
+      void notificationService.getActivitySections().then(sections => {
+        if (controller.signal.aborted) return;
+        const viewed = (sections.absences?.unread ?? []).filter(alert => alert.record_id && visible.has(alert.record_id));
+        return notificationService.markActivityRead(viewed.map(alert => alert.id));
+      }).catch(() => { /* Retry when attendance is reopened. */ });
     }).catch(() => {
       if (!controller.signal.aborted && !sending.current) setFeedback('Could not load absence requests.');
     });
     return () => controller.abort();
-  }, [focused, revision, retry]);
+  }, [focused, revision, retry, absenceId]);
 
   function chooseDate() {
     if (!draft) return;

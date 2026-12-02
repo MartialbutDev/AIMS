@@ -6,6 +6,7 @@ import { AttendanceRecordDialog, attendanceWorkday } from './AttendanceRecordDia
 import { AttendanceLocation, type CapturedLocation } from './AttendanceLocation'
 import { ActivityViewed } from '../../components/ActivityIndicators'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { filePath, saveStudentFile, studentApi, studentWrite, type Correction, type Deployment, type Dtr, type DtrSummary, type Page, type TodayAttendanceSchedule } from '../../services/studentService'
 import { Badge, Empty, FilePreview, Heading, Loading, Notice, Pagination, StudentLink } from './StudentUI'
 import { human, localDate, localTime, useStudentAction, useStudentLoad } from './studentHooks'
@@ -13,9 +14,17 @@ import { ActionResultDialog, type ActionResult } from './ActionResultDialog'
 import { attendanceResult } from './studentSubmissionResults'
 
 export function StudentAttendance() {
+  const [params] = useSearchParams()
+  const focusedDtr = params.get('dtr')
+  const focusedRecord = useStudentLoad(() => focusedDtr
+    ? studentApi<Dtr>(`/dtr/${filePath(focusedDtr)}`)
+    : Promise.resolve(null), [focusedDtr])
   const [page, setPage] = useState(1), [selected, setSelected] = useState<Dtr | null>(null), [preview, setPreview] = useState<{ path: string; name: string } | null>(null)
   const [location, setLocation] = useState<CapturedLocation | null>(null), [locationMessage, setLocationMessage] = useState(''), [locating, setLocating] = useState(false)
   const [actionsRecord, setActionsRecord] = useState<Dtr | null>(null)
+  useEffect(() => {
+    if (focusedRecord.data && focusedRecord.data.id === focusedDtr) setActionsRecord(focusedRecord.data)
+  }, [focusedRecord.data, focusedDtr])
   const [correctionRecord, setCorrectionRecord] = useState<Dtr | null>(null)
   const [result, setResult] = useState<ActionResult | null>(null)
   const [capture, setCapture] = useState<FreshAttendanceCapture | null>(null), [captureReset, setCaptureReset] = useState(0)
@@ -69,7 +78,9 @@ export function StudentAttendance() {
     requestAnimationFrame(() => document.getElementById('student-attendance-entry')?.focus())
   }
 
-  return <>{actionsRecord && <AttendanceRecordDialog key={actionsRecord.id} record={actionsRecord} today={workday}
+  return <>{focusedRecord.error && <p role="alert">{focusedRecord.error}</p>}
+    {actionsRecord && <ActivityViewed categories={['attendance']} recordIds={[actionsRecord.id]} revision={actionsRecord.status} />}
+    {actionsRecord && <AttendanceRecordDialog key={actionsRecord.id} record={actionsRecord} today={workday}
     mayEdit={deployed} busy={action.busy || correctionAction.busy || locating}
     close={() => setActionsRecord(null)} clockOut={() => startClockOut(actionsRecord)}
     correct={() => { correctionAction.setError(''); setCorrectionRecord(actionsRecord) }}

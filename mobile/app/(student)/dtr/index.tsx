@@ -1,6 +1,6 @@
 // app/(student)/dtr/index.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState, useEffect } from "react";
 import {
@@ -52,6 +52,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export default function DTRScreen({ guest }: { guest?: { back: () => void; explain: (action: string) => void } } = {}) {
+  const { absenceId } = useLocalSearchParams<{ absenceId?: string }>();
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
   const [scheduleRevision, setScheduleRevision] = useState(0);
@@ -434,7 +435,7 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
         ListHeaderComponent={<>
           {guest ? <Text style={{ color: colors.textSecondary }}>Sign in to view your attendance schedule.</Text> : <TodaySchedule today={today} formatTime={formatTime} />}
           {!guest && !deployed && <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>You can clock in on your confirmed start date after your coordinator approves deployment.</Text>}
-          {!guest && <StudentAbsenceRequests active={deployed} revision={scheduleRevision} />}
+          {!guest && <StudentAbsenceRequests active={deployed} revision={scheduleRevision} absenceId={absenceId} />}
         </>}
         refreshControl={
           <RefreshControl

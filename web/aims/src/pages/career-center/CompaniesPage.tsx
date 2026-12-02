@@ -5,6 +5,7 @@ import { CompanySupervisors, emptySupervisor, SupervisorFields, type InitialSupe
 import { inviteCompanySupervisor } from '../../services/companySupervisorService'
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icons'
 import { FormDialog } from '../../components/FormDialog'
 import {
@@ -239,6 +240,20 @@ export function CompaniesPage({
   const [addSupervisor, setAddSupervisor] = useState(false)
   const [supervisorDraft, setSupervisorDraft] = useState(emptySupervisor)
   const [initialSupervisor, setInitialSupervisor] = useState<InitialSupervisor>()
+  const [params] = useSearchParams()
+  const partnerId = params.get('partner')
+  const openedPartner = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!partnerId) { openedPartner.current = null; return }
+    if (openedPartner.current === partnerId) return
+    const partner = companies.find(company => company.id === partnerId)
+    if (!partner) return
+    openedPartner.current = partnerId
+    setInitialSupervisor(undefined)
+    setSelected(partner)
+    setDialog('view')
+  }, [companies, partnerId])
 
   useEffect(() => {
     let active = true

@@ -73,7 +73,9 @@ def destinations(role, kind, source='workflow'):
         route = {'direct_placement': 'applications/direct-placements',
                  'completion': 'completion',
                  'document_template': 'documents/templates', 'deployment': 'pre-deployment',
-                 'onboarding': 'onboarding', 'company_request': 'applications/new'}.get(source, route)
+                 'predeployment_verified': 'pre-deployment',
+                 'onboarding': 'onboarding', 'company_request': 'applications/new',
+                 'company_moa': 'applications'}.get(source, route)
         return {'route': '/onboarding' if source == 'onboarding' else f'/(student)/{route}'}
     root = WEB_ROOT.get(role, role)
     page = 'notifications'

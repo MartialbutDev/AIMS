@@ -14,6 +14,15 @@ def group_key(document):
     return (document.uploaded_by, document.academic_year, document.semester, document.type)
 
 
+def awaiting_review(db, student_id, academic_year, semester):
+    return db.query(Document).filter(
+        Document.uploaded_by == student_id, Document.academic_year == academic_year, Document.semester == semester,
+        or_(Document.verification_status == 'pending',
+            and_(Document.type == DocumentType.ENDORSEMENT_LETTER, Document.verification_status == 'verified',
+                 or_(Document.reviewed_by.is_(None), Document.reviewed_at.is_(None)))),
+    )
+
+
 def timestamp(value):
     if value is None:
         return datetime.min

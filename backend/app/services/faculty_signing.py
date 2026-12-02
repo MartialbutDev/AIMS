@@ -1,4 +1,6 @@
 """Track paper signatures and notify the assigned faculty at each handoff."""
+from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from sqlalchemy import inspect, or_
 
@@ -7,7 +9,10 @@ from app.models.application import Application
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
 from app.models.user import User, UserRole
 from app.services.academic_requirements import student_programs
+from app.core.assignment_access import get_current_academic_term
 from app.services.placement_letter import now, signed_pdf_fields
+from app.services.notification_scope import NotificationScope
+from app.services.placement_reminders import business_days_after
 from app.services.workflow_notifications import enqueue
 
 LABELS = {
@@ -72,16 +77,70 @@ def serialize(letter, actor):
     }
 
 
-def alert(db, letter, recipients, title, message, *, exclude_actor=True, action=None):
-    data = {"source": "faculty_letter", "letter_id": letter.id}
+def alert(db, letter, recipients, title, message, *, exclude_actor=True, action=None, signing_role=None, scope=None):
+    data = {
+        "source": "faculty_letter", "letter_id": letter.id,
+        "academic_year": letter.academic_year, "semester": letter.semester,
+    }
     if action:
         data["action"] = action
+    if signing_role:
+        data["signing_role"] = signing_role
     company_id = letter.data.get("company_id")
     if not company_id and (ids := letter.data.get("application_ids")):
         company_id = db.query(Application.company_id).filter(Application.id == ids[0]).scalar()
     if company_id:
         data["company_id"] = company_id
-    enqueue(db, set(recipients), "application", title, message, data, exclude_actor=exclude_actor)
+    enqueue(db, set(recipients), "application", title, message, data, scope=scope, exclude_actor=exclude_actor)
+
+
+def due_signer(letter, checked_at):
+    pending = next_step(letter)
+    if not pending or pending['role'] in letter.data.get('signature_reminders', {}):
+        return None
+
+    steps = letter.data['steps']
+    index = steps.index(pending)
+    timestamp = (letter.data['signatures'][steps[index - 1]['role']].get('at')
+                 if index else letter.data.get('created_at'))
+    due_at = business_days_after(timestamp, 2)
+    return pending if due_at is not None and checked_at >= due_at else None
+
+
+def process_signature_reminders(db, checked_at=None):
+    if not available(db):
+        return 0
+    checked_at = checked_at or datetime.now(timezone.utc)
+    year, semester = get_current_academic_term(db)
+    current_letters = db.query(FacultyLetter).filter_by(academic_year=year, semester=semester).filter(
+        FacultyLetter.data['voided_at'].as_string().is_(None),
+        FacultyLetter.data['signatures']['dean']['at'].as_string().is_(None),
+    )
+    due_ids = sorted(letter.id for letter in current_letters if due_signer(letter, checked_at))
+    if not due_ids:
+        return 0
+    scope = NotificationScope(db)
+    count = 0
+    for identifier in due_ids:
+        # Signature recording uses the same row lock. Recheck after claiming it.
+        letter = current_letters.filter(FacultyLetter.id == identifier).populate_existing().with_for_update(skip_locked=True).first()
+        pending = due_signer(letter, checked_at) if letter else None
+        signer = scope.users.get(pending['user_id']) if pending else None
+        if not signer or signer.role not in (UserRole.COORDINATOR, UserRole.DEPARTMENT_HEAD, UserRole.DEAN):
+            continue
+        if signer.role == UserRole.DEPARTMENT_HEAD and signer.department_program != letter.data.get('program'):
+            continue
+        role = pending['role']
+        alert(db, letter, {signer.id}, 'Letter of Intent still awaiting your signature',
+              f'The Letter of Intent for {letter.company_name} is still awaiting your signature.',
+              action='signature_reminder', signing_role=role, scope=scope)
+        letter.data = {**letter.data, 'signature_reminders': {
+            **letter.data.get('signature_reminders', {}), role: checked_at.isoformat(),
+        }}
+        count += 1
+    if count:
+        db.commit()
+    return count
 
 
 def create_letter(db, actor, term, applications, values, roster):

@@ -1,6 +1,6 @@
 """School-arranged internship proposals, partnership review and student consent."""
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from sqlalchemy import or_
@@ -29,9 +29,11 @@ def schema_ready(db: Session = Depends(get_db)):
 router = APIRouter(dependencies=[Depends(schema_ready)])
 
 
-class Proposal(BaseModel):
+StudentId = Annotated[str, Field(min_length=1, max_length=36)]
+
+
+class ProposalDetails(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
-    student_id: str = Field(min_length=1, max_length=36)
     company_id: str | None = Field(default=None, max_length=36)
     company_name: str | None = Field(default=None, min_length=2, max_length=255)
     contact_person: str | None = Field(default=None, max_length=100)
@@ -42,6 +44,20 @@ class Proposal(BaseModel):
     def company_choice(self):
         if bool(self.company_id) == bool(self.company_name):
             raise ValueError('Choose an existing company or enter a proposed company name')
+        return self
+
+
+class Proposal(ProposalDetails):
+    student_id: StudentId
+
+
+class BatchProposal(ProposalDetails):
+    student_ids: list[StudentId] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode='after')
+    def unique_students(self):
+        if len(set(self.student_ids)) != len(self.student_ids):
+            raise ValueError('Select each student only once')
         return self
 
 
@@ -79,7 +95,7 @@ def scoped_query(db, actor):
             dean_designation_scope(actor.id))
     else:
         raise HTTPException(403, 'Direct placement access denied')
-    return query.filter(Placement.student_id.in_(students))
+    return query.filter(Placement.proposed_by == actor.id, Placement.student_id.in_(students))
 
 
 def record(db, actor, id, write=False):
@@ -124,7 +140,17 @@ def options(student_search: str = Query('', max_length=100), company_search: str
     can_propose = actor.role == UserRole.DEAN and bool(students)
     if actor.role == UserRole.COORDINATOR:
         can_propose = service.has_active_dean_designation(db,actor.id,year,semester)
-    return {'students':students, 'can_propose':can_propose, 'companies':[{'id':c.id,'name':c.name,'moa_ready':service.moa_state(c)['ready']} for c in companies.order_by(Company.name).limit(100).all()],
+    company_options = [
+        {
+            'id': company.id,
+            'name': company.name,
+            'moa_ready': service.moa_state(company)['ready'],
+            'contact_person': company.contact_person,
+            'contact_email': company.contact_email,
+        }
+        for company in companies.order_by(Company.name).limit(100).all()
+    ]
+    return {'students':students, 'can_propose':can_propose, 'companies':company_options,
             'academic_year':year,'semester':semester}
 
 
@@ -136,36 +162,65 @@ def list_placements(page: int = Query(1, ge=1), limit: int = Query(30, ge=1, le=
             'total':query.count(),'page':page,'limit':limit}
 
 
-@router.post('', status_code=201)
-def propose(payload: Proposal, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
-    assignment = service.assignment_for(db,actor,payload.student_id,write=True)
-    service.lock_student(db,payload.student_id)
-    year, semester = get_current_academic_term()
-    service.require_no_direct_conflict(db,payload.student_id,year,semester)
-    if db.query(Application.id).filter(Application.student_id == payload.student_id, Application.academic_year == year,
+def add_proposal(db, actor, student_id, payload, year, semester):
+    assignment = service.assignment_for(db,actor,student_id,write=True)
+    service.lock_student(db,student_id)
+    service.require_no_direct_conflict(db,student_id,year,semester)
+    if db.query(Application.id).filter(Application.student_id == student_id, Application.academic_year == year,
             Application.semester == semester, ~Application.status.in_(service.TERMINAL_APPLICATIONS)).first():
         raise HTTPException(409, 'This student has an active application. Resolve or withdraw it before proposing a direct placement.')
-    if db.query(InternshipDeployment.id).filter(InternshipDeployment.student_id == payload.student_id,
+    if db.query(InternshipDeployment.id).filter(InternshipDeployment.student_id == student_id,
             InternshipDeployment.academic_year == year, InternshipDeployment.semester == semester,
             InternshipDeployment.status != DeploymentStatus.CANCELLED).first():
         raise HTTPException(409, 'This student already has a placement. Started internships cannot be transferred through this action.')
     company = db.query(Company).filter(Company.id == payload.company_id,Company.is_active.is_(True)).first() if payload.company_id else None
     if payload.company_id and not company: raise HTTPException(404,'Active company not found')
     ready = service.moa_state(company)['ready']
-    placement = Placement(id=str(uuid.uuid4()),student_id=payload.student_id,coordinator_id=assignment.coordinator_id,proposed_by=actor.id,
+    placement = Placement(id=str(uuid.uuid4()),student_id=student_id,coordinator_id=assignment.coordinator_id,proposed_by=actor.id,
         academic_year=year,semester=semester,company_id=company.id if company else None,company_name=company.name if company else payload.company_name,
         contact_person=payload.contact_person,contact_email=str(payload.contact_email) if payload.contact_email else None,
         position=payload.position,reason=payload.reason,status='pending',partnership_status='cleared' if ready else 'pending',
         partnership_basis=service.basis(company) if ready else None,student_decision='pending',combined_letter_required=True,created_at=service.utcnow())
+    db.add(placement)
+    db.flush()
+    service.event(db,placement,actor.id,'proposed',{'reason':payload.reason,'company_name':placement.company_name,
+        'company_id':placement.company_id,'partnership_basis':'existing_current_moa' if ready else 'pending_career_center'})
+    service.notify_student(db,placement,'A direct internship placement is proposed',f'Your school proposed {placement.position} at {placement.company_name}. Open Direct placements to review and acknowledge or decline it. This is not deployment approval.')
+    return placement
+
+
+def save_proposals(db, actor, student_ids, payload):
+    year, semester = get_current_academic_term()
+    placements = {}
+    selection_order = {student_id: index for index, student_id in enumerate(student_ids, start=1)}
     try:
-        db.add(placement);db.flush()
-        service.event(db,placement,actor.id,'proposed',{'reason':payload.reason,'company_name':placement.company_name,
-            'company_id':placement.company_id,'partnership_basis':'existing_current_moa' if ready else 'pending_career_center'})
-        service.notify_student(db,placement,'A direct internship placement is proposed',f'Your school proposed {placement.position} at {placement.company_name}. Open Direct placements to review and acknowledge or decline it. This is not deployment approval.')
+        # Concurrent proposals can overlap. Take student locks in a consistent order.
+        for student_id in sorted(student_ids):
+            try:
+                placements[student_id] = add_proposal(db, actor, student_id, payload, year, semester)
+            except HTTPException as error:
+                if len(student_ids) > 1 and error.status_code == 409:
+                    position = selection_order[student_id]
+                    raise HTTPException(409, f'Student {position} in your selection: {error.detail}') from error
+                raise
         db.commit()
-    except IntegrityError:
-        db.rollback();raise HTTPException(409,'Another active placement was created. Refresh and review it first.')
-    return service.serialize(db,placement,actor,history=True)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(409, 'Another active placement was created. Refresh and review it first.') from error
+    return [service.serialize(db, placements[student_id], actor, history=True) for student_id in student_ids]
+
+
+@router.post('', status_code=201)
+def propose(payload: Proposal, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    return save_proposals(db, actor, [payload.student_id], payload)[0]
+
+
+@router.post('/batch', status_code=201)
+def propose_batch(payload: BatchProposal, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    return {'items': save_proposals(db, actor, payload.student_ids, payload)}
 
 
 @router.get('/{placement_id}')
@@ -241,6 +296,8 @@ def student_decision(placement_id: str, payload: StudentDecision, db: Session = 
 @router.post('/{placement_id}/cancel')
 def cancel(placement_id: str, payload: Cancellation, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     placement = record(db,actor,placement_id,write=True)
+    if not service.is_proposal_creator(placement, actor):
+        raise HTTPException(403, 'Only the person who created this direct placement can cancel it.')
     service.assignment_for(db,actor,placement.student_id,write=True);ensure_not_deployed(db,placement)
     if placement.application_id:
         application = db.query(Application).filter(Application.id == placement.application_id).populate_existing().one()

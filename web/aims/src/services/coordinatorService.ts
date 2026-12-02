@@ -267,11 +267,12 @@ export type RecordReviewStatus =
 // COORDINATOR REVIEW QUEUE REQUESTS
 // ============================================================
 
-export function getCoordinatorReviewQueue():
+export function getCoordinatorReviewQueue(applicationId?: string, dtrId?: string):
   Promise<CoordinatorReviewQueue> {
-  return apiRequest<CoordinatorReviewQueue>(
-    '/api/v1/coordinator/review-queue?limit=200',
-  )
+  const params = new URLSearchParams({ limit: '200' })
+  if (applicationId) params.set('application_id', applicationId)
+  if (dtrId) params.set('dtr_id', dtrId)
+  return apiRequest<CoordinatorReviewQueue>('/api/v1/coordinator/review-queue?' + params)
 }
 
 export function reviewCoordinatorApplication(

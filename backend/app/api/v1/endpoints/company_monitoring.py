@@ -21,7 +21,10 @@ from app.models.journal import Journal, JournalStatus
 from app.models.internship_reminder import AttendanceReminderSchedule, AttendanceScheduleException, CompanyAttendanceHoliday
 from app.models.user import User, UserRole
 from app.services.attendance_review import payload as attendance_payload
-from app.services.internship_reminders import company_holidays_available, exceptions_available, local_time, schedule_available
+from app.services.internship_reminders import (
+    attendance_day_for_deployment, company_holidays_available, exceptions_available, local_time, schedule_available,
+)
+from app.services.workflow_notifications import enqueue
 
 router = APIRouter()
 
@@ -239,13 +242,54 @@ def _lock_company_holiday_schedule(db: Session, actor: User, company_id: str, wo
         raise HTTPException(503, "Company holiday scheduling is unavailable.")
 
 
+def _holiday_students(db, actor, company_id, workday):
+    deployments, _, _ = scoped_deployments(db, actor)
+    return [
+        (deployment, attendance_day_for_deployment(db, deployment, workday))
+        for deployment, _, _ in deployments.filter(
+            InternshipDeployment.company_id == company_id,
+            InternshipDeployment.status == DeploymentStatus.DEPLOYED,
+            InternshipDeployment.deployment_date <= workday,
+            User.is_active.is_(True),
+        ).all()
+    ]
+
+
+def _notify_schedule_change(db, students, message, workday):
+    if students:
+        enqueue(db, students, 'dtr', 'Your internship schedule changed', message,
+                {'source': 'attendance_schedule_changed', 'workday': workday.isoformat()})
+
+
+def _notify_changed_workday(db, snapshots, workday):
+    students_by_day = {}
+    for deployment, before in snapshots:
+        current = attendance_day_for_deployment(db, deployment, workday)
+        if current == before or (current.clock_in_at is not None
+                and current[1:] == before[1:]):
+            continue
+        students_by_day.setdefault(current, set()).add(deployment.student_id)
+    for day, students in students_by_day.items():
+        label = f'{workday:%b} {workday.day}, {workday.year}'
+        if day.clock_in_at is not None and day.clock_out_at is not None:
+            message = f'{label} · {day.clock_in_at:%H:%M}–{day.clock_out_at:%H:%M} Philippine time.'
+        elif day.status in ('company_holiday', 'holiday', 'approved_absence', 'day_off'):
+            message = f'{label} · No shift scheduled.'
+        else:
+            message = f'{label} · Check with your supervisor for reporting hours.'
+        _notify_schedule_change(db, students, message, workday)
+
+
 @router.put("/attendance/holidays/{company_id}/{workday}", status_code=204)
 def add_company_attendance_holiday(
     company_id: str, workday: date, db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
     _lock_company_holiday_schedule(db, current_user, company_id, workday)
     if db.get(CompanyAttendanceHoliday, (company_id, workday)) is None:
+        snapshots = _holiday_students(db, current_user, company_id, workday)
         db.add(CompanyAttendanceHoliday(company_id=company_id, workday=workday, recorded_by=current_user.id))
+        db.flush()
+        _notify_changed_workday(db, snapshots, workday)
     db.commit()
     return Response(status_code=204)
 
@@ -257,7 +301,10 @@ def remove_company_attendance_holiday(
     _lock_company_holiday_schedule(db, current_user, company_id, workday)
     holiday = db.get(CompanyAttendanceHoliday, (company_id, workday))
     if holiday is not None:
+        snapshots = _holiday_students(db, current_user, company_id, workday)
         db.delete(holiday)
+        db.flush()
+        _notify_changed_workday(db, snapshots, workday)
     db.commit()
     return Response(status_code=204)
 
@@ -293,6 +340,7 @@ def list_interns(
 @router.get("/interns/{deployment_id}", response_model=MonitoringDetail)
 def get_intern(
     deployment_id: str,
+    dtr_id: str | None = Query(None, max_length=36),
     attendance_page: int = Query(1, ge=1),
     journal_page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
@@ -366,7 +414,7 @@ def get_intern(
         total_hours=record.total_hours, status=record.status.value, tasks_completed=record.tasks_completed,
         **attendance_payload(record),
         image_in_available=bool(record.image_in_path),image_out_available=bool(record.image_out_path),
-    ) for record in attendance.order_by(DTR.date.desc(), DTR.id).offset((attendance_page - 1) * limit).limit(limit).all()]
+    ) for record in attendance.filter(DTR.id == dtr_id if dtr_id else True).order_by(DTR.date.desc(), DTR.id).offset((attendance_page - 1) * limit).limit(limit).all()]
     result.journals = [JournalEntry(
         id=record.id, week=record.week, title=record.title, summary=record.summary,
         status=record.status.value, submitted_date=record.submitted_date,
@@ -393,11 +441,14 @@ def set_attendance_reminder_schedule(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _lock_active_reminder_deployment(db, current_user, deployment_id)
+    deployment = _lock_active_reminder_deployment(db, current_user, deployment_id)
     if not schedule_available(db):
         raise HTTPException(503, "Attendance reminder scheduling is unavailable.")
 
     schedule = db.get(AttendanceReminderSchedule, deployment_id)
+    changed = schedule is None or (schedule.workdays, schedule.clock_in_at, schedule.clock_out_at) != (
+        body.workdays, body.clock_in_at, body.clock_out_at,
+    )
     if schedule is None:
         schedule = AttendanceReminderSchedule(deployment_id=deployment_id)
         db.add(schedule)
@@ -406,6 +457,12 @@ def set_attendance_reminder_schedule(
     schedule.clock_out_at = body.clock_out_at
     schedule.enabled = body.enabled
     schedule.updated_by = current_user.id
+    if changed:
+        effective = max(_attendance_today(), deployment.deployment_date)
+        days = ', '.join(('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[day] for day in body.workdays)
+        message = (f'Regular schedule from {effective:%b} {effective.day}, {effective.year} · {days}, '
+                   f'{body.clock_in_at:%H:%M}–{body.clock_out_at:%H:%M} Philippine time.')
+        _notify_schedule_change(db, {deployment.student_id}, message, effective)
     db.commit()
     return body
 
@@ -418,6 +475,7 @@ def _require_reminder_exception_schedule(db: Session, current_user: User, deploy
         raise HTTPException(422, "Choose today or a future date on or after the deployment start.")
     if db.get(AttendanceReminderSchedule, deployment_id) is None:
         raise HTTPException(409, "Save the attendance reminder schedule first.")
+    return deployment
 
 
 @router.put("/interns/{deployment_id}/attendance/reminder-exceptions/{workday}", response_model=AttendanceException)
@@ -428,7 +486,8 @@ def set_attendance_reminder_exception(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_reminder_exception_schedule(db, current_user, deployment_id, workday)
+    deployment = _require_reminder_exception_schedule(db, current_user, deployment_id, workday)
+    before = attendance_day_for_deployment(db, deployment, workday)
     entry = db.get(AttendanceScheduleException, (deployment_id, workday))
     if entry is None:
         entry = AttendanceScheduleException(deployment_id=deployment_id, workday=workday)
@@ -437,6 +496,8 @@ def set_attendance_reminder_exception(
     entry.clock_in_at = body.clock_in_at
     entry.clock_out_at = body.clock_out_at
     entry.updated_by = current_user.id
+    db.flush()
+    _notify_changed_workday(db, [(deployment, before)], workday)
     db.commit()
     return AttendanceException(workday=workday, **body.model_dump())
 
@@ -448,10 +509,13 @@ def remove_attendance_reminder_exception(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_reminder_exception_schedule(db, current_user, deployment_id, workday)
+    deployment = _require_reminder_exception_schedule(db, current_user, deployment_id, workday)
     entry = db.get(AttendanceScheduleException, (deployment_id, workday))
     if entry is not None:
+        before = attendance_day_for_deployment(db, deployment, workday)
         db.delete(entry)
+        db.flush()
+        _notify_changed_workday(db, [(deployment, before)], workday)
     db.commit()
     return Response(status_code=204)
 

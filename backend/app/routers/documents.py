@@ -46,7 +46,7 @@ from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAG
 from app.services.ocr_service import DocumentInputError, OCRService, ocr_budget
 from app.services.document_identification import identify_header, identify_from_body
 from app.utils.official_document_evidence import OFFICIAL_TYPES, official_evidence
-from app.services.document_version_service import annotate, current_approved, review_times
+from app.services.document_version_service import annotate, awaiting_review, current_approved, review_times
 
 
 documents_router = APIRouter(
@@ -385,6 +385,19 @@ async def identify_document_type(
                     'suggested_type': None, 'message': message, }
     finally:
         await file.close()
+
+
+@documents_router.get("/pending-uploads")
+def pending_uploads(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if _role(current_user) != "student":
+        raise HTTPException(403, "Student access required")
+    year, semester = get_current_academic_term(db)
+    items = {}
+    for document in awaiting_review(db, current_user.id, year, semester).order_by(
+        Document.created_at.desc(), Document.id.desc(),
+    ):
+        items.setdefault(document.type.value, {"id": document.id, "filename": document.original_filename})
+    return items
 
 
 @documents_router.post("/upload")

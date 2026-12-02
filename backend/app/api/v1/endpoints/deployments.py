@@ -198,7 +198,8 @@ def return_start_date(deployment_id: str, payload: ReturnStartDateRequest,
     scope = NotificationScope(db)
     enqueue(db, scope.supervisors[deployment.company_id], "application", "Internship start date needs correction",
             "Open the applicant record to see the coordinator’s feedback and propose a revised start date.",
-            {"source": "application", "application_id": application.id}, scope=scope)
+            {"source": "deployment_review", "application_id": application.id,
+             "deployment_id": deployment.id, "student_id": deployment.student_id}, scope=scope)
     db.commit()
     return {"message": "Start date returned to the company."}
 

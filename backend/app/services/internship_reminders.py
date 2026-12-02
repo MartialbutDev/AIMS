@@ -47,6 +47,9 @@ REMINDERS = {
                  "Time to clock in", "Open Attendance to clock in for your scheduled shift."),
     "clock_out": Reminder(NotificationType.DTR, "dtr_reminders", "/(student)/dtr",
                   "Remember to clock out", "Your attendance record is still open."),
+    "previous_attendance_open": Reminder(NotificationType.DTR, "dtr_reminders", "/(student)/dtr",
+                       "Yesterday’s attendance is still open",
+                       "Open your attendance record and contact your coordinator for help with the missing clock-out."),
     "weekly_journal": Reminder(NotificationType.JOURNAL, "journal_reminders", "/(student)/journals",
                        "Weekly journal reminder", "Submit your outstanding weekly journal in AIMS."),
     "missing_documents": Reminder(NotificationType.DOCUMENT, "document_reminders", "/(student)/pre-deployment",
@@ -179,8 +182,32 @@ def attendance_day_for_deployment(db, deployment, workday: date) -> AttendanceDa
     return _attendance_day(deployment, schedule, workday, exceptions, holidays, approved)
 
 
+def predeployment_ready(db, deployment):
+    if deployment is None or deployment.status != DeploymentStatus.PRE_DEPLOYMENT:
+        return False
+    application = db.get(Application, deployment.application_id, populate_existing=True)
+    return (application is not None and application.status == ApplicationStatus.ACCEPTED
+            and DeploymentService.get_checklist(db, deployment)['ready_for_deployment'])
+
+
+def previous_open_attendance(db, deployment, period):
+    start = datetime.combine(period, time.min)
+    records = db.query(DTR.id, DTR.status, DTR.time_out, DTR.deployment_id).filter(
+        DTR.student_id == deployment.student_id, DTR.academic_year == deployment.academic_year,
+        DTR.semester == deployment.semester, DTR.date >= start, DTR.date < start + timedelta(days=1),
+    ).limit(2).all()
+    if len(records) == 1:
+        identifier, status, time_out, deployment_id = records[0]
+        if status == DTRStatus.PENDING and time_out is None and deployment_id in (None, deployment.id):
+            return identifier
+    return None
+
+
 def _due_period(deployment, schedule, kind, now, exceptions, company_holidays, approved_absences):
     today = now.date()
+    if kind == "previous_attendance_open":
+        yesterday = today - timedelta(days=1)
+        return yesterday if _active(deployment, yesterday) and time(8) <= now.time() < time(20) else None
     if kind in ("missing_documents", "acceptance_letter"):
         statuses = (DeploymentStatus.PRE_DEPLOYMENT, DeploymentStatus.DEPLOYED) if kind == "acceptance_letter" else (DeploymentStatus.PRE_DEPLOYMENT,)
         if deployment.status not in statuses or not (time(9) <= now.time() < time(20)):
@@ -293,6 +320,9 @@ def reminder_is_current(db, user_id, data, now=None):
                 entry.workday: entry for entry in query.filter_by(deployment_id=deployment_id)
             }
     due = _due_period(deployment, schedule, kind, local, exceptions, company_holidays, approved_absences)
+    if kind == "previous_attendance_open":
+        return (due == period and isinstance(data.get("dtr_id"), str)
+                and previous_open_attendance(db, deployment, period) == data["dtr_id"])
     return due == period and _still_needed(db, deployment, kind, period)
 
 
@@ -341,7 +371,8 @@ def process_internship_reminders(db, now=None):
             period = _due_period(deployment, schedule, kind, local, exceptions, company_holidays, approved_absences)
             if period is None or db.get(InternshipReminderReceipt, (deployment.id, kind, period)):
                 continue
-            if not _still_needed(db, deployment, kind, period):
+            dtr_id = previous_open_attendance(db, deployment, period) if kind == "previous_attendance_open" else None
+            if not (dtr_id if kind == "previous_attendance_open" else _still_needed(db, deployment, kind, period)):
                 continue
             message = reminder.message
             if kind == "weekly_journal":
@@ -355,6 +386,7 @@ def process_internship_reminders(db, now=None):
                     "source": SOURCE, "reminder_kind": kind, "period": period.isoformat(),
                     "academic_year": year, "semester": semester, "deployment_id": deployment.id,
                     "route": reminder.route,
+                    **({"dtr_id": dtr_id} if dtr_id else {}),
                     **({"web_path": "/student/pre-deployment"} if kind == "acceptance_letter" else {}),
                 }),
             ))

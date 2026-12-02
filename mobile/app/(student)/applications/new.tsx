@@ -82,7 +82,7 @@ const toArray = <T,>(payload: any): T[] => {
 
 export default function NewApplicationScreen() {
   const { colors, isDark } = useTheme();
-  const { companyRequests } = useLocalSearchParams<{ companyRequests?: string }>();
+  const { companyRequests, requestId } = useLocalSearchParams<{ companyRequests?: string; requestId?: string }>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
 
@@ -358,7 +358,8 @@ export default function NewApplicationScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) }]}
       >
-        <StudentCompanyRequests key={companyRequests || 'find-company'} onApply={openRequestedCompany} initiallyOpen={!!companyRequests} />
+        <StudentCompanyRequests key={requestId || companyRequests || 'find-company'} onApply={openRequestedCompany}
+          initiallyOpen={!!companyRequests || !!requestId} requestId={requestId} />
         {checkingEligibility ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.accent} />

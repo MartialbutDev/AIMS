@@ -32,7 +32,7 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
   )
 }
 
-function StudentDetails({ detail, onRefresh, openJournals }: { detail: CoordinatorStudentDetail; onRefresh: (detail: CoordinatorStudentDetail) => void; openJournals: () => void }) {
+function StudentDetails({ detail, onRefresh, openJournals, deploymentId }: { detail: CoordinatorStudentDetail; onRefresh: (detail: CoordinatorStudentDetail) => void; openJournals: () => void; deploymentId?: string }) {
   const [section, setSection] = useState<StudentRecordCategory | null>(null)
   const { student, journey } = detail
   const fullName = student.first_name + ' ' + student.last_name
@@ -66,7 +66,7 @@ function StudentDetails({ detail, onRefresh, openJournals }: { detail: Coordinat
       <button type="button" onClick={openJournals}><span className="sr-summary-icon"><Icon name="book" size={23} /></span><strong>Internship journals</strong><ActivityBadges categories={['journals']} studentId={student.id} academicYear={detail.academic_year} semester={detail.semester} /><span>{detail.journals.filter(item => item.status !== 'draft').length} submitted or reviewed</span><small>Weekly reflections and journal previews <Icon name="arrow" size={15} /></small></button>
     </section>
     {detail.completion_deployment_id ? <StudentCompletionPanel key={detail.completion_deployment_id} deploymentId={detail.completion_deployment_id} />
-      : <DeploymentApprovalPanel key={`deployment-${student.id}`} studentId={student.id} studentName={fullName} />}
+      : <DeploymentApprovalPanel key={`deployment-${student.id}`} studentId={student.id} studentName={fullName} deploymentId={deploymentId} />}
     {section && <StudentRecordDialog key={student.id + section} detail={detail} category={section} onClose={() => setSection(null)} onRefresh={onRefresh} />}
   </div>
 }
@@ -74,8 +74,10 @@ function StudentDetails({ detail, onRefresh, openJournals }: { detail: Coordinat
 export function StudentsPage() {
   const [students, setStudents] = useState<CoordinatorStudent[]>([])
   const [params, setParams] = useSearchParams()
+  const linkedStudent = params.get('student')
+  const linkedDeployment = params.get('deployment')
   const journalStudentId = params.get('section') === 'journals' ? params.get('student') : null
-  const [selectedId, setSelectedId] = useState(journalStudentId ?? '')
+  const [selectedId, setSelectedId] = useState(linkedStudent ?? '')
   const [detail, setDetail] = useState<CoordinatorStudentDetail | null>(null)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -84,6 +86,13 @@ export function StudentsPage() {
   const [totalPages, setTotalPages] = useState(0)
   const [isLoadingList, setIsLoadingList] = useState(true)
   const [error, setError] = useState('')
+
+  useEffect(() => { if (linkedStudent) setSelectedId(linkedStudent) }, [linkedStudent, linkedDeployment])
+  useEffect(() => {
+    if (linkedDeployment && detail?.student.id === linkedStudent) {
+      document.getElementById('deployment-approval-heading')?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [detail, linkedStudent, linkedDeployment])
 
   useEffect(() => {
     let current = true
@@ -161,6 +170,7 @@ export function StudentsPage() {
         <div className="coordinator-detail-column">
           {selectedId && detail?.student.id !== selectedId && !error && <div className="panel empty-state">Loading selected studentâ€¦</div>}
           {detail?.student.id === selectedId && <StudentDetails key={detail.student.id} detail={detail} onRefresh={setDetail}
+            deploymentId={selectedId === linkedStudent ? linkedDeployment ?? undefined : undefined}
             openJournals={() => setParams({ student: detail.student.id, section: 'journals' })} />}
           {!selectedId && !isLoadingList && <div className="panel empty-state">Select a student to view their internship record.</div>}
         </div>

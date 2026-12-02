@@ -133,9 +133,9 @@ export default function CompletionScreen({ guest }: { guest?: { back: () => void
           <Text style={text}>{selected.student_certificate_submitted
             ? 'Certificate submitted. Your company supervisor will review it during evaluation.'
             : 'You can submit the PDF your company issued or wait for your company to upload it.'}</Text>
-          {selected.can_write && <>
+          {selected.can_write && !selected.student_certificate_submitted && <>
             <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void pickCertificate()} style={styles.back}><Text style={{ color: colors.accent }}>{selectedCertificate?.name ?? 'Choose PDF (up to 10 MB)'}</Text></TouchableOpacity>
-            {selectedCertificate && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void submitCertificate()} style={[styles.button, { backgroundColor: colors.accent }]}><Text style={{ color: colors.onAccent }}>{busy ? 'Submitting…' : selected.student_certificate_submitted ? 'Replace certificate' : 'Submit certificate'}</Text></TouchableOpacity>}
+            {selectedCertificate && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void submitCertificate()} style={[styles.button, { backgroundColor: colors.accent }]}><Text style={{ color: colors.onAccent }}>{busy ? 'Submitting…' : 'Submit certificate'}</Text></TouchableOpacity>}
           </>}
           {selected.student_certificate_submitted && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void certificate()} style={styles.back}><Text style={{ color: colors.accent }}>View submitted certificate</Text></TouchableOpacity>}
         </View>}

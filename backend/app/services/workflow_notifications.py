@@ -90,7 +90,8 @@ def capture(db, flush_context, instances):
             # Company monitoring is read-only: school review remains with the coordinator.
             emit(recipients, kind, f'{name if name != "DTR" else "DTR"}: {status.replace("_", " ")}',
                  f'{student_name} — {kind} status is now {status.replace("_", " ")}. Open the related record for details.',
-                 **{f'{kind}_id': obj.id}, status=status, student_id=sid)
+                 **{f'{kind}_id': obj.id}, status=status, student_id=sid,
+                 **({'deployment_id': obj.deployment_id} if name == 'DTR' else {}))
         elif name == 'Document':
             if not changed('verification_status'): continue
             sid = obj.uploaded_by
@@ -161,7 +162,7 @@ def capture(db, flush_context, instances):
             if inspect(db.connection()).has_table('direct_placements'):
                 for proposal in db.query(DirectPlacement).filter_by(company_id=obj.id, academic_year=scope.term[0], semester=scope.term[1]):
                     if proposal.status in {'pending', 'released'}:
-                        recipients |= {proposal.student_id, proposal.coordinator_id, proposal.proposed_by} | scope.deans[proposal.student_id]
+                        recipients |= {proposal.student_id, proposal.proposed_by}
             emit(recipients, 'system',
                  'Company partnership updated', 'Company registration or partnership details have changed. Review the company record.')
         elif name == 'DocumentTemplateRevision':
@@ -184,7 +185,7 @@ def capture(db, flush_context, instances):
             from app.models.direct_placement import DirectPlacement
             p = next((p for p in changes if p.__class__.__name__ == 'DirectPlacement' and p.id == obj.placement_id), None) or db.get(DirectPlacement, obj.placement_id)
             if p:
-                recipients = {p.student_id, p.coordinator_id, p.proposed_by} | scope.deans[p.student_id]
+                recipients = {p.student_id, p.proposed_by}
                 if p.partnership_status != 'cleared' or 'partnership' in obj.action:
                     recipients |= scope.roles['career_center']
                 emit(recipients, 'application', 'Direct placement update',

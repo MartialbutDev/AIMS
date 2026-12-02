@@ -3,9 +3,9 @@ import { uploadFileError } from '../../../src/utils/applicationFlow';
 // app/(student)/documents/upload.tsx
 import { submitWithRecovery, showSubmissionRecovery, submissionErrorMessage, SubmissionUnconfirmedError } from "../../../src/services/submissionRecovery";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -29,6 +29,7 @@ interface DocumentType {
   value: string;
   label: string;
 }
+type PendingUploads = Partial<Record<string, { id: string; filename: string | null }>>;
 
 const APPLICATION_TYPES: DocumentType[] = [
   { value: "resume", label: "Resume/CV" },
@@ -85,6 +86,25 @@ export default function UploadDocumentScreen() {
     } catch { Alert.alert('Could not open file', 'Choose another copy or try again.'); }
   }
   const [selectedType, setSelectedType] = useState<string>(presetType);
+  const [pending, setPending] = useState<PendingUploads>({});
+  const [pendingRevision, setPendingRevision] = useState(0);
+  const [checkingPending, setCheckingPending] = useState(true);
+  const [pendingError, setPendingError] = useState(false);
+  const pendingFile = pending[selectedType];
+  const typeQueued = queued.some(item => item.type === selectedType);
+  const fileTypeBlocked = Boolean(pendingFile || typeQueued);
+  const queuedBlocked = queued.some(item => Boolean(pending[item.type]));
+  const refreshPending = () => setPendingRevision(version => version + 1);
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    setCheckingPending(true);
+    setPendingError(false);
+    api.get<PendingUploads>('/documents/pending-uploads', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setPending(data); })
+      .catch(() => { if (!controller.signal.aborted) setPendingError(true); })
+      .finally(() => { if (!controller.signal.aborted) setCheckingPending(false); });
+    return () => controller.abort();
+  }, [pendingRevision]));
   const [uploadProgress, setUploadProgress] = useState(0);
 
   const [identifying, setIdentifying] = useState(false);
@@ -199,7 +219,7 @@ export default function UploadDocumentScreen() {
   async function addAnother() {
     if (locked || identifying) return;
     if (selectedFile) {
-      if (!selectedType || fileError) return;
+      if (!selectedType || fileError || fileTypeBlocked) return;
       setQueued(current => [...current, { file: selectedFile, type: selectedType }]);
       resetFile();
     }
@@ -219,7 +239,8 @@ export default function UploadDocumentScreen() {
   }
 
   const handleUpload = async () => {
-    if (uploadGuard.current || unknownSubmission.current || identifying || fileError || (selectedFile && !selectedType)) return;
+    if (uploadGuard.current || unknownSubmission.current || identifying || checkingPending || queuedBlocked ||
+        fileError || (selectedFile && (!selectedType || fileTypeBlocked))) return;
     const items = selectedFile ? [...queued, { file: selectedFile, type: selectedType }] : queued;
     if (!items.length) return;
     const single = items.length === 1 && !queued.length;
@@ -254,6 +275,7 @@ export default function UploadDocumentScreen() {
       return { data: null };
     }
     function finish(data: unknown) {
+      refreshPending();
       if (single) showUploadResult(data as DocumentUploadResponse);
       else {
         unknownSubmission.current = false;
@@ -273,6 +295,7 @@ export default function UploadDocumentScreen() {
         return;
       }
       const alert = documentUploadError(submissionErrorMessage(error, 'Could not upload the document. Please try again.'));
+      refreshPending();
       Alert.alert(alert.title, alert.message);
     } finally {
       if (!unknownSubmission.current) uploadGuard.current = false;
@@ -292,7 +315,8 @@ export default function UploadDocumentScreen() {
     }
   }
 
-  const uploadDisabled = locked || identifying || (!selectedFile && !queued.length) || (!!selectedFile && (!selectedType || !!fileError));
+  const uploadDisabled = locked || identifying || checkingPending || queuedBlocked || (!selectedFile && !queued.length) ||
+    (!!selectedFile && (!selectedType || !!fileError || fileTypeBlocked));
 
   const renderFilePreview = () => {
     if (!selectedFile) return null;
@@ -376,7 +400,7 @@ export default function UploadDocumentScreen() {
               },
             ]}
           >
-            {type.label}
+            {type.label}{pending[type.value] ? ' · Pending review' : ''}
           </Text>
           {suggestedType?.value === type.value && <Text style={{ color: selectedType === type.value ? colors.onAccent : colors.textPrimary, fontSize: 10, marginTop: 3 }}>Suggested</Text>}
         </TouchableOpacity>
@@ -502,7 +526,7 @@ export default function UploadDocumentScreen() {
               <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 21, marginTop: 10 }}>{selectedFile.name}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 10 }}>
                 <TouchableOpacity accessibilityRole="button" disabled={locked} onPress={viewSelectedFile} style={{ minHeight: 44, padding: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>View</Text></TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" disabled={locked} onPress={() => void pickAnyFile()} style={{ minHeight: 44, padding: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Change</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" disabled={locked || Boolean(pendingFile)} onPress={() => void pickAnyFile()} style={{ minHeight: 44, padding: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Change</Text></TouchableOpacity>
               </View>
             </View>
           ) : (
@@ -523,6 +547,7 @@ export default function UploadDocumentScreen() {
                 <TouchableOpacity
                   style={[styles.pickerButton, { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
                   onPress={takePhoto}
+                  disabled={locked || Boolean(pendingFile)}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="camera-outline" size={20} color={isDark ? (false ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
@@ -533,6 +558,7 @@ export default function UploadDocumentScreen() {
                   ref={buttonRef}
                   style={[styles.pickerButton, { backgroundColor: colors.primary }, isDark && { backgroundColor: false ? colors.surfaceTertiary : colors.accent }]}
                   onPress={toggleDropdown}
+                  disabled={locked || Boolean(pendingFile)}
                   activeOpacity={0.8}
                 >
                   <Ionicons name="folder-outline" size={20} color={isDark ? (false ? colors.textSecondary : colors.onAccent) : "#FFFFFF"} />
@@ -563,12 +589,20 @@ export default function UploadDocumentScreen() {
         </View>}
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showTypes, disabled: locked }} disabled={locked} onPress={() => setShowTypes(value => !value)} style={{ minHeight: 48, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{documentTypes.find(item => item.value === selectedType)?.label || 'Choose document type'} · Change</Text></TouchableOpacity>
         {showTypes && <DocumentTypeSelector />}
+        {pendingFile && <View accessibilityLiveRegion="polite" style={{ marginTop: 12, padding: 14, borderRadius: 10, backgroundColor: colors.card }}>
+          <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>{pendingFile.filename || documentTypes.find(item => item.value === selectedType)?.label}</Text>
+          <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>Your document is awaiting review. You can upload a new copy if it’s returned.</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push({ pathname: '/(student)/documents/[id]', params: { id: pendingFile.id } })} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent }}>View submitted document</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={refreshPending} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent }}>Refresh status</Text></TouchableOpacity>
+        </View>}
+        {pendingError && <View><Text accessibilityRole="alert" style={{ color: colors.textSecondary }}>Could not check pending uploads. AIMS will check when you submit.</Text><TouchableOpacity accessibilityRole="button" onPress={refreshPending} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent }}>Refresh status</Text></TouchableOpacity></View>}
+        {selectedFile && typeQueued && <Text style={{ color: colors.textSecondary }}>You already added this document type. Choose a different type or remove the queued file.</Text>}
         </View>
 
         {!!fileError && <Text accessibilityRole="alert" style={{ color: colors.error, lineHeight: 21, marginBottom: 12 }}>{fileError}</Text>}
         {unconfirmed && <View style={{ padding: 14, backgroundColor: colors.card, marginBottom: 12 }}><Text style={{ color: colors.textPrimary, lineHeight: 21 }}>Check Documents before starting another upload.</Text><TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/(student)/documents')} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent, fontWeight: '600' }}>View documents</Text></TouchableOpacity></View>}
         {queued.map((item, index) => <View key={index} style={{ paddingVertical: 8 }}>
-          <Text style={{ color: colors.textPrimary }}>{item.file.name} · {documentTypes.find(entry => entry.value === item.type)?.label || item.type}</Text>
+          <Text style={{ color: colors.textPrimary }}>{item.file.name} · {documentTypes.find(entry => entry.value === item.type)?.label || item.type}{pending[item.type] ? ' · Awaiting review' : ''}</Text>
           <TouchableOpacity accessibilityRole="button" disabled={locked} onPress={() => setQueued(current => current.filter((_, position) => index !== position))} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={{ color: colors.accent }}>Remove</Text>
           </TouchableOpacity>
@@ -592,7 +626,7 @@ export default function UploadDocumentScreen() {
           </View>
         )}
 
-        <TouchableOpacity accessibilityRole="button" disabled={locked || identifying || (!!selectedFile && (!selectedType || !!fileError))}
+        <TouchableOpacity accessibilityRole="button" disabled={locked || identifying || Boolean(pendingFile) || (!!selectedFile && (!selectedType || !!fileError || typeQueued))}
           onPress={() => void addAnother()} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center', marginBottom: 8 }}>
           <Text style={{ color: colors.accent, fontWeight: '700' }}>Upload another document</Text>
         </TouchableOpacity>

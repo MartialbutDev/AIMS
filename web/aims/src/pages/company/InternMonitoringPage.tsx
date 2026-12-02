@@ -4,7 +4,7 @@ import { AttendanceReminderSchedule } from './AttendanceReminderSchedule'
 import { AttendanceConfirmation } from './AttendanceConfirmation'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { completionService } from '../../services/completionService'
 import { Icon } from '../../components/Icons'
 import { getCompanyInterns, getCompanyInternDetail } from '../../services/companyMonitoringService'
@@ -27,8 +27,10 @@ function Pages({ page, total, limit, onChange, label }: { page: number; total: n
 }
 
 export function InternMonitoringPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const { hash } = useLocation()
   const focus = params.get('deployment')
+  const focusDtr = params.get('dtr')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
@@ -71,13 +73,19 @@ export function InternMonitoringPage() {
     if (!selected) return
     const controller = new AbortController()
     setDetailLoading(true); setDetailError('')
-    getCompanyInternDetail(selected, attendancePage, journalPage, controller.signal).then(result => {
+    getCompanyInternDetail(selected, attendancePage, journalPage, controller.signal, selected === focus ? focusDtr : null).then(result => {
       if (!controller.signal.aborted) setDetail(result)
     }).catch((err: unknown) => {
       if (!controller.signal.aborted) { setDetail(null); setDetailError(err instanceof Error ? err.message : 'Unable to load this intern.') }
     }).finally(() => { if (!controller.signal.aborted) setDetailLoading(false) })
     return () => controller.abort()
-  }, [selected, attendancePage, journalPage, refresh, attendanceRefresh])
+  }, [selected, attendancePage, journalPage, refresh, attendanceRefresh, focus, focusDtr])
+
+  useEffect(() => {
+    if (detail && (hash === '#workplace-attendance' || detail.attendance.some(item => item.id === focusDtr))) {
+      document.getElementById('workplace-attendance')?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [detail, focusDtr, hash])
 
   function choose(id: string) { setAttendancePage(1); setJournalPage(1); setArchiveError(''); setSelected(id) }
   const current = detail?.intern.deployment_id === selected ? detail : null
@@ -120,10 +128,10 @@ export function InternMonitoringPage() {
           {current.intern.status === 'deployed' && <AttendanceReminderSchedule
             key={selected} deploymentId={selected} schedule={current.reminder_schedule ?? null} exceptions={current.reminder_exceptions ?? []}
           />}
-          <section className="hte-record-panel"><header><div><span className="stake-kicker">ATTENDANCE & WORK LOG</span><h2>Daily time records <ActivityBadges categories={['attendance']} recordIds={current.attendance.map(item => item.id)} /></h2><ActivityViewed categories={['attendance']} recordIds={current.attendance.map(item => item.id)} revision={refresh} /></div><div className="hte-attendance-actions"><span>{current.attendance_total} records</span><AttendanceConfirmation
+          <section className="hte-record-panel" id="workplace-attendance"><header><div><span className="stake-kicker">ATTENDANCE & WORK LOG</span><h2>Daily time records <ActivityBadges categories={['attendance']} recordIds={current.attendance.map(item => item.id)} /></h2><ActivityViewed categories={['attendance']} recordIds={current.attendance.map(item => item.id)} revision={refresh} /></div><div className="hte-attendance-actions"><span>{current.attendance_total} records</span>{focusDtr && selected === focus && <button type="button" onClick={() => { setAttendancePage(1); setParams({ deployment: selected }) }}>View all attendance</button>}<AttendanceConfirmation
             key={`${selected}:${attendancePage}`} deploymentId={selected} entries={current.attendance} active={current.intern.status === 'deployed'}
             refreshing={detailLoading} refresh={() => { setDetailLoading(true); setAttendanceRefresh(value => value + 1) }} />
-          </div></header>{current.attendance.length ? <div className="hte-table-wrap"><table><caption className="hte-sr-only">Workplace attendance records for {current.intern.student_name}</caption><thead><tr><th>Date & time</th><th>Logged hours</th><th>School review</th><th>Work completed</th></tr></thead><tbody>{current.attendance.map(record => <tr key={record.id}><td><strong>{formatDate(record.date)}</strong><small>{record.time_in.slice(0,5)} – {record.time_out?.slice(0,5) || 'Time-out pending'}</small></td><td>{record.total_hours ?? '—'}h</td><td><Status value={record.status} /></td><td>{record.tasks_completed || 'No work summary provided.'}</td></tr>)}</tbody></table></div> : <p className="hte-empty">No attendance records have been recorded since deployment.</p>}<Pages page={attendancePage} total={current.attendance_total} limit={current.limit} onChange={next => { setDetail(null); setAttendancePage(next) }} label="Attendance record pages" /></section>
+          </div></header>{current.attendance.length ? <div className="hte-table-wrap"><table><caption className="hte-sr-only">Workplace attendance records for {current.intern.student_name}</caption><thead><tr><th>Date & time</th><th>Logged hours</th><th>School review</th><th>Work completed</th></tr></thead><tbody>{current.attendance.map(record => <tr key={record.id}><td><strong>{formatDate(record.date)}</strong><small>{record.time_in.slice(0,5)} – {record.time_out?.slice(0,5) || 'Time-out pending'}</small></td><td>{record.total_hours ?? '—'}h</td><td><Status value={record.status} /></td><td>{record.tasks_completed || 'No work summary provided.'}</td></tr>)}</tbody></table></div> : <p className="hte-empty">No attendance records have been recorded since deployment.</p>}<Pages page={attendancePage} total={focusDtr && selected === focus ? current.attendance.length : current.attendance_total} limit={current.limit} onChange={next => { setDetail(null); setAttendancePage(next) }} label="Attendance record pages" /></section>
           <section className="hte-record-panel"><header><div><span className="stake-kicker">STUDENT REFLECTIONS</span><h2>Submitted journal summaries <ActivityBadges categories={['journals']} recordIds={current.journals.map(item => item.id)} /></h2><ActivityViewed categories={['journals']} recordIds={current.journals.map(item => item.id)} revision={refresh} /></div><span>{current.journal_total} journals</span></header>{current.journals.length ? <div className="hte-journals">{current.journals.map(journal => <article key={journal.id}><div><span>Week {journal.week}</span><Status value={journal.status} /></div><h3>{journal.title}</h3><p>{journal.summary || 'No summary was provided.'}</p><small>Submitted {formatDate(journal.submitted_date)}</small></article>)}</div> : <p className="hte-empty">No submitted journal summaries are available since deployment.</p>}<Pages page={journalPage} total={current.journal_total} limit={current.limit} onChange={next => { setDetail(null); setJournalPage(next) }} label="Submitted journal pages" /></section>
         </>}
       </> : !loading && <div className="hte-empty"><Icon name="briefcase" size={30} /><h3>Select an intern to begin</h3><p>View internship progress for your company.</p></div>}</div>

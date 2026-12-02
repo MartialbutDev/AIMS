@@ -8,6 +8,7 @@ from app.services import reporting_scope, internship_progress as progress, dean_
 from app.models.user import User, UserRole
 from app.models.application import Application, ApplicationStatus
 from app.models.coordinator_assignment import CoordinatorStudentAssignment as Assignment
+from app.models.dean_coordinator_designation import DeanCoordinatorDesignation as Designation
 from app.models.internship_deployment import InternshipDeployment as Deployment, DeploymentStatus
 from app.models.internship_completion import InternshipCompletionCase as Case
 
@@ -34,6 +35,21 @@ class CoordinatorProgressTests(unittest.TestCase):
         response = self.client.get('/analytics/dashboard')
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
+
+    def test_header_designation_requires_an_active_designation_in_the_current_term(self):
+        designation = self.db.query(Designation).filter_by(
+            coordinator_id='c1', academic_year='2026-2027', semester='1',
+        ).one()
+        self.assertTrue(self.dashboard()['has_active_designation'])
+        designation.semester = '2'
+        self.db.commit()
+        data = self.dashboard()
+        self.assertFalse(data['has_active_designation'])
+        self.assertEqual((data['academic_year'], data['semester']), ('2026-2027', '1'))
+        designation.semester = '1'
+        designation.is_active = False
+        self.db.commit()
+        self.assertFalse(self.dashboard()['has_active_designation'])
 
     def placement(self, identifier, student, year='2026-2027', semester='1'):
         self.db.add(Application(id=identifier+'-app',student_id=student,company_id='partner',

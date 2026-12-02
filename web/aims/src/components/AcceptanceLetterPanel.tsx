@@ -1,4 +1,5 @@
 import { Icon } from './Icons'
+import { ActivityViewed } from './ActivityIndicators'
 import './letter-panel.css'
 import { useState } from 'react'
 import { acceptanceLabels, downloadAcceptanceLetter, reviewAcceptanceLetter, uploadAcceptanceLetter, type AcceptanceLetterState } from '../services/acceptanceLetterService'
@@ -29,6 +30,7 @@ export function AcceptanceLetterPanel({ id, letter, role, readOnly, refresh }: {
   }
 
   return <section aria-label="Company Acceptance Letter" className="letter-panel" aria-busy={busy}>
+    <ActivityViewed categories={['acceptance_letters']} recordIds={[id]} revision={letter.submission_id + ':' + letter.status} />
     <header className="letter-panel__heading">
       <span className="letter-panel__icon"><Icon name="file" size={19} /></span>
       <h3>Company Acceptance Letter</h3>

@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTheme } from '../context/ThemeContext'
 import api from '../services/api'
+import { notificationService } from '../services/notification.service'
 
 type Partner = { id: string; name: string }
 const statuses = {
@@ -34,9 +35,10 @@ function errorMessage(error: unknown, fallback: string) {
   return typeof detail === 'string' ? detail : fallback
 }
 
-export function StudentCompanyRequests({ onApply, initiallyOpen = false }: {
+export function StudentCompanyRequests({ onApply, initiallyOpen = false, requestId }: {
   onApply: (id: string) => Promise<void>
   initiallyOpen?: boolean
+  requestId?: string
 }) {
   const { colors, isDark } = useTheme()
   const [open, setOpen] = useState(initiallyOpen)
@@ -56,13 +58,22 @@ export function StudentCompanyRequests({ onApply, initiallyOpen = false }: {
   useFocusEffect(useCallback(() => {
     if (!open) return
     const controller = new AbortController()
-    api.get<RequestPage>(base, { params: { offset: page * 20 }, signal: controller.signal })
-      .then(({ data: result }) => { setData(result); setLoadError('') })
+    api.get<RequestPage>(base, { params: { offset: page * 20, request_id: requestId }, signal: controller.signal })
+      .then(({ data: result }) => {
+        if (controller.signal.aborted) return
+        setData(result); setLoadError('')
+        const visible = new Set(result.items.map(item => item.id))
+        void notificationService.getActivitySections().then(sections => {
+          if (controller.signal.aborted) return
+          const viewed = (sections.company_requests?.unread ?? []).filter(alert => alert.record_id && visible.has(alert.record_id))
+          return notificationService.markActivityRead(viewed.map(alert => alert.id))
+        }).catch(() => { /* Retry when the requests are reopened. */ })
+      })
       .catch(cause => {
         if (!controller.signal.aborted) setLoadError(errorMessage(cause, 'Could not load requests. Try refreshing.'))
       })
     return () => controller.abort()
-  }, [open, page, refresh]))
+  }, [open, page, refresh, requestId]))
 
   function reload(nextPage = page) {
     setData(null)
@@ -156,7 +167,7 @@ export function StudentCompanyRequests({ onApply, initiallyOpen = false }: {
             <Text style={{ color: colors.textSecondary }}>Applications open when the company has available slots and is accepting interns.</Text>}
           {record.status === 'available' && record.company && button('View & apply', () => void apply(record.company!))}
         </View>)}
-      {(page > 0 || !!data && data.total > 20) && <View style={styles.heading}>
+      {!requestId && (page > 0 || !!data && data.total > 20) && <View style={styles.heading}>
         {button('Previous', () => reload(page - 1), false, page === 0 || busy)}
         <Text style={{ color: colors.textSecondary }}>Page {page + 1}</Text>
         {button('Next', () => reload(page + 1), false, !data || (page + 1) * 20 >= data.total || busy)}

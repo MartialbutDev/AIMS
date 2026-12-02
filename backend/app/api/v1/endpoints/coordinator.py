@@ -836,6 +836,8 @@ def _notify_safely(callback) -> None:
 @router.get("/review-queue")
 async def get_review_queue(
     limit: int = Query(100, ge=1, le=200),
+    application_id: str | None = Query(None, max_length=36),
+    dtr_id: str | None = Query(None, max_length=36),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("coordinator")),
 ):
@@ -867,7 +869,7 @@ async def get_review_queue(
     ).filter(
         Application.student_id.in_(ids), Application.academic_year == year, Application.semester == semester,
     ).order_by(Application.applied_date.desc(), Application.id)
-    app_rows = scoped_applications.limit(limit).all()
+    app_rows = (scoped_applications.filter(Application.id == application_id) if application_id else scoped_applications).limit(limit).all()
     letter_ids = {(app.placement_letter or {}).get("faculty_letter_id") for app, _ in app_rows} - {None}
     if letter_ids:
         # Keep each letter together when its applications straddle the queue limit.
@@ -883,6 +885,7 @@ async def get_review_queue(
             DTR.academic_year == _current_term()[0], DTR.semester == _current_term()[1],
             DTR.status != DTRStatus.PENDING,
         )
+        .filter(DTR.id == dtr_id if dtr_id else True)
         .order_by(DTR.date.desc())
         .limit(limit)
         .all()

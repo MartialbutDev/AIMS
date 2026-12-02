@@ -175,7 +175,11 @@ export default function DTRDetailScreen() {
   const imageInUri = getImageUri(dtr.image_in_path, "in");
   const imageOutUri = getImageUri(dtr.image_out_path, "out");
   const hasTimeOut = !!dtr.time_out;
-  const canTimeOut = dtr.status === "pending" && !dtr.time_out;
+  const workday = dtr.date.slice(0, 10);
+  const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const open = dtr.status === "pending" && !hasTimeOut;
+  const missedClockOut = open && workday < today;
+  const canTimeOut = open && workday === today;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -383,7 +387,10 @@ export default function DTRDetailScreen() {
             )}
           </View>
         </View>
-      <DTRCorrectionForm dtrId={dtr.id} /></ScrollView>
+        {missedClockOut
+          ? <Text style={[styles.errorText, { color: colors.textSecondary }]}>Contact your coordinator for help with the missing clock-out.</Text>
+          : <DTRCorrectionForm dtrId={dtr.id} />}
+      </ScrollView>
 
       {/* ----- bottom action (only when a Time-Out is possible) ----- */}
       {canTimeOut && (
