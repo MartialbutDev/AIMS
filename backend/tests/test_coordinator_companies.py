@@ -472,28 +472,52 @@ class CoordinatorCompanyTests(unittest.TestCase):
             self.assertEqual(self.client.put("/applications/mine", json={"status": "endorsed"}).status_code, 409)
 
             self.assertEqual(self.client.get(path + "/signed", params={"version": second}).content, replacement)
-            confirmed = self.client.post(path + "/signed/confirm", json={"version": second})
-            self.assertEqual(confirmed.status_code, 200, confirmed.text)
-            forwarded = self.client.put("/applications/mine", json={"status": "endorsed"})
+            send = path + "/signed/confirm-and-forward"
+            self.as_coordinator("c2")
+            self.assertEqual(self.client.post(send, json={"version": second}).status_code, 403)
+            self.as_coordinator("c1")
+            self.assertEqual(self.client.post(send, json={"version": first}).status_code, 409)
+            prepare = faculty_signing.prepare_coordinator_forwarding
+
+            def fail_second(db, application, actor):
+                if application.id == "private":
+                    raise HTTPException(409, "Fixture: second applicant cannot be forwarded.")
+                prepare(db, application, actor)
+
+            with patch.object(faculty_signing, "prepare_coordinator_forwarding", side_effect=fail_second):
+                failed = self.client.post(send, json={"version": second})
+            self.assertEqual(failed.status_code, 409, failed.text)
+            after_failure = self.client.get(path).json()
+            self.assertIsNone(after_failure["signed_pdf_confirmed_at"])
+            self.assertEqual(after_failure["forwarded_count"], 0)
+            for app_id in ("mine", "private"):
+                self.assertEqual(self.db.get(Application, app_id).status, ApplicationStatus.PENDING)
+                self.assertFalse(self.db.get(Application, app_id).placement_letter.get("signed_pdf_review"))
+            self.assertEqual(self.db.query(Notification).filter_by(title="Letter of Intent has been sent").count(), 0)
+
+            forwarded = self.client.post(send, json={"version": second})
             self.assertEqual(forwarded.status_code, 200, forwarded.text)
-            self.assertEqual(self.client.get(path).json()["forwarded_count"], 1)
+            self.assertEqual(forwarded.json(), {"sent": 2})
+            self.assertEqual(self.client.post(send, json={"version": second}).json(), {"sent": 0})
+            sent = self.client.get(path).json()
+            self.assertTrue(sent["signed_pdf_confirmed_at"])
+            self.assertEqual(sent["forwarded_count"], 2)
+            self.assertEqual(sent["awaiting_company_decision_count"], 2)
             self.assertEqual(self.client.post(path + "/void").status_code, 409)
             self.assertEqual(self.client.post(path + "/signed", files=files).status_code, 409)
             other = self.db.get(Application, "private").placement_letter
             self.assertEqual(other["signed_file"], self.db.get(Application, "mine").placement_letter["signed_file"])
             self.assertEqual(other["signed_pdf_review"]["version"], second)
-            self.assertFalse(other.get("sent_at"))
+            self.assertTrue(other.get("sent_at"))
             self.assertEqual(self.db.query(Notification).filter_by(user_id="s1", title="Signed Letter of Intent uploaded").count(), 1)
             self.assertEqual(self.db.query(Notification).filter_by(user_id="hte", title="Letter of Intent received").count(), 1)
             self.as_coordinator("s1")
             self.assertEqual(self.client.get("/applications/mine").json()["student_letter_status"], "sent")
             self.assertEqual(self.db.query(Notification).filter_by(user_id="s1", title="Letter of Intent has been sent").count(), 1)
             self.as_coordinator("s2")
-            self.assertEqual(self.client.get("/applications/private").json()["student_letter_status"], "uploaded")
+            self.assertEqual(self.client.get("/applications/private").json()["student_letter_status"], "sent")
+            self.assertEqual(self.db.query(Notification).filter_by(user_id="s2", title="Letter of Intent has been sent").count(), 1)
             self.as_coordinator("c1")
-            result = self.client.post(path + "/forward")
-            self.assertEqual(result.status_code, 200, result.text)
-            self.assertEqual(result.json(), {"sent": 1})
             self.assertEqual(self.client.post(path + "/forward").json(), {"sent": 0})
             self.as_coordinator("hte")
             inbox = self.client.get("/applications/hte?focus_application=private").json()

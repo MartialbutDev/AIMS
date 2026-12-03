@@ -30,7 +30,7 @@ import { SkeletonDocumentList } from "../../../src/components/common/Skeleton";
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';

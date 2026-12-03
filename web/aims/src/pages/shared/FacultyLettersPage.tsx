@@ -18,7 +18,7 @@ type Letter = {
 type SigningCoordinator = { id: string; name: string; awaiting: number; signed: number }
 type SigningOverview = { items: SigningCoordinator[]; awaiting: number; signed: number }
 type PreviewBlock = { text: string } | { rows: string[][] }
-type Detail = Letter & { coordinator_id?: string; coordinator_name?: string; students: { number: string; name: string }[]; forwarded_count: number; last_forwarded_at: string | null }
+type Detail = Letter & { coordinator_id?: string; coordinator_name?: string; students: { number: string; name: string }[]; forwarded_count: number; awaiting_company_decision_count?: number; last_forwarded_at: string | null }
 
 function date(value: string) {
   return new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(new Date(value))
@@ -68,9 +68,11 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
   const backToLetters = backCoordinator ? '?' + new URLSearchParams({ coordinator: backCoordinator, type: 'intent' }) : '.'
   const activeCoordinators = overview?.items.filter(group => group.awaiting > 0) ?? []
   const canEditCopy = !!embeddedLetterId && selected?.is_coordinator && !selected.next_role && !selected.voided_at && !selected.forwarded_count
-  const reviewNext = canEditCopy && selected?.signed_pdf_version && !selected.signed_pdf_confirmed_at
   const signaturesComplete = selected && !selected.voided_at && !selected.next_role && !selected.signed_file
-  const canForward = embeddedLetterId && selected?.is_coordinator && selected.signed_file && !selected.voided_at && selected.forwarded_count < selected.students.length
+  const canForward = !!embeddedLetterId && !!selected?.is_coordinator && !!selected.signed_pdf_version
+    && !selected.voided_at && !selected.next_role && selected.forwarded_count < selected.students.length
+  const allForwarded = !!selected?.forwarded_count && selected.forwarded_count === selected.students.length
+  const previewOpen = !!previewVersion && previewVersion === selected?.signed_pdf_version
   const actionsDisabled = busy || loading || !!loadError
 
   function reload() {
@@ -149,12 +151,28 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
     })
   }
 
+  function openSignedPreview(version: string) {
+    setError('')
+    setPreviewVersion(version)
+  }
+
+  function confirmAndSend(version: string) {
+    return act(async () => {
+      await apiRequest(url + '/signed/confirm-and-forward', { method: 'POST', body: JSON.stringify({ version }) })
+      setPreviewVersion(null)
+    }, 'Letter of Intent sent to the company.')
+  }
+
   const uploadForm = canEditCopy && selected && <form className="faculty-form" onSubmit={event => {
     event.preventDefault()
     const form = event.currentTarget
     const body = new FormData(form)
-    void act(async () => { await apiRequest(url + '/signed', { method: 'POST', body }); form.reset() },
-      selected.signed_file ? 'Signed PDF replaced. Preview the new copy.' : 'Signed PDF uploaded. Preview it before forwarding.')
+    void act(async () => {
+      const uploaded = await apiRequest<Letter>(url + '/signed', { method: 'POST', body })
+      setDetail(current => current?.id === uploaded.id ? { ...current, ...uploaded } : current)
+      if (uploaded.signed_pdf_version) openSignedPreview(uploaded.signed_pdf_version)
+      form.reset()
+    }, 'Signed PDF uploaded.')
   }}>
     <label>Signed PDF<input name="file" type="file" accept=".pdf,application/pdf" required disabled={actionsDisabled} /></label>
     <button className={selected.signed_file ? 'outline-button' : 'primary-button'} disabled={actionsDisabled}>
@@ -228,9 +246,9 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
         <p className="faculty-alert" role="alert">{loadError}</p>
         {!selected && <button className="outline-button" type="button" disabled={loading} onClick={reload}>Refresh letter</button>}
       </div>}
-      {error && <p className="faculty-alert" role="alert">{error}</p>}
+      {error && !(previewOpen && canForward) && <p className="faculty-alert" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {loading && <p role="status">Loading letter timeline…</p>}
+      {loading && <p role="status">Loading letter…</p>}
     </>}
     {selected && <section className="panel faculty-panel faculty-letter-detail">
       <header className="faculty-letter-header">
@@ -238,13 +256,15 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
           {!embeddedLetterId && <><h2>{selected.company_name}</h2>{selected.coordinator_name && <p>Coordinator {selected.coordinator_name}</p>}</>}
           <span className="faculty-letter-status" role="status"
             data-state={selected.voided_at ? 'closed' : signaturesComplete || selected.signed_pdf_confirmed_at || selected.last_forwarded_at ? 'done' : 'pending'}>
-            {selected.forwarded_count && selected.forwarded_count === selected.students.length ? 'Forwarded to company' : status(selected)}
+            {allForwarded
+              ? (selected.awaiting_company_decision_count ?? selected.forwarded_count) > 0 ? 'Waiting for company decision' : 'Forwarded to company'
+              : status(selected)}
           </span>
         </div>
         {embeddedLetterId && <button className="faculty-quiet-button" type="button" disabled={busy || loading}
           onClick={reload}>Refresh timeline</button>}
       </header>
-      {(!embeddedLetterId || selected.can_sign || selected.signed_by_viewer || reviewNext || canForward) && <div className="faculty-actions faculty-letter-primary">
+      {(!embeddedLetterId || selected.can_sign || (selected.signed_by_viewer && selected.next_role) || (canForward && !previewOpen)) && <div className="faculty-actions faculty-letter-primary">
         {!embeddedLetterId && <button className="outline-button" type="button" disabled={actionsDisabled} onClick={() => void download('word')}>Download Word letter</button>}
         {selected.can_sign && <button className="primary-button" type="button" disabled={actionsDisabled} onClick={() => {
           if (window.confirm('Confirm that you personally signed the paper letter.')) {
@@ -254,15 +274,9 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
             }, 'Paper signature recorded.')
           }
         }}>Done signing the letter</button>}
-        {canForward && <button className="primary-button" type="button" disabled={actionsDisabled || !selected.signed_pdf_confirmed_at}
-          title={selected.signed_pdf_confirmed_at ? undefined : 'Preview and confirm the signed PDF before sending.'} onClick={() => {
-          if (window.confirm('Send the signed letter and its student applications to the company?')) {
-            void act(() => apiRequest(url + '/forward', { method: 'POST' }), 'Letter of Intent sent to the company.')
-          }
-        }}>Send to company supervisor</button>}
-        {reviewNext && <button className="primary-button" type="button" disabled={actionsDisabled}
-          onClick={() => setPreviewVersion(selected.signed_pdf_version ?? null)}>Preview signed PDF</button>}
-        {!selected.can_sign && selected.signed_by_viewer && <button className="faculty-signed-button" type="button" disabled>
+        {canForward && !previewOpen && selected.signed_pdf_version && <button className="primary-button" type="button" disabled={actionsDisabled}
+          onClick={() => openSignedPreview(selected.signed_pdf_version!)}>Review &amp; send</button>}
+        {!selected.can_sign && selected.signed_by_viewer && (!embeddedLetterId || selected.next_role) && <button className="faculty-signed-button" type="button" disabled>
           Done signing!
         </button>}
       </div>}
@@ -278,18 +292,24 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
           : <div key={index} className="faculty-preview-table"><table><thead><tr>{block.rows[0]?.map((cell, col) => <th key={col} scope="col">{cell}</th>)}</tr></thead>
             <tbody>{block.rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, col) => <td key={col}>{cell}</td>)}</tr>)}</tbody></table></div>)}
       </section>}
+      {signaturesComplete && selected.is_coordinator && <p>Ready for pickup at the Dean’s Office.</p>}
+      {canEditCopy && !selected.signed_file && uploadForm}
+      {previewOpen && previewVersion && <SignedPdfPreview key={previewVersion}
+        signedPath={url + '/signed'} version={previewVersion}
+        company={selected.company_name} students={selected.students} busy={actionsDisabled}
+        onClose={() => setPreviewVersion(null)}
+        onConfirm={canForward ? () => void confirmAndSend(previewVersion) : undefined}
+        confirmLabel="Confirm & send to company" confirmError={error} />}
       {embeddedLetterId && (collapsibleTimeline ? <details className="faculty-disclosure">
         <summary>Track Letter of Intent</summary>
         {timeline}
       </details> : timeline)}
-      {signaturesComplete && selected.is_coordinator && <p>Ready for pickup at the Dean’s Office.</p>}
-      {canEditCopy && !selected.signed_file && uploadForm}
       {embeddedLetterId && <details className="faculty-disclosure">
         <summary>Letter files</summary>
         <div className="faculty-actions">
           <button className="outline-button" type="button" disabled={actionsDisabled} onClick={() => void download('word')}>Download Word letter</button>
-          {selected.signed_pdf_version && !reviewNext && <button className="outline-button" type="button" disabled={actionsDisabled}
-            onClick={() => setPreviewVersion(selected.signed_pdf_version ?? null)}>Preview signed PDF</button>}
+          {selected.signed_pdf_version && !canForward && <button className="outline-button" type="button" disabled={actionsDisabled}
+            onClick={() => openSignedPreview(selected.signed_pdf_version!)}>Preview signed PDF</button>}
           {selected.signed_file && <button className="outline-button" type="button" disabled={actionsDisabled}
             onClick={() => void download('signed')}>Download signed PDF</button>}
         </div>
@@ -311,14 +331,6 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
             if (window.confirm('Void this letter? Its history will be kept.')) void act(() => apiRequest(url + '/void', { method: 'POST' }), 'Letter voided.')
           }}>Void letter</button>}
       </details>
-      {previewVersion && previewVersion === selected.signed_pdf_version && <SignedPdfPreview key={previewVersion}
-        signedPath={url + '/signed'} version={previewVersion}
-        company={selected.company_name} students={selected.students} busy={actionsDisabled}
-        onClose={() => setPreviewVersion(null)}
-        onConfirm={canEditCopy && !selected.signed_pdf_confirmed_at ? () => void act(
-          () => apiRequest(url + '/signed/confirm', { method: 'POST', body: JSON.stringify({ version: previewVersion }) }),
-          'Signed PDF confirmed. It can now be forwarded from Applications.',
-        ) : undefined} />}
     </section>}
   </div>
 }

@@ -24,7 +24,6 @@ DOCUMENTS = {
     "waiver": "Waiver / Consent",
     "medical_certificate": "Medical Certificate",
     "internship_plan": "Internship Plan",
-    "insurance": "Insurance",
     "internship_contract": "Internship Contract",
     "acceptance_letter": "Company Acceptance Letter",
 }
@@ -57,7 +56,9 @@ def active_assignments(db, year, semester):
 
 
 def term_deadlines(db, year, semester):
-    return db.query(DocumentDeadline).filter_by(academic_year=year, semester=semester)
+    return db.query(DocumentDeadline).filter_by(academic_year=year, semester=semester).filter(
+        DocumentDeadline.document_type.in_(DOCUMENTS),
+    )
 
 
 def document_statuses(db, student_ids, kinds, year, semester):

@@ -40,7 +40,6 @@ const PRE_DEPLOYMENT_TYPES: DocumentType[] = [
   { value: "waiver", label: "Waiver / Consent" },
   { value: "medical_certificate", label: "Medical Certificate" },
   { value: "internship_plan", label: "Internship Plan" },
-  { value: "insurance", label: "Insurance" },
   { value: "internship_contract", label: "Internship Contract" },
 ];
 const OTHER_TYPES: DocumentType[] = [{ value: "requirements", label: "Other" }];
@@ -77,7 +76,6 @@ export default function UploadDocumentScreen() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [showHelp, setShowHelp] = useState(false), [showTypes, setShowTypes] = useState(false);
   const locked = uploading || unconfirmed;
-  const fileError = selectedFile ? uploadFileError(selectedFile) : '';
   async function viewSelectedFile() {
     if (!selectedFile) return;
     try {
@@ -86,6 +84,11 @@ export default function UploadDocumentScreen() {
     } catch { Alert.alert('Could not open file', 'Choose another copy or try again.'); }
   }
   const [selectedType, setSelectedType] = useState<string>(presetType);
+  const fileError = selectedFile
+    ? selectedType === "internship_contract" && !/\.pdf$/i.test(selectedFile.name)
+      ? "Choose a signed PDF for the Internship Contract."
+      : uploadFileError(selectedFile)
+    : "";
   const [pending, setPending] = useState<PendingUploads>({});
   const [pendingRevision, setPendingRevision] = useState(0);
   const [checkingPending, setCheckingPending] = useState(true);
@@ -518,7 +521,7 @@ export default function UploadDocumentScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
             Select Document
           </Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginBottom: 12 }}>Choose a clear, complete copy. PDF, JPG or PNG · Up to 10 MB.</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginBottom: 12 }}>{selectedType === "internship_contract" ? "Choose the signed PDF · Up to 10 MB." : "Choose a clear, complete copy. PDF, JPG or PNG · Up to 10 MB."}</Text>
 
           {selectedFile ? (
             <View>
@@ -541,7 +544,7 @@ export default function UploadDocumentScreen() {
                 Choose a document
               </Text>
               <Text style={[styles.pickerSubtitle, { color: colors.textSecondary }]}>
-                Supports: Images (JPG, PNG) and PDF
+                {selectedType === "internship_contract" ? "Supports: PDF" : "Supports: Images (JPG, PNG) and PDF"}
               </Text>
               <View style={styles.pickerButtons}>
                 <TouchableOpacity

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from app.api.v1.endpoints import document_deadlines
 from app.models.document import Document, DocumentType
+from app.models.document_deadline import DocumentDeadline
 from app.models.notification import Notification
 from app.models.user import UserRole
 from app.services import document_deadlines as service
@@ -63,10 +64,9 @@ class DocumentDeadlineTests(unittest.TestCase):
         self.assertFalse(group["individual"])
         self.assertEqual(group["urgency"], "due_soon")
 
-    def test_deadlines_support_application_letter_insurance_and_contract(self):
+    def test_deadlines_support_application_letter_and_contract(self):
         options = self.client.get(URL + "/coordinator").json()["document_types"]
-        added = {"application_letter": "Application Letter", "insurance": "Insurance",
-                 "internship_contract": "Internship Contract"}
+        added = {"application_letter": "Application Letter", "internship_contract": "Internship Contract"}
         self.assertEqual(options["acceptance_letter"], "Company Acceptance Letter")
         for kind, label in added.items():
             self.assertEqual(options[kind], label)
@@ -74,12 +74,23 @@ class DocumentDeadlineTests(unittest.TestCase):
         self.fixture.as_user("s1", UserRole.STUDENT)
         items = self.client.get(URL + "/my").json()["items"]
         self.assertEqual({item["document_type"]: item["label"] for item in items}, added)
-        self.assertEqual(self.tick(16), 3)
+        self.assertEqual(self.tick(16), 2)
+
+    def test_retired_insurance_deadline_is_hidden_and_does_not_send_reminders(self):
+        self.db.add(DocumentDeadline(id="old-insurance", coordinator_id="c1",
+                                    document_type="insurance", due_date=TODAY, **TERM))
+        self.db.commit()
+        self.assertNotIn("insurance", self.client.get(URL + "/coordinator").json()["document_types"])
+        self.assertEqual(self.save(document_type="insurance").status_code, 422)
+        self.fixture.as_user("s1", UserRole.STUDENT)
+        self.assertEqual(self.client.get(URL + "/my").json()["items"], [])
+        self.assertEqual(self.tick(17), 0)
+        self.assertIsNotNone(self.db.get(DocumentDeadline, "old-insurance"))
 
     def test_individual_options_hide_approved_and_pending_documents(self):
         for kind, status in ((DocumentType.RESUME, "verified"),
                              (DocumentType.WAIVER, "pending"),
-                             (DocumentType.INSURANCE, "rejected")):
+                             (DocumentType.INTERNSHIP_CONTRACT, "rejected")):
             self.db.add(Document(id=kind.value, uploaded_by="s1", type=kind,
                                  file_path="synthetic.pdf", verification_status=status, **TERM))
         self.db.commit()
@@ -89,13 +100,13 @@ class DocumentDeadlineTests(unittest.TestCase):
         self.assertNotIn("resume", result["document_types"])
         self.assertNotIn("waiver", result["document_types"])
         self.assertNotIn("acceptance_letter", result["document_types"])
-        self.assertIn("insurance", result["document_types"])
+        self.assertIn("internship_contract", result["document_types"])
         self.assertIn("internship_plan", result["document_types"])
         self.assertIn(result["document_type"], result["document_types"])
         self.assertIn("acceptance_letter", self.client.get(URL + "/coordinator").json()["document_types"])
         self.assertEqual(self.client.get(URL + "/coordinator", params={"student_id": "s2"}).status_code, 404)
         self.assertEqual(self.save(student_id="s1").status_code, 409)
-        self.assertEqual(self.save(student_id="s1", document_type="insurance").status_code, 200)
+        self.assertEqual(self.save(student_id="s1", document_type="internship_contract").status_code, 200)
 
     def test_deadlines_remind_without_deployment_and_pause_during_review(self):
         self.assertEqual(self.save().status_code, 200)

@@ -17,7 +17,7 @@ const studentDocumentType = (type: string) => type === 'orientation' ? 'Orientat
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'insurance', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
@@ -55,7 +55,8 @@ export function StudentDocuments({ email }: { email: string }) {
   const [file, setFile] = useState<File | null>(null), [localPreview, setLocalPreview] = useState(false)
   const pendingFile = pending.data?.[type]
   const typeQueued = queued.some(item => item.type === type)
-  const fileTypeBlocked = Boolean(pendingFile || typeQueued)
+  const contractFileInvalid = type === 'internship_contract' && !!file && !/\.pdf$/i.test(file.name)
+  const fileTypeBlocked = Boolean(pendingFile || typeQueued || contractFileInvalid)
   const queuedBlocked = queued.some(item => Boolean(pending.data?.[item.type]))
   const input = useRef<HTMLInputElement>(null), typeLocked = useRef(params.has('type'))
   const [preview, setPreview] = useState<Pick<StudentDocument, 'id' | 'type' | 'original_filename'> | null>(null), [showHidden, setShowHidden] = useState(false)
@@ -194,15 +195,16 @@ export function StudentDocuments({ email }: { email: string }) {
       {pendingFile && <div className="sw-notice" role="status"><strong>{pendingFile.filename || studentDocumentType(type)}</strong><p>Your document is awaiting review. You can upload a new copy if it’s returned.</p><button type="button" onClick={() => setPreview({ id: pendingFile.id, original_filename: pendingFile.filename || undefined, type })}>View submitted document</button> <button type="button" onClick={pending.refresh}>Refresh status</button></div>}
       {pending.error && <div><p role="status">Could not check pending uploads. AIMS will check when you submit.</p><button type="button" onClick={pending.refresh}>Refresh status</button></div>}
       {file && typeQueued && <p role="status">You already added this document type. Choose a different type or remove the queued file.</p>}
-      <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept=".pdf,.jpg,.jpeg,.png" disabled={action.busy || Boolean(pendingFile)} onChange={e => void choose(e.target.files?.[0])} />
-      <p className="student-upload-hint">PDF, JPG or PNG · Up to 10 MB</p>
+      <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept={type === 'internship_contract' ? '.pdf' : '.pdf,.jpg,.jpeg,.png'} disabled={action.busy || Boolean(pendingFile)} onChange={e => void choose(e.target.files?.[0])} />
+      <p className="student-upload-hint">{type === 'internship_contract' ? 'Signed PDF' : 'PDF, JPG or PNG'} · Up to 10 MB</p>
+      {contractFileInvalid && <p role="alert">Choose a signed PDF for the Internship Contract.</p>}
       {file && <div className="student-upload-file"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB</span><div className="sw-actions"><button type="button" disabled={action.busy} onClick={() => setLocalPreview(true)}>View</button><button type="button" disabled={action.busy || Boolean(pendingFile)} onClick={() => input.current?.click()}>Change</button></div></div>}
       {identifying && <p role="status">Checking document type…</p>}{!identifying && suggestion && <p role="status" className="student-upload-hint">{suggestion}</p>}
       {queued.length > 0 && <ul aria-label="Documents ready to upload">{queued.map((item, index) => <li key={index}>
         {item.file.name} · {studentDocumentType(item.type)}{pending.data?.[item.type] && ' · Awaiting review'} <button type="button" disabled={action.busy} onClick={() => setQueued(current => current.filter((_, position) => index !== position))}>Remove</button>
       </li>)}</ul>}
       {report.length > 0 && <ul aria-label="Upload results">{report.map((item, index) => <li key={index}>{item.name} · {item.status}</li>)}</ul>}
-      <button type="button" className="outline-button" disabled={action.busy || identifying || Boolean(pendingFile) || (!!file && (!canUpload(type) || typeQueued))} onClick={() => { if (file) addAnother(); input.current?.click() }}>Upload another document</button>
+      <button type="button" className="outline-button" disabled={action.busy || identifying || Boolean(pendingFile) || (!!file && (!canUpload(type) || fileTypeBlocked))} onClick={() => { if (file) addAnother(); input.current?.click() }}>Upload another document</button>
       <button className="primary-button" disabled={action.busy || identifying || pending.loading || queuedBlocked || (!!file && fileTypeBlocked) || (!file && !queued.length)}>{action.retrying ? 'Uploading…' : 'Upload document'}</button>
       {!file && !queued.length && <p className="student-form-reason">Choose a file to upload.</p>}
     </form><details className="student-upload-help"><summary>Document review & replacements</summary><p><strong>Pending review:</strong> wait for your coordinator.</p><p><strong>Current approved:</strong> the active file for this requirement.</p><p><strong>Pending replacement:</strong> your approved file stays active.</p><p><strong>Rejected:</strong> read the feedback and upload a corrected copy.</p><p>Submitted applications keep their original attachments.</p><p>Text checks do not authenticate signatures.</p></details></FormDialog>}

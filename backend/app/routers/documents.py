@@ -272,6 +272,7 @@ def _coordinator_documents(
     )
 
     if pending_only:
+        query = query.filter(Document.type != DocumentType.INSURANCE)
         query = query.filter(or_(Document.verification_status == 'pending', and_(
             Document.type == DocumentType.ENDORSEMENT_LETTER, Document.verification_status == 'verified',
             or_(Document.reviewed_by.is_(None), Document.reviewed_at.is_(None)))))
@@ -369,7 +370,7 @@ async def identify_document_type(
                         pass  # The user can still choose a type manually.
             detected = result['detected_type']
             supported = {'resume', 'application_letter', 'orientation', 'waiver', 'medical_certificate',
-                         'internship_plan', 'insurance', 'endorsement_letter',
+                         'internship_plan', 'endorsement_letter',
                          'acceptance_letter', 'certificate_of_completion', 'internship_contract'}
             if detected in supported:
                 return {'status': 'suggested', 'suggested_type': detected,
@@ -393,7 +394,9 @@ def pending_uploads(db: Session = Depends(get_db), current_user: User = Depends(
         raise HTTPException(403, "Student access required")
     year, semester = get_current_academic_term(db)
     items = {}
-    for document in awaiting_review(db, current_user.id, year, semester).order_by(
+    for document in awaiting_review(db, current_user.id, year, semester).filter(
+        Document.type != DocumentType.INSURANCE,
+    ).order_by(
         Document.created_at.desc(), Document.id.desc(),
     ):
         items.setdefault(document.type.value, {"id": document.id, "filename": document.original_filename})
@@ -480,6 +483,8 @@ async def get_review_queue(
         db.query(Document)
         .filter(Document.verification_status == status)
     )
+    if status == 'pending':
+        query = query.filter(Document.type != DocumentType.INSURANCE)
 
     if role == "coordinator":
         academic_year, semester = get_current_academic_term()

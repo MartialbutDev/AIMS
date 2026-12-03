@@ -77,7 +77,9 @@ export interface OnboardingSubmission { id: string; document_kind?: string; orig
 export interface Onboarding { onboarding_required?: boolean; eligible: boolean; onboarding_approved?: boolean; development_onboarding_bypass?: boolean; next_step: string; orientation: OnboardingSubmission | null; cor: OnboardingSubmission | null; coordinator_assignment: { status: string; coordinator_name?: string } }
 export interface Eligibility { allowed: boolean; reason: string | null; academic_year: string; semester: string }
 export interface ChecklistItem { document_type: string; label: string; required: boolean; document_id?: string; status: string }
-export interface Deployment { id: string; application_id: string; company_id: string; company_name?: string; academic_year: string; semester: string; status: string; confirmed_at?: string; deployment_date?: string; attendance_available?: boolean; reporting_instructions?: string | null; checklist?: { items: ChecklistItem[]; ready_for_deployment: boolean; documents_ready?: boolean; acceptance_letter_status?: AcceptanceLetterState['status'] | null } }
+import type { PublishedForm } from './documentTemplateService'
+
+export interface Deployment { contract_template?: PublishedForm | null; id: string; application_id: string; company_id: string; company_name?: string; academic_year: string; semester: string; status: string; confirmed_at?: string; deployment_date?: string; attendance_available?: boolean; reporting_instructions?: string | null; checklist?: { items: ChecklistItem[]; ready_for_deployment: boolean; documents_ready?: boolean; acceptance_letter_status?: AcceptanceLetterState['status'] | null } }
 export interface Dtr extends AttendanceReviewFields { id: string; date: string; time_in: string; time_out: string | null; status: string; total_hours?: number; hours?: number; hours_rendered?: number; tasks_completed?: string; notes?: string; feedback?: string; latitude?: number | null; longitude?: number | null; location_address?: string | null }
 export interface TodayAttendanceSchedule {
   date: string

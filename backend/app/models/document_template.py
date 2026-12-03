@@ -1,6 +1,6 @@
 """Coordinator-owned form libraries and immutable published revisions."""
 import uuid
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, false
 from app.core.database import Base
 
 TEMPLATE_TABLES = {'document_template_series', 'document_template_revisions'}
@@ -12,11 +12,24 @@ class DocumentTemplateSeries(Base):
     coordinator_id = Column(String(36), ForeignKey('users.id'), nullable=False, index=True)
     academic_year = Column(String(9), nullable=False)
     semester = Column(String(1), nullable=False)
-    # Updated only while holding the publisher's database row lock.
+    is_official_contract = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Updated while holding the series row lock.
     current_revision_id = Column(String(36), nullable=True)
     withdrawn_at = Column(DateTime, nullable=True)
     withdrawal_reason = Column(String(500), nullable=True)
     created_at = Column(DateTime, nullable=False)
+
+
+class CoordinatorContractDefault(Base):
+    __tablename__ = 'coordinator_contract_defaults'
+    coordinator_id = Column(String(36), ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    series_id = Column(String(36), ForeignKey('document_template_series.id'), nullable=False)
+
+
+class PlacementContractTemplate(Base):
+    __tablename__ = 'placement_contract_templates'
+    deployment_id = Column(String(36), ForeignKey('internship_deployments.id', ondelete='CASCADE'), primary_key=True)
+    series_id = Column(String(36), ForeignKey('document_template_series.id'), nullable=False)
 
 
 class DocumentTemplateRevision(Base):

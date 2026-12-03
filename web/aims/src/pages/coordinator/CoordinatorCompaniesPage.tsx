@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icons'
+import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { apiRequest, apiRequestFile } from '../../services/apiClient'
 import { FacultyLettersPage } from '../shared/FacultyLettersPage'
 import { ApplicationsPage } from './ApplicationsPage'
@@ -114,7 +115,7 @@ function CompanyOverview() {
   return <>
     <header className="co-company-heading co-company-title-row">
       <h1>Applications &amp; Companies</h1>
-      <Link className="co-company-button" to={reviewsPath}>Review records</Link>
+      <Link className="co-company-button" to={reviewsPath}>Review records<ActivityBadges compact categories={['applications', 'acceptance_letters']} /></Link>
     </header>
     <section className="co-company-panel" aria-labelledby="co-chosen-companies">
       <div className="co-company-heading">
@@ -334,7 +335,7 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
             <button type="button" disabled={busy} onClick={() => setLetterSelection([])}>Clear selection</button>
           </>}
           <Message error={letters.error} loading={!letters.data} refresh={() => void letters.refresh()} />
-          {(letters.data?.length || 0) > 1 && <label>Choose a letter to track
+          {(letters.data?.length || 0) > 1 && <label>Choose a letter
             <select value={trackedLetter} onChange={event => setTrackedId(event.target.value)}>
               {!letters.data?.some(letter => letter.id === trackedLetter) && <option value={trackedLetter}>Opened letter</option>}
               {letters.data?.map(letter => <option key={letter.id} value={letter.id}>
@@ -356,6 +357,8 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
           <div className="co-company-heading"><h2>Assigned students</h2>
             <Link className="co-company-button" to={reviewsPath + '&company=' + encodeURIComponent(id)}>Review applications</Link>
           </div>
+          <ActivityViewed categories={['applications']} recordIds={data.items.map(student => student.id)}
+            ready={!loadError} revision={data.items.map(student => student.status).join(',')} />
           {data.items.length ? <div className="co-company-students" tabIndex={0} aria-label="Assigned student applications">
             {data.items.map(student => <article key={student.id} className="co-company-student">
               <div>
@@ -377,6 +380,10 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
               </div>
               <div className="co-company-row-actions">
                 <span className={'co-review-status co-review-status--' + student.status}>{student.status}</span>
+                {student.status === 'accepted' && <Link className="co-company-button"
+                  to={home + '?' + new URLSearchParams({ view: 'reviews', company: id, application: student.id })}>
+                  Acceptance Letter <ActivityBadges compact categories={['acceptance_letters']} recordIds={[student.id]} />
+                </Link>}
                 {student.letter?.generated_at && <button type="button" disabled={busy} onClick={() => setSelectedId(student.id)}>Open letter status</button>}
                 {student.can_remove && <button type="button" className="co-company-remove" disabled={busy} onClick={() => { setRemoval(student); setReason(''); setError(''); setMessage('') }}>Remove</button>}
               </div>

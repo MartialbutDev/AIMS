@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiRequest, apiRequestBlob } from '../../services/apiClient'
 import './faculty-letters.css'
 
@@ -10,11 +10,15 @@ type Props = {
   busy: boolean
   onClose: () => void
   onConfirm?: () => void
+  confirmLabel?: string
+  confirmError?: string
 }
 
 type TextCheck = { status: 'matched' | 'inconclusive' | 'possible_mismatch'; issues?: string[] }
 
-export function SignedPdfPreview({ signedPath, version, company, students, busy, onClose, onConfirm }: Props) {
+export function SignedPdfPreview({ signedPath, version, company, students, busy, onClose, onConfirm,
+  confirmLabel = 'Confirm signed PDF', confirmError }: Props) {
+  const heading = useRef<HTMLHeadingElement>(null)
   const [file, setFile] = useState('')
   const [error, setError] = useState('')
   const [checked, setChecked] = useState(false)
@@ -42,6 +46,8 @@ export function SignedPdfPreview({ signedPath, version, company, students, busy,
     }
   }, [signedPath, version, attempt])
 
+  useEffect(() => { heading.current?.focus() }, [])
+
   function retry() {
     setError('')
     setTextCheck(null)
@@ -50,8 +56,8 @@ export function SignedPdfPreview({ signedPath, version, company, students, busy,
 
   return <section className="signed-pdf-review" aria-label="Signed PDF preview">
     <header className="faculty-actions">
-      <h3>Review signed PDF</h3>
-      <button className="outline-button" type="button" onClick={onClose}>Close preview</button>
+      <h3 ref={heading} tabIndex={-1}>Review signed PDF</h3>
+      <button className="outline-button" type="button" disabled={busy} onClick={onClose}>Close preview</button>
     </header>
     {!textCheck && <p role="status">Checking the PDF text…</p>}
     {textCheck?.status === 'possible_mismatch' && <div className="signed-pdf-review__warning" role="status">
@@ -85,7 +91,8 @@ export function SignedPdfPreview({ signedPath, version, company, students, busy,
       <label><input type="checkbox" checked={checked} disabled={busy} onChange={event => setChecked(event.target.checked)} />
         I checked the company, student details, and handwritten signatures on this copy.
       </label>
-      <button className="primary-button" type="button" disabled={!checked || busy} onClick={onConfirm}>Confirm signed PDF</button>
+      {confirmError && <p className="faculty-alert" role="alert">{confirmError}</p>}
+      <button className="primary-button" type="button" disabled={!checked || busy} onClick={onConfirm}>{confirmLabel}</button>
     </div>}
   </section>
 }

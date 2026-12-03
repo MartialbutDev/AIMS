@@ -42,7 +42,6 @@ REQUIRED_DOCUMENT_TYPES = (
     DocumentType.WAIVER,
     DocumentType.MEDICAL_CERTIFICATE,
     DocumentType.INTERNSHIP_PLAN,
-    DocumentType.INSURANCE,
     DocumentType.ENDORSEMENT_LETTER,
     DocumentType.ACCEPTANCE_LETTER,
     DocumentType.CERTIFICATE_OF_COMPLETION,

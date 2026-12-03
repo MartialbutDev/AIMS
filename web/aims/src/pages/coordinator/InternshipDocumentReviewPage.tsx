@@ -67,6 +67,7 @@ function statusName(status: string): string {
 }
 
 function canReview(document: CoordinatorInternshipDocument) {
+  if (document.type === 'insurance') return false
   return document.verification_status === 'pending' || (document.type === 'endorsement_letter' &&
     document.verification_status === 'verified' && !(document.reviewed_by && document.reviewed_at))
 }
@@ -363,8 +364,6 @@ export function InternshipDocumentReviewPage() {
                   <option value="Your coordinator found that {required signature} is missing. Ask the signer to sign the document, then upload the complete copy.">Missing signature</option>
                   {['endorsement_letter', 'acceptance_letter'].includes(reviewDocument.type) &&
                     <option value="This letter is for a different company. Upload the letter for the company in your application.">Wrong company</option>}
-                  {reviewDocument.type === 'insurance' &&
-                    <option value="Your insurance does not cover the required internship dates. Upload proof of coverage for {required dates}.">Insurance dates do not cover the internship</option>}
                   {['requirements', 'document'].includes(reviewDocument.type) &&
                     <option value="This file doesn’t match the requested requirement. Upload {required document} and check your coordinator’s review note.">Wrong supporting document</option>}
                 </select>

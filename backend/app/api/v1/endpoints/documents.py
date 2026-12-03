@@ -81,7 +81,6 @@ VALID_TYPES = {
     "medical_certificate",
     "internship_plan",
     "internship_contract",
-    "insurance",
     "endorsement_letter",
     "acceptance_letter",
     "certificate_of_completion",

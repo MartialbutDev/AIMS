@@ -8,6 +8,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "../../../src/context/ThemeContext";
+import { documentTemplateService } from "../../../src/services/documentTemplate.service";
 import { deploymentService } from "../../../src/services/deployment.service";
 import type { InternshipDeployment } from "../../../src/services/deployment.service";
 
@@ -30,6 +31,9 @@ export default function PreDeploymentScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const [contractBusy, setContractBusy] = useState(false);
+  const [contractError, setContractError] = useState("");
+  const contractDownload = useRef(false);
   const requestRef = useRef(0);
   const focusedRef = useRef(false);
 
@@ -66,6 +70,21 @@ export default function PreDeploymentScreen() {
   const verified = requiredItems.filter(item => item.status === "verified").length;
   const nextDocument = items.find(item => item.required && (item.status === "missing" || item.status === "rejected"));
   const canUpload = deployment?.status === "PRE_DEPLOYMENT";
+  const contractTemplate = deployment?.contract_template;
+  async function downloadContract() {
+    if (!contractTemplate || contractDownload.current) return;
+    contractDownload.current = true;
+    setContractBusy(true);
+    setContractError("");
+    try {
+      await documentTemplateService.download(contractTemplate);
+    } catch (error) {
+      setContractError(error instanceof Error ? error.message : "Could not download the template.");
+    } finally {
+      contractDownload.current = false;
+      setContractBusy(false);
+    }
+  }
   const acceptance = checklist?.acceptance_letter_status;
   const requiredCount = requiredItems.length + Number(Boolean(canUpload && acceptance));
   const verifiedCount = verified + Number(canUpload && acceptance === "verified");
@@ -145,6 +164,20 @@ export default function PreDeploymentScreen() {
           {deployment?.deployment_date && <View style={styles.dateRow}><Ionicons name="calendar-number-outline" size={18} color={gold} /><Text style={styles.dateText}>Confirmed start date · {displayDate(deployment.deployment_date)}</Text></View>}
           {!!deployment?.reporting_instructions && <Text style={styles.heroBody}>{deployment.reporting_instructions}</Text>}
         </View>
+
+        {canUpload && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text accessibilityRole="header" style={[styles.heading, { color: colors.textPrimary }]}>Internship Contract</Text>
+          {contractTemplate ? <>
+            <Text style={[styles.caption, { color: colors.textSecondary }]}>{contractTemplate.title} · Word · Version {contractTemplate.version}</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>1. Fill in your student details in the Word document.</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>2. Work with your coordinator and host company to confirm the placement details and prepare the Internship Plan.</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>3. Collect the required signatures and upload the signed contract as a PDF.</Text>
+            <Text selectable style={[styles.body, { color: colors.textPrimary }]}>{contractTemplate.instructions}</Text>
+            {!contractBusy ? button("Download contract template", () => void downloadContract()) : <ActivityIndicator accessibilityLabel="Downloading contract template" color={accent} />}
+            {button("Upload signed PDF", () => upload("internship_contract"))}
+            {!!contractError && <Text accessibilityRole="alert" style={[styles.body, { color: colors.error }]}>{contractError}</Text>}
+          </> : <Text style={[styles.body, { color: colors.textSecondary }]}>Your coordinator will select the official template for this placement.</Text>}
+        </View>}
 
         {deployment && <>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>

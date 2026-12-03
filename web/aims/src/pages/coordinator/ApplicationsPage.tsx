@@ -199,7 +199,9 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
     return (
       <article key={item.id} className={grouped ? 'co-review-record co-application-member' : 'co-review-record'}>
         <div className="co-review-record-main">
-          <div className="co-review-record-top"><strong>{item.student_name}</strong><Status value={item.status} /></div>
+          <div className="co-review-record-top"><strong>{item.student_name}</strong><Status value={item.status} />
+            <ActivityBadges compact categories={['acceptance_letters']} recordIds={[item.id]} />
+          </div>
           <p>{item.position}{!grouped && <> · {item.company_name || 'Company not specified'}</>}</p>
           <small>Applied {formatDate(item.applied_date)}</small>
           {showActions && <InternshipStartPanel schedule={item.start_schedule} />}
@@ -219,7 +221,7 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
           {expandedId === item.id && <div className="co-review-details"><span>Student ID: {item.student_id}</span><span>Application ID: {item.id}</span><span>Current status: {label(item.status)}</span></div>}
         </div>
         <div className="co-review-actions">
-          <button type="button" disabled={!!busy} onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}>{expandedId === item.id ? 'Less details' : 'Details'}</button>
+          <button type="button" disabled={!!busy} onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}>{expandedId === item.id ? 'Less details' : item.acceptance_letter?.status === 'pending' && grouped ? 'Review Acceptance Letter' : 'Details'}</button>
           {showActions && isPending(item.status, 'applications') && <>
             {item.status === 'pending' && <button type="button" disabled={!!busy} onClick={() => requestDecision('applications', item, 'reviewing')}>Reviewing</button>}
             <button type="button" className="co-review-approve" disabled={!!busy || !item.endorsement.ready} onClick={() => requestDecision('applications', item, 'endorsed')}>{item.endorsement.combined ? 'Record sent and forward' : 'Endorse and forward'}</button>
@@ -251,7 +253,7 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
 
       {!companyId && <div className="co-review-summary" aria-label="Review overview">
         <div className="co-review-summary-total"><small>Total awaiting review</small><strong>{totalPending}</strong><span>Across all review categories</span></div>
-        <div><small>Applications awaiting decision</small><strong>{counts.applications}</strong><span>{queue.applications.length} records loaded</span></div>
+        <div><small>Applications and Acceptance Letters to review</small><strong>{counts.applications}</strong><span>{queue.applications.length} records loaded</span></div>
         <div><small>Submitted DTRs</small><strong>{counts.dtrs}</strong><span>{queue.dtrs.length} records loaded</span></div>
         <div><small>Journals awaiting review</small><strong>{counts.journals}</strong><span>{queue.journals.length} records loaded</span></div>
       </div>}
@@ -264,7 +266,7 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
                 onClick={() => { setTab(value); setFilter('pending'); setExpandedId(null); setOpenLetterId(null) }}>
                 <Icon name={value === 'applications' ? 'briefcase' : value === 'dtrs' ? 'clock' : 'book'} />
                 <span>{TAB_LABELS[value]}</span><span className="workspace-tab-count" aria-label={`${counts[value]} awaiting review`}>{counts[value]}</span>
-                <ActivityBadges compact categories={[value === 'dtrs' ? 'attendance' : value]} />
+                <ActivityBadges compact categories={value === 'applications' ? ['applications', 'acceptance_letters'] : [value === 'dtrs' ? 'attendance' : value]} />
               </button>
             ))}
           </div>}
@@ -302,7 +304,9 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
                     <span><strong>{company}</strong><small>Letter of Intent &amp; Endorsement</small></span></span>
                   <span className="co-application-group-meta"><span className="co-application-group-count">
                     {panel.items.length} {panel.items.length === 1 ? 'student' : 'students'}
-                  </span>{pending > 0 && <small>{pending} pending</small>}<Icon name="arrow" size={17} /></span>
+                  </span>{pending > 0 && <small>{pending} pending</small>}
+                    <ActivityBadges compact categories={['acceptance_letters']} recordIds={panel.items.map(item => item.id)} />
+                    <Icon name="arrow" size={17} /></span>
                 </button>
                 {open && <div className="co-application-group-content">
                   <FacultyLettersPage embeddedLetterId={letterId} onLetterChange={() => void refresh(false)} />

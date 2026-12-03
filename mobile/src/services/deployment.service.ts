@@ -1,5 +1,6 @@
 
 import api from "./api";
+import type { OfficialForm } from "./documentTemplate.service";
 
 export type DeploymentStatus =
   | "PRE_DEPLOYMENT"
@@ -38,6 +39,7 @@ export interface InternshipDeployment {
   created_at: string;
   company_name?: string | null;
   checklist?: DeploymentChecklist | null;
+  contract_template?: OfficialForm | null;
 }
 
 function normalizeDeployment(value: unknown): unknown {

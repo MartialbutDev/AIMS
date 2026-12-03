@@ -18,6 +18,16 @@ export interface FormDraft {
 }
 const base = '/api/v1/document-templates'
 export const getFormLibrary = (signal?: AbortSignal) => apiRequest<FormLibrary>(`${base}/manage`, { signal })
+export interface ReceivedForms {
+  items: PublishedForm[];
+  default_series_id: string | null;
+  default_is_automatic: boolean;
+  can_set_default: boolean;
+}
+export const getReceivedForms = (signal?: AbortSignal) => apiRequest<ReceivedForms>(`${base}/received`, { signal })
+export const setContractDefault = (seriesId: string) => apiRequest<Pick<ReceivedForms, 'default_series_id' | 'default_is_automatic'>>(`${base}/contract-default`, {
+  method: 'PUT', body: JSON.stringify({ series_id: seriesId }),
+})
 export const getFormHistory = (id: string) => apiRequest<PublishedForm[]>(`${base}/${encodeURIComponent(id)}/history`)
 export function publishForm(draft: FormDraft, file: File, seriesId?: string) {
   const body = new FormData(); body.append('metadata', JSON.stringify(draft)); body.append('file', file)
@@ -26,7 +36,7 @@ export function publishForm(draft: FormDraft, file: File, seriesId?: string) {
 export const withdrawForm = (form: PublishedForm, reason: string) => apiRequest(`${base}/${encodeURIComponent(form.series_id)}/withdraw`, {
   method: 'POST', body: JSON.stringify({ reason, base_revision_id: form.id }),
 })
-export async function downloadForm(form: PublishedForm) {
+export async function downloadForm(form: Pick<PublishedForm, 'id' | 'original_filename'>) {
   const blob = await apiRequestBlob(`${base}/files/${encodeURIComponent(form.id)}`)
   const url = URL.createObjectURL(blob), link = document.createElement('a')
   link.href = url; link.download = form.original_filename; link.click()

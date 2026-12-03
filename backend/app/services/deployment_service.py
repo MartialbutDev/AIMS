@@ -51,9 +51,8 @@ class DeploymentService:
         DocumentType.WAIVER: "Waiver",
         DocumentType.MEDICAL_CERTIFICATE: "Medical Certificate",
         DocumentType.INTERNSHIP_PLAN: "Internship Plan",
+        DocumentType.INTERNSHIP_CONTRACT: "Internship Contract",
     }
-
-    OPTIONAL_DOCUMENTS = {DocumentType.INTERNSHIP_CONTRACT: "Internship Contract"}
 
     @staticmethod
     def application_blocker(db: Session, student_id: str, year: str, semester: str,
@@ -97,12 +96,15 @@ class DeploymentService:
     @classmethod
     def get_checklist(cls, db: Session, deployment):
         required_documents = cls.REQUIRED_DOCUMENTS
+        checklist_documents = required_documents
         if deployment.status != DeploymentStatus.PRE_DEPLOYMENT:
-            # Orientation gates new approvals only. Existing deployments and
-            # their completion reviews keep the requirements already in effect.
+            # Preserve existing deployments and keep their contracts available for review.
             required_documents = {kind: label for kind, label in required_documents.items()
-                                  if kind != DocumentType.ORIENTATION}
-        checklist_documents = required_documents | cls.OPTIONAL_DOCUMENTS
+                                  if kind not in {DocumentType.ORIENTATION, DocumentType.INTERNSHIP_CONTRACT}}
+            checklist_documents = {
+                **required_documents,
+                DocumentType.INTERNSHIP_CONTRACT: cls.REQUIRED_DOCUMENTS[DocumentType.INTERNSHIP_CONTRACT],
+            }
         documents = (
             db.query(Document)
             .filter(
@@ -210,12 +212,17 @@ class DeploymentService:
                 cleared = False
             check('direct', 'Direct placement has student acknowledgement, partnership clearance and valid coordinator assignment', cleared)
         checklist = cls.get_checklist(db, deployment)
-        orientation = next((item for item in checklist['items'] if item['document_type'] == DocumentType.ORIENTATION.value), None)
-        if orientation:
-            check('orientation', 'Orientation Certificate is verified', orientation['status'] == 'verified')
-        check('documents', 'Other required pre-deployment documents are verified', all(
-            item['status'] == 'verified' for item in checklist['items'] if item['required'] and item is not orientation
-        ))
+        named_checks = {DocumentType.ORIENTATION.value, DocumentType.INTERNSHIP_CONTRACT.value}
+        other_documents_verified = True
+        for item in checklist['items']:
+            if not item['required']:
+                continue
+            verified = item['status'] == 'verified'
+            if item['document_type'] in named_checks:
+                check(item['document_type'], f"{item['label']} is verified", verified)
+            else:
+                other_documents_verified = other_documents_verified and verified
+        check('documents', 'Other required pre-deployment documents are verified', other_documents_verified)
         check('acceptance_letter', 'Company Acceptance Letter is verified', checklist['acceptance_letter_status'] == 'verified')
         dates = [value for value in [company.moa_signed_at if company else None,
                  company.moa_effective_at if company else None] if value]

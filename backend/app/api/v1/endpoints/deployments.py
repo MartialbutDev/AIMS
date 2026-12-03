@@ -5,6 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints.document_templates import (
+    official_contract_for_deployment, official_contract_revisions, schema_ready,
+)
+from app.models.document_template import DocumentTemplateSeries, PlacementContractTemplate
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.assignment_access import (
@@ -44,6 +48,7 @@ def serialize_deployment(db: Session, deployment):
         "attendance_available": attendance_available(deployment),
         "reporting_instructions": schedule["reporting_instructions"] if schedule and schedule.get("status") == "confirmed" else None,
         "checklist": checklist,
+        "contract_template": official_contract_for_deployment(db, deployment),
     }
 
 
@@ -202,6 +207,40 @@ def return_start_date(deployment_id: str, payload: ReturnStartDateRequest,
              "deployment_id": deployment.id, "student_id": deployment.student_id}, scope=scope)
     db.commit()
     return {"message": "Start date returned to the company."}
+
+
+class SelectContractTemplateRequest(BaseModel):
+    series_id: str = Field(min_length=1, max_length=36)
+
+
+@router.put("/{deployment_id}/contract-template", dependencies=[Depends(schema_ready)])
+def select_contract_template(deployment_id: str, payload: SelectContractTemplateRequest,
+                             db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if current_user.role != UserRole.COORDINATOR:
+        raise HTTPException(403, "Coordinator access required.")
+    identity = db.query(InternshipDeployment.student_id).filter_by(id=deployment_id).first()
+    if identity is None:
+        raise HTTPException(404, "Deployment not found.")
+    db.query(User.id).filter_by(id=identity[0]).with_for_update().one()
+    deployment = db.query(InternshipDeployment).filter_by(id=deployment_id).with_for_update().one()
+    ensure_coordinator_student_access(db, current_user, deployment.student_id,
+        academic_year=deployment.academic_year, semester=deployment.semester, mode="write")
+    application = db.get(Application, deployment.application_id, populate_existing=True)
+    if (deployment.status != DeploymentStatus.PRE_DEPLOYMENT or not application
+            or application.status != ApplicationStatus.ACCEPTED):
+        raise HTTPException(409, "Select a contract template during pre-deployment after company acceptance.")
+    series = db.query(DocumentTemplateSeries).filter_by(id=payload.series_id).with_for_update().first()
+    if series is None or not official_contract_revisions(db).filter(DocumentTemplateSeries.id == series.id).first():
+        raise HTTPException(404, "Choose a current Career Center contract template.")
+    selection = db.get(PlacementContractTemplate, deployment.id)
+    if selection:
+        selection.series_id = series.id
+    else:
+        db.add(PlacementContractTemplate(deployment_id=deployment.id, series_id=series.id))
+    db.flush()
+    template = official_contract_for_deployment(db, deployment)
+    db.commit()
+    return {"contract_template": template}
 
 
 @router.post("/{deployment_id}/confirm")

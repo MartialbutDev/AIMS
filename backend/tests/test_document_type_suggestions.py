@@ -27,7 +27,7 @@ class DocumentTypeSuggestionTests(unittest.TestCase):
         self.assertNotIn('method', result)
 
     def test_clear_titles_suggest_supported_types(self):
-        for title,kind in [('CURRICULUM VITAE','resume'),('APPLICATION LETTER','application_letter'),('LETTER OF INTENT','application_letter'),('WAIVER','waiver'),('MEDICAL CERTIFICATE','medical_certificate'),('INTERNSHIP PLAN','internship_plan'),('INSURANCE POLICY','insurance'),('ENDORSEMENT LETTER','endorsement_letter'),('ACCEPTANCE LETTER','acceptance_letter'),('CERTIFICATE OF COMPLETION','certificate_of_completion')]:
+        for title,kind in [('CURRICULUM VITAE','resume'),('APPLICATION LETTER','application_letter'),('LETTER OF INTENT','application_letter'),('WAIVER','waiver'),('MEDICAL CERTIFICATE','medical_certificate'),('INTERNSHIP PLAN','internship_plan'),('ENDORSEMENT LETTER','endorsement_letter'),('ACCEPTANCE LETTER','acceptance_letter'),('CERTIFICATE OF COMPLETION','certificate_of_completion')]:
             response=self.preview(title);self.assertEqual(response.status_code,200,response.text)
             self.assertEqual(response.json()['suggested_type'],kind);self.assertEqual(response.json()['status'],'suggested')
 
@@ -41,8 +41,8 @@ class DocumentTypeSuggestionTests(unittest.TestCase):
         for header,status in [('Unknown document','uncertain'),('RESUME\nMEDICAL CERTIFICATE','ambiguous')]:
             result=self.preview(header).json();self.assertIsNone(result['suggested_type']);self.assertEqual(result['status'],status)
 
-    def test_registration_certificates_and_receipts_are_not_suggested_as_internship_types(self):
-        for header in ['CERTIFICATE OF REGISTRATION','OFFICIAL RECEIPT']:
+    def test_registration_certificates_and_retired_types_are_not_suggested_as_internship_types(self):
+        for header in ['CERTIFICATE OF REGISTRATION','OFFICIAL RECEIPT','INSURANCE POLICY']:
             result=self.preview(header).json();self.assertIsNone(result['suggested_type']);self.assertEqual(result['status'],'unsupported')
 
     def test_other_roles_cannot_invoke_student_preview(self):

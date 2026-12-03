@@ -1,5 +1,6 @@
 import { Icon } from './Icons'
 import { ActivityViewed } from './ActivityIndicators'
+import { notificationChanged } from '../hooks/useNotificationCount'
 import './letter-panel.css'
 import { useState } from 'react'
 import { acceptanceLabels, downloadAcceptanceLetter, reviewAcceptanceLetter, uploadAcceptanceLetter, type AcceptanceLetterState } from '../services/acceptanceLetterService'
@@ -23,6 +24,7 @@ export function AcceptanceLetterPanel({ id, letter, role, readOnly, refresh }: {
         setNotes('')
         setFile(null)
         refresh()
+        notificationChanged()
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save. Refresh the application before retrying.')

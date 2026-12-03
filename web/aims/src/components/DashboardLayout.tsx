@@ -78,6 +78,7 @@ const NAV_BY_ROLE = {
 
   career_center: [
     { label: 'Dashboard', slug: 'dashboard', icon: 'grid' },
+    { label: 'Contract templates', slug: 'document-templates', icon: 'file' },
     { label: 'Company access', slug: 'company-access', icon: 'building' },
     { label: 'Companies', slug: 'companies', icon: 'building' },
     { label: 'Applications', slug: 'applications', icon: 'briefcase' },
@@ -167,7 +168,7 @@ function DashboardWorkspace({
     students: 'Students',
     'historical-students': 'History',
     'direct-placements': session.role === 'career_center' ? 'Partnership review' : 'Direct placements',
-    'document-templates': 'Approved forms',
+    'document-templates': session.role === 'career_center' ? 'Contract templates' : 'Approved forms',
     companies: 'Companies',
     ...(session.role === 'coordinator' ? { applications: 'Applications & Companies' } : {}),
     'department-overview': 'Department Overview',

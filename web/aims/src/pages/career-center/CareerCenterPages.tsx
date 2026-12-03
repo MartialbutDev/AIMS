@@ -1,3 +1,4 @@
+import { DocumentTemplatesPage } from '../coordinator/DocumentTemplatesPage'
 import { CareerCompletionDirectory } from './CareerCompletionDirectory'
 import { DirectPlacementsPage } from '../shared/DirectPlacementsPage'
 
@@ -39,6 +40,9 @@ export function CareerCenterPages({
   onNavigate,
 }: CareerCenterPagesProps) {
   switch (section) {
+    case 'document-templates':
+      return <DocumentTemplatesPage officialContracts />
+
     case 'completion':
       return <CareerCompletionDirectory />
 

@@ -74,6 +74,7 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
 
   career_center: [
     'dashboard',
+    'document-templates',
     'company-access',
     'completion',
     'companies',

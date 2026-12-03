@@ -82,6 +82,20 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(result['document']['version_label'],'Rejected')
         self.assertIn('does not match',result['document']['validation_message'])
 
+    def test_insurance_upload_is_closed_and_existing_record_stays_visible(self):
+        self.doc('old-insurance', DocumentType.INSURANCE, 'pending')
+        with patch.object(document_service.OCRService, 'save_file') as save:
+            response = self.client.post('/documents/upload', data={'document_type': 'insurance'},
+                                        files={'file': ('insurance.pdf', b'fixture', 'application/pdf')})
+        self.assertEqual(response.status_code, 422, response.text)
+        save.assert_not_called()
+        self.assertEqual(self.client.get('/documents/old-insurance').status_code, 200)
+        self.assertNotIn('insurance', self.client.get('/documents/pending-uploads').json())
+        self.f.as_user('c1', UserRole.COORDINATOR)
+        queue = self.client.get('/documents/coordinator/pending')
+        self.assertEqual(queue.status_code, 200, queue.text)
+        self.assertNotIn('old-insurance', [item['id'] for item in queue.json()])
+
     def test_orientation_upload_requires_coordinator_review(self):
         result = self.upload(
             'INTERNSHIP ORIENTATION CERTIFICATE\n'
@@ -99,7 +113,7 @@ class DocumentVersionTests(unittest.TestCase):
         from fastapi import HTTPException
         self.doc('approved')
         original_count = self.db.query(Document).count()
-        for kind in DocumentService.VALIDATION_FUNCTIONS:
+        for kind in DocumentService.VALIDATION_FUNCTIONS.keys() - {'insurance'}:
             with self.subTest(kind=kind), self.assertRaises(HTTPException) as error:
                 self.upload('Internship Day: group photograph from the campus event', kind)
             self.assertEqual(error.exception.status_code, 422)
@@ -172,11 +186,6 @@ class DocumentVersionTests(unittest.TestCase):
                                          semester=SEMESTER, status=DeploymentStatus.PRE_DEPLOYMENT)
         checklist = DeploymentService.get_checklist(self.db, deployment)
         self.assertTrue(checklist['documents_ready'])
-        contract = next(item for item in checklist['items'] if item['document_type'] == 'internship_contract')
-        self.assertFalse(contract['required'])
-        self.assertEqual(contract['status'], 'missing')
-        self.doc('optional-contract', DocumentType.INTERNSHIP_CONTRACT, status='pending')
-        self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
 
     def test_revocation_blocks_fallback_and_is_audited(self):
         old=self.doc('old',DocumentType.WAIVER)

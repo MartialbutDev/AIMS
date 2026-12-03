@@ -105,12 +105,17 @@ def letter_detail(identifier: str, response: Response, db: Session = Depends(get
     row = accessible(db, actor, identifier)
     response.headers["Cache-Control"] = "private, no-store"
     forwarded = []
-    for (placement,) in db.query(Application.placement_letter).filter(Application.id.in_(row.data["application_ids"])):
+    awaiting_decision = 0
+    applications = db.query(Application.placement_letter, Application.status).filter(Application.id.in_(row.data["application_ids"]))
+    for placement, status in applications:
         if placement and placement.get("faculty_letter_id") == row.id and placement.get("sent_at"):
             forwarded.append(placement["sent_at"])
+            if status in (ApplicationStatus.ENDORSED, ApplicationStatus.INTERVIEW):
+                awaiting_decision += 1
     return {**flow.serialize(row, actor), "coordinator_id": row.coordinator_id,
             "coordinator_name": row.data["steps"][0]["name"], "students": [{"number": entry[0], "name": entry[1]} for entry in row.data["roster"]],
-            "forwarded_count": len(forwarded), "last_forwarded_at": max(forwarded, default=None)}
+            "forwarded_count": len(forwarded), "awaiting_company_decision_count": awaiting_decision,
+            "last_forwarded_at": max(forwarded, default=None)}
 
 
 @router.get("/faculty-letters/{identifier}/word")
@@ -241,8 +246,19 @@ def confirm_group_scan(identifier: str, body: SignedPdfConfirmation, db: Session
     return flow.serialize(row, actor)
 
 
+@router.post("/faculty-letters/{identifier}/signed/confirm-and-forward")
+def confirm_and_forward_group(identifier: str, body: SignedPdfConfirmation, db: Session = Depends(get_db),
+                              actor: User = Depends(faculty)):
+    return send_group(db, actor, identifier, reviewed_version=body.version)
+
+
 @router.post("/faculty-letters/{identifier}/forward")
 def forward_group(identifier: str, db: Session = Depends(get_db), actor: User = Depends(faculty)):
+    return send_group(db, actor, identifier)
+
+
+def send_group(db, actor, identifier, *, reviewed_version=None):
+    """Serialize group sends and commit the PDF review with all handoffs."""
     row = accessible(db, actor, identifier, lock=True)
     term = (row.academic_year, row.semester)
     if actor.id != row.coordinator_id or term != get_current_academic_term(db) or not has_active_dean_designation(db, actor.id, *term):
@@ -254,6 +270,8 @@ def forward_group(identifier: str, db: Session = Depends(get_db), actor: User = 
         (app.placement_letter or {}).get("faculty_letter_id") != row.id for app in apps
     ):
         raise HTTPException(409, "The application group changed. Refresh this letter.")
+    if reviewed_version is not None:
+        require_pdf_version(row.data, reviewed_version)
     remaining = [app for app in apps if not app.placement_letter.get("sent_at")]
     if not remaining:
         return {"sent": 0}
@@ -263,13 +281,24 @@ def forward_group(identifier: str, db: Session = Depends(get_db), actor: User = 
     scope = NotificationScope(db)
     if not scope.supervisors[remaining[0].company_id]:
         raise HTTPException(409, "Ask Career Center to link an active company supervisor before sending this letter.")
-    for app in remaining:
-        prepare_coordinator_forwarding(db, app, actor)
-        app.status = ApplicationStatus.ENDORSED
-        app.updated_date = app.endorsed_at
-        direct_placement_service.application_changed(db, app, actor.id)
-    notify_company_letter(db, remaining[0], scope=scope)
-    db.commit()
+    try:
+        if reviewed_version is not None:
+            review = confirm_signed_pdf(row.data, reviewed_version, actor)
+            row.data = {**row.data, "signed_pdf_review": review}
+            for app in remaining:
+                if app.placement_letter.get("signed_file") != row.data["signed_file"]:
+                    raise HTTPException(409, "The signed copy for an application changed. Refresh this letter.")
+                app.placement_letter = {**app.placement_letter, "signed_pdf_review": review}
+        for app in remaining:
+            prepare_coordinator_forwarding(db, app, actor)
+            app.status = ApplicationStatus.ENDORSED
+            app.updated_date = app.endorsed_at
+            direct_placement_service.application_changed(db, app, actor.id)
+        notify_company_letter(db, remaining[0], scope=scope)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"sent": len(remaining)}
 
 

@@ -1,5 +1,9 @@
 """Regular/direct deployment approval uses real endpoints and isolated records."""
+import io
+import json
 import sys
+import tempfile
+import zipfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -8,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_direct_placements as fixtures
-from app.api.v1.endpoints import deployments
+from app.api.v1.endpoints import deployments, document_templates
 from app.core.config import settings
 from app.models.application import Application, ApplicationStatus
 from app.models.company import Company
@@ -75,6 +79,95 @@ class DeploymentApprovalTests(unittest.TestCase):
         self.assertFalse(row['approval']['ready'])
         self.assertEqual(self.confirm(deployment).status_code, 409)
 
+    def test_official_contract_selection_and_version_updates_follow_placement_access(self):
+        self.client.app.include_router(document_templates.router, prefix='/forms')
+        self.db.add(User(id='career2', first_name='Second', last_name='Publisher',
+                        email='career2@example.invalid', hashed_password='test', role=UserRole.CAREER_CENTER))
+        self.db.commit()
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, 'w') as word:
+            word.writestr('[Content_Types].xml',
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                '</Types>')
+            word.writestr('word/document.xml',
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')
+        draft = dict(title='Official contract', document_type='internship_contract', version='1',
+                     instructions='Fill in your student details.', approval_reference='Fixture approval',
+                     acknowledge_approved=True)
+        deployment = self.regular()
+        with tempfile.TemporaryDirectory() as directory, patch.object(settings, 'ASSET_DIR', directory), \
+                patch.object(document_templates, 'get_current_academic_term', return_value=('2026-2027', '1')):
+            self.f.as_user('career', UserRole.CAREER_CENTER)
+            file = {'file': ('contract.docx', archive.getvalue())}
+            response = self.client.post('/forms', data={'metadata': json.dumps(draft)}, files=file)
+            self.assertEqual(response.status_code, 201, response.text)
+            first = response.json()
+            selection = f'/deployments/{deployment.id}/contract-template'
+            self.assertEqual(self.client.put(selection, json={'series_id': first['series_id']}).status_code, 403)
+
+            self.f.as_user('c2', UserRole.COORDINATOR)
+            self.assertEqual(self.client.put(selection, json={'series_id': first['series_id']}).status_code, 404)
+            self.f.as_user('s1', UserRole.STUDENT)
+            automatic = self.client.get('/deployments/my').json()['deployment']['contract_template']
+            self.assertEqual(automatic['id'], first['id'])
+            self.assertTrue(automatic['uses_coordinator_default'])
+            self.assertEqual(self.client.get('/forms/files/' + first['id']).status_code, 200)
+            self.assertEqual(self.client.get('/forms/received').status_code, 403)
+
+            self.f.as_user('career', UserRole.CAREER_CENTER)
+            response = self.client.post('/forms', data={'metadata': json.dumps({**draft, 'title': 'Group contract'})}, files=file)
+            self.assertEqual(response.status_code, 201, response.text)
+            second = response.json()
+
+            self.f.as_user('c1', UserRole.COORDINATOR)
+            received = self.client.get('/forms/received').json()
+            self.assertIsNone(received['default_series_id'])
+            self.assertEqual({item['id'] for item in received['items']}, {first['id'], second['id']})
+            response = self.client.put('/forms/contract-default', json={'series_id': second['series_id']})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.f.as_user('c2', UserRole.COORDINATOR)
+            self.assertIsNone(self.client.get('/forms/received').json()['default_series_id'])
+            self.f.as_user('s1', UserRole.STUDENT)
+            automatic = self.client.get('/deployments/my').json()['deployment']['contract_template']
+            self.assertEqual(automatic['id'], second['id'])
+            self.assertEqual(self.client.get('/forms/files/' + first['id']).status_code, 404)
+            self.assertEqual(self.client.get('/forms/files/' + second['id']).status_code, 200)
+
+            self.f.as_user('c1', UserRole.COORDINATOR)
+            response = self.client.put(selection, json={'series_id': first['series_id']})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['contract_template']['id'], second['id'])
+            self.assertEqual(self.confirm(deployment).status_code, 409)
+            self.f.as_user('s1', UserRole.STUDENT)
+            self.assertEqual(self.client.get('/forms/files/' + first['id']).status_code, 404)
+            self.assertEqual(self.client.get('/forms/files/' + second['id']).content, archive.getvalue())
+
+            self.f.as_user('c1', UserRole.COORDINATOR)
+            response = self.client.put('/forms/contract-default', json={'series_id': first['series_id']})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.f.as_user('s2', UserRole.STUDENT)
+            self.assertEqual(self.client.get('/forms/files/' + first['id']).status_code, 404)
+            self.f.as_user('career2', UserRole.CAREER_CENTER)
+            response = self.client.post('/forms/' + first['series_id'] + '/versions',
+                data={'metadata': json.dumps({**draft, 'version': '2', 'base_revision_id': first['id']})}, files=file)
+            self.assertEqual(response.status_code, 201, response.text)
+
+            self.f.as_user('s1', UserRole.STUDENT)
+            current = self.client.get('/deployments/my').json()['deployment']['contract_template']
+            self.assertEqual(current['version'], '2')
+            self.assertEqual(self.client.get('/forms/files/' + first['id']).status_code, 404)
+            self.assertEqual(self.client.get('/forms/files/' + current['id']).status_code, 200)
+
+            self.f.as_user('career2', UserRole.CAREER_CENTER)
+            response = self.client.post('/forms/' + current['series_id'] + '/withdraw', json={
+                'base_revision_id': current['id'], 'reason': 'Fixture withdrawn for replacement.',
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            self.f.as_user('s1', UserRole.STUDENT)
+            self.assertIsNone(self.client.get('/deployments/my').json()['deployment']['contract_template'])
+            self.assertEqual(self.client.get('/forms/files/' + current['id']).status_code, 404)
+
     def test_company_acceptance_alone_does_not_unlock_attendance(self):
         self.regular()
         with self.assertRaises(HTTPException): DeploymentService.require_active_deployment(self.db, 's1')
@@ -108,6 +201,32 @@ class DeploymentApprovalTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(self.confirm(deployment).status_code, 200)
         self.db.delete(orientation)
+        self.db.commit()
+        self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
+
+    def test_internship_contract_must_be_verified_before_deployment(self):
+        deployment = self.regular()
+        self.f.documents()
+        contract = self.db.query(Document).filter_by(type=DocumentType.INTERNSHIP_CONTRACT).one()
+        for semester, status, displayed in (('2', 'verified', 'missing'),
+                                             ('1', 'pending', 'pending'),
+                                             ('1', 'rejected', 'rejected')):
+            contract.semester = semester
+            contract.verification_status = status
+            self.db.commit()
+            approval = self.snapshot().json()['items'][0]['approval']
+            item = next(row for row in approval['checklist']['items'] if row['document_type'] == 'internship_contract')
+            self.assertTrue(item['required'])
+            self.assertEqual(item['status'], displayed)
+            result = self.confirm(deployment)
+            self.assertEqual(result.status_code, 409, result.text)
+            self.assertIn('Internship Contract is verified', result.json()['detail']['blockers'])
+            self.assertEqual(deployment.status, DeploymentStatus.PRE_DEPLOYMENT)
+
+        contract.verification_status = 'verified'
+        self.db.commit()
+        self.assertEqual(self.confirm(deployment).status_code, 200)
+        self.db.delete(contract)
         self.db.commit()
         self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
 

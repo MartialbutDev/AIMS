@@ -135,6 +135,10 @@ class ActivityIndicatorTests(unittest.TestCase):
         self.notice('letter-review', kind='application', source='acceptance_letter', application_id=app.id)
         self.notice('other-student-letter', uid='c2', kind='application', source='acceptance_letter', application_id=app.id)
         self.assertNotIn('acceptance_letters', self.summary('c2')['sections'])
+        self.assertEqual(app.status, ApplicationStatus.ACCEPTED)
+        coordinator_sections = self.summary('c1')['sections']
+        self.assertNotIn(app.id, coordinator_sections.get('applications', {}).get('pending_records', []))
+        self.assertIn(app.id, coordinator_sections['acceptance_letters']['pending_records'])
         for category, key, alert in [('acceptance_letters', app.id, 'letter-review'), ('deployment', deployment.id, 'start-review')]:
             if category == 'deployment':
                 app.start_schedule = {'status': 'proposed', 'start_date': self.f.today.isoformat()}

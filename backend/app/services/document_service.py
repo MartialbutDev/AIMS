@@ -668,11 +668,18 @@ class DocumentService:
             # --------------------------------------------
 
             doc_type_enum = cls._resolve_type(document_type)
+            if doc_type_enum == DocumentType.INSURANCE:
+                raise HTTPException(422, "AIMS no longer accepts Insurance documents.")
             type_key = doc_type_enum.value
 
             original_filename = (
                 (file.filename or "").strip() or None
             )
+
+            if doc_type_enum == DocumentType.INTERNSHIP_CONTRACT and not (
+                original_filename and original_filename.lower().endswith('.pdf')
+            ):
+                raise HTTPException(422, "Upload the signed Internship Contract as a PDF.")
 
             # Use the same student lock as idempotent submissions, including clients that omit a key.
             db.query(User.id).filter(User.id == uploaded_by).with_for_update().one()

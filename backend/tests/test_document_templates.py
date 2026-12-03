@@ -87,6 +87,16 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(response.content,self.pdf);self.assertEqual(response.headers['cache-control'],'private, no-store')
         self.assertEqual(response.headers['x-content-type-options'],'nosniff')
 
+    def test_retired_insurance_form_is_kept_for_its_coordinator(self):
+        self.assertEqual(self.publish({'document_type': 'insurance'}).status_code, 422)
+        form = self.publish().json()
+        self.db.get(Revision, form['id']).document_type = 'insurance'
+        self.db.commit()
+        self.assertEqual(self.client.get('/forms/files/' + form['id']).status_code, 200)
+        self.student()
+        self.assertEqual(self.client.get('/forms/my').json()['items'], [])
+        self.assertEqual(self.client.get('/forms/files/' + form['id']).status_code, 404)
+
     def test_unassigned_student_cannot_download_guessed_id(self):
         form=self.publish().json();self.student('s2')
         self.assertEqual(self.client.get('/forms/my').json()['assignment_status'],'unassigned')
@@ -94,11 +104,21 @@ class TemplateTests(unittest.TestCase):
 
     def test_wrong_roles_cannot_manage_publish_or_download(self):
         form=self.publish().json()
-        for role in [UserRole.ADMIN,UserRole.DEAN,UserRole.HTE_SUPERVISOR,UserRole.CAREER_CENTER]:
+        for role in [UserRole.ADMIN,UserRole.DEAN,UserRole.HTE_SUPERVISOR]:
             self.actor=SimpleNamespace(id='dean',role=role)
             self.assertEqual(self.client.get('/forms/manage').status_code,403)
             self.assertEqual(self.publish().status_code,403)
             self.assertEqual(self.client.get('/forms/files/'+form['id']).status_code,403)
+
+    def test_career_center_cannot_manage_private_forms_or_publish_pdf_contracts(self):
+        form = self.publish().json()
+        self.actor = SimpleNamespace(id='dean', role=UserRole.CAREER_CENTER)
+        self.assertEqual(self.client.get('/forms/manage').json()['items'], [])
+        self.assertEqual(self.client.get('/forms/' + form['series_id'] + '/history').status_code, 404)
+        self.assertEqual(self.client.get('/forms/files/' + form['id']).status_code, 403)
+        response = self.publish({'document_type': 'internship_contract', 'deadline': None})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('editable Word', response.json()['detail'])
 
     def test_other_coordinator_cannot_replace_withdraw_or_read_history(self):
         form=self.publish().json();self.actor=SimpleNamespace(id='c2',role=UserRole.COORDINATOR)
@@ -201,6 +221,17 @@ class TemplateTests(unittest.TestCase):
             with Operations.context(MigrationContext.configure(c)):
                 migration.upgrade();self.assertTrue(inspect(c).has_table('document_template_revisions'));migration.downgrade()
                 migration.upgrade()
+        path = BACKEND_ROOT / 'alembic/versions/ct37ab16ab89_official_contract_templates.py'
+        spec = importlib.util.spec_from_file_location('official_contract_migration_fixture', path)
+        official = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(official)
+        with self.engine.begin() as c:
+            with Operations.context(MigrationContext.configure(c)):
+                official.upgrade()
+                self.assertTrue(inspect(c).has_table('placement_contract_templates'))
+                official.downgrade()
+                self.assertFalse(inspect(c).has_table('placement_contract_templates'))
+                official.upgrade()
         form=self.publish().json();self.assertIn('id',form)
         with self.engine.begin() as c:
             with Operations.context(MigrationContext.configure(c)):

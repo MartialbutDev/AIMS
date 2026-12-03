@@ -158,7 +158,7 @@ def summary(db, actor):
             status = value(getattr(row, 'verification_status', getattr(row, 'review_status', getattr(row, 'status', ''))))
             pending = False
             if category == 'applications': pending = status in ({'endorsed','interview'} if role == 'hte_supervisor' else {'pending','reviewing'} if role in {'student','coordinator'} else set())
-            elif category == 'documents': pending = status in {'pending', 'pending_review'}
+            elif category == 'documents': pending = value(row.type) != 'insurance' and status in {'pending', 'pending_review'}
             elif category == 'onboarding': pending = status == 'pending_review'
             elif category == 'acceptance_letters': pending = role == 'coordinator' and row.acceptance_letter.get('status') == 'pending'
             elif category == 'company_requests': pending = role == 'career_center' and status in {'under_review', 'awaiting_moa'}
