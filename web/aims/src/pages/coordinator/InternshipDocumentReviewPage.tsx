@@ -55,6 +55,47 @@ function documentName(type: string): string {
   )
 }
 
+const wrongDocumentInstructions: Record<string, string> = {
+  resume: 'Upload your current résumé or CV.',
+  application_letter: 'Upload the letter you prepared to apply for an internship.',
+  orientation: 'Upload your internship orientation certificate for the current academic year.',
+  waiver: 'Upload your completed internship waiver or consent form.',
+  medical_certificate: 'Upload the complete medical certificate from your healthcare provider.',
+  internship_plan: 'Upload the plan that lists your proposed internship activities.',
+  internship_contract: 'Upload the signed internship contract for your placement.',
+  endorsement_letter: 'Upload the school-issued endorsement for this application.',
+  acceptance_letter: 'Upload the company’s letter confirming your internship acceptance.',
+  certificate_of_completion: 'Upload the certificate issued for your completed internship.',
+}
+
+const signedDocumentTypes = new Set([
+  'waiver', 'medical_certificate', 'internship_contract', 'endorsement_letter', 'acceptance_letter',
+])
+
+function rejectionReasons(type: string) {
+  const name = documentName(type)
+  const description = wrongDocumentInstructions[type] ? name : 'requested supporting document'
+  const reasons = [
+    { id: 'wrong-file', label: 'Wrong document', feedback: `This file does not match the selected document type. ${wrongDocumentInstructions[type] || 'Upload the supporting document requested by your coordinator.'}` },
+    { id: 'unreadable', label: 'Unreadable file', feedback: `Some information is unreadable. Upload a clear copy of your ${description}.` },
+    { id: 'incomplete', label: 'Missing pages or information', feedback: `Upload the complete ${description} with all pages and required information.` },
+    { id: 'student-details', label: 'Student details do not match', feedback: 'The student details do not match your AIMS account. Upload your own document or contact your coordinator if your account details need correcting.' },
+  ]
+  if (signedDocumentTypes.has(type)) reasons.push({
+    id: 'signature', label: 'Missing required signature',
+    feedback: `A required signature is missing from your ${name}. Ask the signer to sign it, then upload the complete copy.`,
+  })
+  if (type === 'orientation') reasons.push({
+    id: 'academic-year', label: 'Wrong academic year',
+    feedback: 'This certificate is for a different academic year. Upload your internship orientation certificate for the current academic year.',
+  })
+  if (['internship_plan', 'internship_contract', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'].includes(type)) reasons.push({
+    id: 'company', label: 'Wrong company',
+    feedback: `This ${name} is for a different company. Upload the copy for your internship company.`,
+  })
+  return reasons
+}
+
 function statusName(status: string): string {
   switch (status) {
     case 'verified':
@@ -91,6 +132,7 @@ export function InternshipDocumentReviewPage() {
   const [previewAttempt, setPreviewAttempt] = useState(0)
   const [reviewError, setReviewError] = useState('')
   const [notes, setNotes] = useState('')
+  const [rejectionReason, setRejectionReason] = useState('')
   const saving = useRef(false)
 
   const refresh = useCallback(async () => {
@@ -158,6 +200,7 @@ export function InternshipDocumentReviewPage() {
 
   function openReview(document: CoordinatorInternshipDocument) {
     setNotes('')
+    setRejectionReason('')
     setReviewError('')
     setPreviewError('')
     setPreview(null)
@@ -167,7 +210,7 @@ export function InternshipDocumentReviewPage() {
   async function submitDecision(action: ReviewAction) {
     if (!reviewDocument || saving.current) return
     if (action === 'revoked' ? !reviewDocument.is_current_approved : !canReview(reviewDocument)) return
-    const cleanNotes = notes.trim()
+    const cleanNotes = action === 'verified' && rejectionReason ? '' : notes.trim()
     if (action === 'rejected' && /\{required (?:signature|dates|document)\}/.test(cleanNotes)) {
       setReviewError('Fill in the details in the review note before rejecting.')
       return
@@ -197,6 +240,7 @@ export function InternshipDocumentReviewPage() {
 
   const mayDecide = !!reviewDocument && canReview(reviewDocument)
   const mayRevoke = !!reviewDocument?.is_current_approved
+  const reasons = reviewDocument && mayDecide ? rejectionReasons(reviewDocument.type) : []
 
   return (
     <main className="co-page dv-page"><ActivityViewed categories={['documents']} ready={!loading && !error} recordIds={documents.filter(item => !search || JSON.stringify(item).toLowerCase().includes(search.toLowerCase())).map(item => item.id)} />
@@ -359,13 +403,14 @@ export function InternshipDocumentReviewPage() {
                 <p>Check the student details, intended company and school-issued content against the original. Review signatures manually.</p>}
               {mayRevoke && <p>Revoking removes the current approval. Application attachments and review history are preserved.</p>}
               {mayDecide && <label>Rejection reason
-                <select value="" disabled={busy} onChange={event => { if (event.target.value) setNotes(event.target.value) }}>
+                <select value={rejectionReason} disabled={busy} onChange={event => {
+                  const reason = reasons.find(item => item.id === event.target.value)
+                  setRejectionReason(reason?.id || '')
+                  setNotes(reason?.feedback || '')
+                  setReviewError('')
+                }}>
                   <option value="">Choose a reason or write your own</option>
-                  <option value="Your coordinator found that {required signature} is missing. Ask the signer to sign the document, then upload the complete copy.">Missing signature</option>
-                  {['endorsement_letter', 'acceptance_letter'].includes(reviewDocument.type) &&
-                    <option value="This letter is for a different company. Upload the letter for the company in your application.">Wrong company</option>}
-                  {['requirements', 'document'].includes(reviewDocument.type) &&
-                    <option value="This file doesn’t match the requested requirement. Upload {required document} and check your coordinator’s review note.">Wrong supporting document</option>}
+                  {reasons.map(reason => <option key={reason.id} value={reason.id}>{reason.label}</option>)}
                 </select>
               </label>}
               <label>Review feedback

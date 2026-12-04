@@ -96,7 +96,15 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(queue.status_code, 200, queue.text)
         self.assertNotIn('old-insurance', [item['id'] for item in queue.json()])
 
+    def accept_placement(self):
+        self.f.as_user('c1', UserRole.COORDINATOR)
+        result = self.f.accepted()
+        self.f.as_user('s1', UserRole.STUDENT)
+        return result
+
+
     def test_orientation_upload_requires_coordinator_review(self):
+        self.accept_placement()
         result = self.upload(
             'INTERNSHIP ORIENTATION CERTIFICATE\n'
             'This certifies that Alex M. Rivera attended the internship orientation for AY 2026-2027.',
@@ -113,7 +121,9 @@ class DocumentVersionTests(unittest.TestCase):
         from fastapi import HTTPException
         self.doc('approved')
         original_count = self.db.query(Document).count()
-        for kind in DocumentService.VALIDATION_FUNCTIONS.keys() - {'insurance'}:
+        self.accept_placement()
+        allowed = self.client.get('/documents/upload-options').json()['types']
+        for kind in DocumentService.VALIDATION_FUNCTIONS.keys() & set(allowed):
             with self.subTest(kind=kind), self.assertRaises(HTTPException) as error:
                 self.upload('Internship Day: group photograph from the campus event', kind)
             self.assertEqual(error.exception.status_code, 422)
@@ -127,6 +137,40 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(result['status'],'pending')
         self.assertEqual(result['document']['version_status'],'pending_replacement')
         self.assertEqual(self.current().id,'approved')
+
+    def test_document_upload_stage_follows_company_acceptance(self):
+        def available():
+            response = self.client.get('/documents/upload-options')
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()['types']
+
+        def assert_blocked(kind):
+            response = self.client.post('/documents/upload', data={'document_type': kind},
+                                        files={'file': ('synthetic.pdf', b'fixture', 'application/pdf')})
+            self.assertEqual(response.status_code, 409, response.text)
+
+        self.doc('historical-plan', DocumentType.INTERNSHIP_PLAN, term='2')
+        with patch.object(document_service.OCRService, 'save_file') as save:
+            self.assertEqual(available(), ['resume', 'application_letter'])
+            for kind in (*DeploymentService.REQUIRED_DOCUMENTS, DocumentType.REQUIREMENTS):
+                assert_blocked(kind.value)
+            self.assertEqual(self.client.get('/documents/historical-plan').status_code, 200)
+            save.assert_not_called()
+
+        _, deployment = self.accept_placement()
+        self.assertIn('internship_contract', available())
+        self.assertEqual((self.db.get(Application, deployment.application_id).acceptance_letter or {}).get('status', 'missing'), 'missing')
+        with patch.object(document_service.OCRService, 'save_file') as save:
+            assert_blocked('acceptance_letter')
+            assert_blocked('certificate_of_completion')
+            save.assert_not_called()
+
+        self.f.as_user('s2', UserRole.STUDENT)
+        self.assertEqual(available(), ['resume', 'application_letter'])
+        self.f.as_user('s1', UserRole.STUDENT)
+        deployment.status = DeploymentStatus.CANCELLED
+        self.db.commit()
+        self.assertEqual(available(), ['resume', 'application_letter'])
 
     def test_pending_upload_blocks_replacement_before_file_save_and_releases_after_review(self):
         self.doc('approved')

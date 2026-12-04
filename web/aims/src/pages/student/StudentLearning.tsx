@@ -1,23 +1,31 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import './student-demo.css'
 
 const steps = [
-  ['Find a company', 'Browse partners accepting interns this term. Open a company card to check its details and available slots.'],
-  ['Prepare your documents', 'Upload your résumé in Documents and check its review status. You can also upload an application letter to attach once approved.'],
-  ['Track your application', 'Follow your Letter of Intent and the company’s decision in Applications. After acceptance, check your pre-deployment requirements and confirmed start date.'],
+  { number: 1, target: 'documents', title: 'Prepare your documents', detail: 'Upload your résumé and application letter. Open Documents to check their approval status.' },
+  { number: 2, target: 'company', title: 'Find a company and apply', detail: 'Browse companies accepting interns. Open Applications to track your Letter of Intent, the company’s decision, and pre-deployment requirements.' },
+  { number: 3, target: 'attendance', title: 'Record attendance and journals', detail: 'Once your approved start date arrives, use Attendance / DTR to record your time.' },
+  { number: 3, target: 'journals', title: 'Record attendance and journals', detail: 'Open Weekly Journals to submit your weekly report after your internship starts.' },
+  { number: 4, target: 'notifications', title: 'Check notifications', detail: 'Open an alert to see what changed and where to act.' },
+  { number: 5, target: 'profile', title: 'Update your profile', detail: 'Open Profile, then Edit profile to review and update your contact details.' },
 ] as const
 
 const guides = [
   { title: 'Get started', steps: ['Use Explore as guest on the role selection screen to browse available companies.', 'Sign in with the account your coordinator created. Change your initial password in Settings.', 'Check your dashboard for your next step.'], path: 'settings', label: 'Open Settings' },
-  { title: 'Apply to a company', steps: ['Prepare your résumé and application letter in Documents. An approved résumé is required. Attach your approved application letter if you have one.', 'Open a company accepting interns and choose View & apply.', 'Review your attachments and submit. Follow your coordinator’s Letter of Intent and the company’s decision in Applications.'], path: 'companies', label: 'Browse companies' },
-  { title: 'Upload a document', steps: ['Open Documents and select Upload document.', 'Choose the document type and file. Add another document if needed.', 'Check the review status and follow any feedback. Your approved copy stays current while a replacement is reviewed.'], path: 'documents?type=resume', label: 'Open document upload' },
+  { title: 'Apply to a company', steps: ['Upload your résumé and application letter in Documents. Wait for both to be approved before applying.', 'Open a company accepting interns and choose View & apply.', 'Review your attachments and submit. Follow your coordinator’s Letter of Intent and the company’s decision in Applications.'], path: 'companies', label: 'Browse companies' },
+  { title: 'Upload a document', steps: ['Open Documents and select Upload document.', 'Choose the document type and file, then select Upload document.', 'Check the review status and follow any feedback. Your approved copy stays current while a replacement is reviewed.'], path: 'documents?type=resume', label: 'Open document upload' },
   { title: 'Get ready for deployment', steps: ['After the company accepts you, open your pre-deployment checklist and submit any remaining requirements.', 'Your coordinator verifies the company Acceptance Letter and approves deployment. Check your confirmed start date and reporting instructions.'], path: 'pre-deployment', label: 'Open Pre-deployment' },
   { title: 'Record attendance', steps: ['Wait until your coordinator approves deployment and your confirmed start date arrives.', 'Open Attendance and capture your selfie and location to clock in.', 'Record breaks and clock out when your shift ends.'], path: 'attendance', label: 'Open Attendance' },
   { title: 'Submit a weekly journal', steps: ['Open Weekly Journals and choose New journal entry.', 'Enter the week number and attach your PDF.', 'Submit it for coordinator review.'], path: 'journals', label: 'Open Weekly Journals' },
   { title: 'Complete your internship', steps: ['Check your approved hours, journals and required documents in Completion & archive.', 'Request completion when eligible. You can submit the company-issued certificate or wait for your company to upload it.', 'Track company evaluation and confirmation, then coordinator review. Open the certificate and completed record in Completion & archive. Check USTP PRISM for your official grade.'], path: 'completion', label: 'Open Completion & archive' },
 ] as const
 
-const targets = ['companies', 'documents', 'applications'] as const
+const totalSteps = steps[steps.length - 1].number
+const targetSelectors: Partial<Record<typeof steps[number]['target'], string>> = {
+  notifications: '.aims-notification-bell',
+  profile: '[data-student-tour="profile"], .aims-account-trigger',
+}
 
 function WelcomeTour({ close }: { close: () => void }) {
   const [step, setStep] = useState(0)
@@ -25,7 +33,7 @@ function WelcomeTour({ close }: { close: () => void }) {
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const card = useRef<HTMLDivElement>(null)
-  const [title, detail] = steps[step]
+  const { number, target: targetName, title, detail } = steps[step]
   const last = step === steps.length - 1
 
   useLayoutEffect(() => {
@@ -38,9 +46,10 @@ function WelcomeTour({ close }: { close: () => void }) {
     let frame = 0
     let previous: HTMLElement | undefined
     function measure() {
-      const target = [...document.querySelectorAll<HTMLElement>(`[data-student-tour="${targets[step]}"]`)].find(element => {
+      const selector = targetSelectors[targetName] ?? `[data-student-tour="${targetName}"]`
+      const target = [...document.querySelectorAll<HTMLElement>(selector)].find(element => {
         const rect = element.getBoundingClientRect()
-        return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= window.innerWidth
+        return !element.closest('[inert]') && rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= window.innerWidth
       })
       if (target && target !== previous) {
         previous = target
@@ -73,7 +82,7 @@ function WelcomeTour({ close }: { close: () => void }) {
       window.removeEventListener('resize', queue)
       window.removeEventListener('scroll', queue, true)
     }
-  }, [step])
+  }, [targetName])
 
   return <dialog ref={dialog} className="student-spotlight" aria-labelledby="student-tour-heading"
     onCancel={event => { event.preventDefault(); close() }}>
@@ -82,7 +91,7 @@ function WelcomeTour({ close }: { close: () => void }) {
     }} /> : <div className="student-spotlight-dim" aria-hidden="true" />}
     <div ref={card} className="student-spotlight-card" style={position ?? undefined}>
       <div aria-live="polite">
-        <p className="sw-eyebrow">Step {step + 1} of {steps.length}</p>
+        <p className="sw-eyebrow">Step {number} of {totalSteps}</p>
         <h2 id="student-tour-heading">{title}</h2>
         <p>{detail}</p>
       </div>

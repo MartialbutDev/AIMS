@@ -8,6 +8,7 @@ import { NotificationCenter } from './NotificationCenter'
 import { WorkspaceSettings } from '../pages/shared/WorkspaceSettings'
 
 import { useCallback, useEffect, useState } from 'react'
+import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import '../pages/coordinator/citc-workspace.css'
@@ -106,32 +107,13 @@ function DashboardWorkspace({
 }: DashboardLayoutProps) {
   const navigate = useNavigate()
   const location = useLocation()
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const nav = useWorkspaceNavigation('(max-width: 1000px)')
+  const { drawerOpen, closeDrawer } = nav
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const changeNotificationsOpen = useCallback((value: boolean) => {
     setNotificationsOpen(value)
-    if (value) setMobileNavOpen(false)
-  }, [])
-  const [narrowViewport, setNarrowCoordinator] = useState(() => window.matchMedia('(max-width: 1000px)').matches)
-
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1000px)')
-    const update = () => setNarrowCoordinator(media.matches)
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
-
-  useEffect(() => {
-    if (!mobileNavOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileNavOpen(false)
-        document.querySelector<HTMLButtonElement>('[aria-controls="workspace-navigation"]')?.focus()
-      }
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [mobileNavOpen, session.role])
+    if (value) closeDrawer()
+  }, [closeDrawer])
 
   const routeSection = location.pathname.split('/')[2] || 'dashboard'
   const section = session.role === 'coordinator' && routeSection === 'companies' ? 'applications' : routeSection
@@ -189,22 +171,13 @@ function DashboardWorkspace({
   const activeNav = navItems.find(item => item.slug === section)?.label ?? sectionLabels[section] ?? 'Dashboard'
 
   function goTo(nextSection: string) {
-    if (nextSection === 'notifications') { setNotificationsOpen(true); setMobileNavOpen(false); return }
+    if (nextSection === 'notifications') { changeNotificationsOpen(true); return }
     navigate(
       `/${WORKSPACE_SLUGS[session.role]}/${nextSection}`,
     )
 
-    setMobileNavOpen(false)
+    closeDrawer()
   }
-
-  useEffect(() => {
-    if (!mobileNavOpen || !narrowViewport) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    document.querySelector<HTMLButtonElement>('#workspace-navigation .mobile-close')?.focus()
-    return () => { document.body.style.overflow = previous }
-  }, [mobileNavOpen, narrowViewport])
-  useEffect(() => { setNotificationsOpen(false); setMobileNavOpen(false) }, [session.accessToken])
   useEffect(() => {
     if (section === 'notifications') {
       setNotificationsOpen(true)
@@ -278,12 +251,12 @@ function DashboardWorkspace({
   }
 
   return (
-    <div className={`dashboard-app aims-campus-workspace aims-role-${session.role}${session.role === 'coordinator' ? ' coordinator-workspace' : ''}`}>
+    <div className={`dashboard-app aims-campus-workspace aims-role-${session.role}${session.role === 'coordinator' ? ' coordinator-workspace' : ''}${nav.desktopCollapsed ? ' workspace-nav-collapsed' : ''}`}>
       <aside
-        inert={narrowViewport && !mobileNavOpen ? true : undefined}
+        inert={!nav.expanded}
         id="workspace-navigation"
         className={`sidebar${
-          mobileNavOpen ? ' sidebar--open' : ''
+          drawerOpen ? ' sidebar--open' : ''
         }`}
       >
         <div className="sidebar-brand">
@@ -292,7 +265,8 @@ function DashboardWorkspace({
           <button
             type="button"
             className="mobile-close"
-            onClick={() => setMobileNavOpen(false)}
+            ref={nav.closeRef}
+            onClick={closeDrawer}
             aria-label="Close navigation"
           >
             <Icon name="close" size={20} />
@@ -371,23 +345,26 @@ function DashboardWorkspace({
         </div>
       </aside>
 
-      {mobileNavOpen && (
+      {drawerOpen && (
         <button
           type="button"
           className="sidebar-scrim"
-          onClick={() => setMobileNavOpen(false)}
+          tabIndex={-1}
+          onClick={closeDrawer}
           aria-label="Close navigation"
         />
       )}
 
-      <main className="dashboard-main" inert={narrowViewport && mobileNavOpen ? true : undefined}>
+      <main className="dashboard-main" inert={drawerOpen}>
         <header className="topbar">
           <button
             type="button"
-            className="mobile-menu"
-            onClick={() => setMobileNavOpen(true)}
-            aria-label="Open navigation"
-            aria-expanded={mobileNavOpen}
+            className="workspace-nav-toggle"
+            ref={nav.toggleRef}
+            onClick={nav.toggle}
+            aria-label={nav.label}
+            title={nav.label}
+            aria-expanded={nav.expanded}
             aria-controls="workspace-navigation"
           >
             <Icon name="menu" size={20} />
@@ -404,7 +381,7 @@ function DashboardWorkspace({
               </span>
             )}
             <NotificationCenter key={session.accessToken} session={session} open={notificationsOpen} onOpenChange={changeNotificationsOpen} onSettings={() => navigate(`/${WORKSPACE_SLUGS[session.role]}/settings`, { state: { settingsTab: 'notifications' } })} />
-            <AccountMenu session={session} onLogout={onLogout} notificationsOpen={notificationsOpen} onOpen={() => { setNotificationsOpen(false); setMobileNavOpen(false) }} />
+            <AccountMenu session={session} onLogout={onLogout} notificationsOpen={notificationsOpen} onOpen={() => changeNotificationsOpen(false)} />
           </div>
         </header>
 

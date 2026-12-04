@@ -1,4 +1,5 @@
 // src/components/dashboard/HeroCard.tsx
+import type { Ref } from 'react';
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { MotiView } from "moti";
@@ -20,6 +21,8 @@ interface HeroCardProps {
   userAvatar?: string | null;
   currentDate: string;
   notificationCount: number;
+  notificationRef?: Ref<View>;
+  profileRef?: Ref<View>;
   onNotificationPress: () => void;
   onProfilePress: () => void;
 }
@@ -31,6 +34,8 @@ export default function HeroCard({
   userAvatar,
   currentDate,
   notificationCount,
+  notificationRef,
+  profileRef,
   onNotificationPress,
   onProfilePress,
 }: HeroCardProps) {
@@ -78,6 +83,9 @@ export default function HeroCard({
 
               <View style={styles.headerActions}>
                 <TouchableOpacity
+                  ref={notificationRef}
+                  accessibilityRole="button"
+                  accessibilityLabel="Notifications"
                   style={styles.notificationButton}
                   onPress={onNotificationPress}
                   activeOpacity={0.7}
@@ -97,6 +105,9 @@ export default function HeroCard({
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  ref={profileRef}
+                  accessibilityRole="button"
+                  accessibilityLabel="Profile"
                   style={styles.avatarContainer}
                   onPress={onProfilePress}
                   activeOpacity={0.7}

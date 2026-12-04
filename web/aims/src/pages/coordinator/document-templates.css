@@ -47,7 +47,6 @@
 .forms-editor textarea,.forms-dialog textarea { resize:vertical; }
 .forms-file { padding:18px; border:1px dashed #c0b58d; border-radius:8px; background:white; }
 .forms-file input { padding:10px 0; border:0; }
-.forms-file input::file-selector-button { border:0; border-radius:5px; padding:9px 13px; margin-right:12px; background:#eeeef6; color:var(--forms-navy); cursor:pointer; }
 .forms-publish-form > .forms-primary { justify-self:start; }
 .forms-empty { display:grid; justify-items:center; text-align:center; gap:10px; padding:46px 24px; border:1px dashed #d7d7e3; border-radius:13px; color:#707083; background:white; }
 .forms-empty h3 { margin:5px 0; color:var(--forms-navy); font-size:18px; }

@@ -318,7 +318,7 @@ export function UsersPage({
 
           <button
             type="button"
-            className="outline-button add-user-button"
+            className="aims-file-trigger add-user-button"
             disabled={isUploadingUsers}
             onClick={() => csvInputRef.current?.click()}
           >

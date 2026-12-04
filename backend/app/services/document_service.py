@@ -33,6 +33,7 @@ from app.services.document_identification import inspect_upload
 from app.services.notification_service import NotificationService
 from app.services.submission_recovery import Submission
 from app.services.document_version_service import awaiting_review
+from app.services.student_document_access import require_student_upload_type
 from app.services.student_document_feedback import INSUFFICIENT_TEXT, WRONG_OWNER_DECISION, WRONG_TYPE_DECISION, student_upload_payload
 from app.core.config import settings
 from app.core.assignment_access import get_current_academic_term
@@ -684,6 +685,7 @@ class DocumentService:
             # Use the same student lock as idempotent submissions, including clients that omit a key.
             db.query(User.id).filter(User.id == uploaded_by).with_for_update().one()
             academic_year, semester = get_current_academic_term(db)
+            require_student_upload_type(db, uploaded_by, academic_year, semester, doc_type_enum)
             if awaiting_review(db, uploaded_by, academic_year, semester).filter(Document.type == doc_type_enum).first():
                 raise HTTPException(409, 'Your document is awaiting review. You can upload a new copy if it’s returned.')
 

@@ -8,18 +8,27 @@ import { useTheme } from '../context/ThemeContext'
 import { useScrollContext } from '../context/ScrollContext'
 
 const steps = [
-  ['Find a company', 'Tap Find a company under Quick Actions to browse available placements and check their remaining slots.'],
-  ['Upload Document', 'Tap Upload Document under Quick Actions to add your résumé or application letter. Check its review status in Documents.'],
-  ['Applications', 'Track your Letter of Intent and the company’s decision. After acceptance, check your pre-deployment requirements and confirmed start date.'],
+  { number: 1, target: 'documents', title: 'Prepare your documents', detail: 'Upload your résumé and application letter. Open Documents to check their approval status.' },
+  { number: 2, target: 'company', title: 'Find a company and apply', detail: 'Browse companies accepting interns. Open Applications to track your Letter of Intent, the company’s decision, and pre-deployment requirements.' },
+  { number: 3, target: 'attendance', title: 'Record attendance and journals', detail: 'Once your approved start date arrives, use Attendance / DTR to record your time.' },
+  { number: 3, target: 'journals', title: 'Record attendance and journals', detail: 'Open Weekly Journals to submit your weekly report after your internship starts.' },
+  { number: 4, target: 'notifications', title: 'Check notifications', detail: 'Open an alert to see what changed and where to act.' },
+  { number: 5, target: 'profile', title: 'Update your profile', detail: 'Open Profile, then Edit profile to review and update your contact details.' },
 ] as const
+
+const guestSteps = [
+  { number: 1, target: 'company', title: 'Find a company', detail: 'Browse available placements and check their remaining slots.' },
+  { number: 2, target: 'documents', title: 'Upload Document', detail: 'Upload Document opens after you sign in with your student account.' },
+  { number: 3, target: 'applications', title: 'Applications', detail: 'Sign in to track your own application.' },
+] as const
+
+type Target = typeof steps[number]['target'] | typeof guestSteps[number]['target']
 
 type ViewRef = RefObject<View | null>
 type TourProps = {
   scroll: RefObject<ScrollView | null>
   content: ViewRef
-  company: ViewRef
-  documents: ViewRef
-  applications: ViewRef
+  targets: Record<Target, ViewRef>
   scrollY: number
   contentHeight: number
   guest?: boolean
@@ -86,16 +95,10 @@ export function StudentAccountTour({ guest = false, guestReplay, onGuestClose, o
   return <Spotlight {...layout} guest={guest} close={close} />
 }
 
-const guestDetails = [
-  steps[0][1],
-  'Upload Document opens after you sign in with your student account.',
-  'Open Applications to find where you’ll track your placement. Sign in to view your own application.',
-] as const
-
 const HALO = 4
 const SHEET_GAP = 10
 
-function Spotlight({ scroll, content, company, documents, applications, scrollY, contentHeight, guest, close }: TourProps & { close: () => void }) {
+function Spotlight({ scroll, content, targets, scrollY, contentHeight, guest, close }: TourProps & { close: () => void }) {
   const { colors } = useTheme()
   const { setTourActive } = useScrollContext()
   const insets = useSafeAreaInsets()
@@ -105,11 +108,12 @@ function Spotlight({ scroll, content, company, documents, applications, scrollY,
   const [measurement, setMeasurement] = useState<(Box & { step: number }) | null>(null)
   const closeRef = useRef(close)
   closeRef.current = close
-  const focus = [company, documents, applications][step]
-  const [title, signedInDetail] = steps[step]
-  const detail = guest ? guestDetails[step] : signedInDetail
-  const last = step === steps.length - 1
-  const visibleBottom = area.height - cardHeight - SHEET_GAP
+  const tour = guest ? guestSteps : steps
+  const { number, target: targetName, title, detail } = tour[step]
+  const focus = targets[targetName]
+  const last = step === tour.length - 1
+  const totalSteps = tour[tour.length - 1].number
+  const visibleBottom = area.height - cardHeight - SHEET_GAP - insets.bottom
 
   useFocusEffect(useCallback(() => {
     setTourActive(true)
@@ -164,10 +168,10 @@ function Spotlight({ scroll, content, company, documents, applications, scrollY,
         {dim({ top: box.y, left: box.x + box.width, right: 0, height: box.height })}
         <View pointerEvents="none" style={[styles.ring, { left: box.x, top: box.y, width: box.width, height: box.height }]} />
       </> : dim({ top: 0, left: 0, right: 0, bottom: 0 })}
-      <View style={[styles.sheet, { maxHeight: area.height ? Math.max(132, area.height * .49) : undefined, paddingBottom: Math.max(14, insets.bottom), backgroundColor: colors.card, borderColor: colors.border }]}
+      <View style={[styles.sheet, { maxHeight: area.height ? Math.max(132, area.height * .49) : undefined, marginBottom: Math.max(10, insets.bottom), backgroundColor: colors.card, borderColor: colors.border }]}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)}>
         <ScrollView bounces={false} style={styles.instructionScroll} contentContainerStyle={styles.copy}>
-          <Text style={{ color: colors.accent, fontWeight: '700' }} accessibilityLiveRegion="polite">Step {step + 1} of {steps.length}</Text>
+          <Text style={{ color: colors.accent, fontWeight: '700' }} accessibilityLiveRegion="polite">Step {number} of {totalSteps}</Text>
           <Text accessibilityRole="header" style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
           <Text style={{ color: colors.textSecondary }}>{detail}</Text>
         </ScrollView>
@@ -191,8 +195,8 @@ function TourButton({ label, onPress, primary }: { label: string; onPress: () =>
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'flex-end' },
   dim: { position: 'absolute', backgroundColor: 'rgba(9,10,31,0.68)' },
-  ring: { position: 'absolute', borderColor: '#FFC629', borderWidth: 3, borderRadius: 16 },
-  sheet: { width: '100%', maxWidth: 560, alignSelf: 'center', borderWidth: 1, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12 },
+  ring: { position: 'absolute', borderColor: '#FFC629', borderWidth: 3, borderRadius: 20 },
+  sheet: { width: '94%', maxWidth: 560, alignSelf: 'center', borderWidth: 1, borderRadius: 24, padding: 16, gap: 12 },
   instructionScroll: { flexGrow: 0, flexShrink: 1 },
   copy: { gap: 6 },
   title: { fontSize: 21, fontWeight: '700' },

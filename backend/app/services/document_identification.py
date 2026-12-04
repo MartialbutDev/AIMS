@@ -1,6 +1,8 @@
 """Conservative header-first identification; content matching is not authenticity."""
 import re
-from app.utils.orientation_certificate import generic_certificate_heading, orientation_participation, qualified_certificate_heading
+from app.utils.orientation_certificate import (
+    ORIENTATION_EVENT, generic_certificate_heading, orientation_participation, qualified_certificate_heading,
+)
 from app.services.ocr_service import DocumentInputError, OCRService, ocr_budget
 from app.utils.untitled_documents import body_candidates
 from app.utils.official_document_evidence import OFFICIAL_TYPES, official_evidence
@@ -14,11 +16,11 @@ TITLES = {
     'medical_certificate': r'(?:MEDICAL CERTIFICATE|CERTIFICATE OF MEDICAL FITNESS|MEDICAL CLEARANCE)',
     'waiver': r'(?:WAIVER(?: AND (?:RELEASE OF LIABILITY|CONSENT))?(?: FORM)?(?: FOR OFF[- ]CAMPUS ACTIVITIES)?|PARENTAL CONSENT(?: FORM)?)',
     'internship_plan': r'(?:(?:INTERNSHIP|OJT|PRACTICUM|TRAINING) (?:TRAINING )?PLAN)',
-    'internship_contract': r'(?:INTERNSHIP(?: TRAINING)?|OJT|ON[- ]THE[- ]JOB TRAINING|PRACTICUM) (?:CONTRACT|AGREEMENT)',
+    'internship_contract': r'(?:(?:GROUP )?INTERNSHIP(?: TRAINING)?|OJT|ON[- ]THE[- ]JOB TRAINING|PRACTICUM) (?:CONTRACT|AGREEMENT)',
     'insurance': r'(?:(?:CERTIFICATE OF )?INSURANCE(?: CERTIFICATE| POLICY| COVERAGE)?|PERSONAL ACCIDENT INSURANCE)',
     'certificate_of_completion': r'(?:CERTIFICATE OF COMPLETION|INTERNSHIP COMPLETION CERTIFICATE)',
     'cor': r'(?:CERTIFICATE OF REGISTRATION|STUDENT(?:[’\']S)? ACTUAL LOAD|STUDENT ACTUAL LOAD|REGISTRATION FORM)',
-    'orientation': r'(?:(?:INTERNSHIP|OJT|PRE[- ]INTERNSHIP) ORIENTATION(?: CERTIFICATE| CERTIFICATE OF (?:ATTENDANCE|PARTICIPATION))?|CERTIFICATE OF (?:ATTENDANCE|PARTICIPATION) IN (?:THE )?(?:INTERNSHIP|OJT) ORIENTATION)',
+    'orientation': rf'(?:(?:PRE[- ])?{ORIENTATION_EVENT}(?: CERTIFICATE(?: OF (?:ATTENDANCE|PARTICIPATION|COMPLETION))?)?|CERTIFICATE OF (?:ATTENDANCE|PARTICIPATION|COMPLETION) (?:IN|FOR) (?:THE )?{ORIENTATION_EVENT})',
     'transcript': r'(?:TRANSCRIPT OF RECORDS|ACADEMIC TRANSCRIPT)',
     'unrelated_receipt': r'(?:(?:(?:OFFICIAL|SALES|SHOPPING|PAYMENT|GROCERY|RETAIL|STORE|CASH|PURCHASE) )?RECEIPT|(?:(?:SALES|TAX|RETAIL) )?INVOICE)',
 }
@@ -35,7 +37,8 @@ TITLE_ALIASES = {
     'medical_certificate': ('MEDICAL CERTIFICATE', 'MEDICAL CLEARANCE'),
     'waiver': ('WAIVER', 'WAIVER FORM', 'PARENTAL CONSENT'),
     'internship_plan': ('INTERNSHIP PLAN', 'OJT PLAN', 'INTERNSHIP TRAINING PLAN'),
-    'internship_contract': ('INTERNSHIP CONTRACT', 'INTERNSHIP AGREEMENT', 'INTERNSHIP TRAINING AGREEMENT', 'OJT CONTRACT'),
+    'internship_contract': ('INTERNSHIP CONTRACT', 'GROUP INTERNSHIP CONTRACT', 'INTERNSHIP AGREEMENT',
+                            'INTERNSHIP TRAINING CONTRACT', 'INTERNSHIP TRAINING AGREEMENT', 'OJT CONTRACT'),
     'insurance': ('CERTIFICATE OF INSURANCE', 'INSURANCE CERTIFICATE', 'INSURANCE POLICY'),
     'certificate_of_completion': ('CERTIFICATE OF COMPLETION', 'INTERNSHIP COMPLETION CERTIFICATE'),
     'orientation': ('OJT ORIENTATION CERTIFICATE', 'INTERNSHIP ORIENTATION CERTIFICATE'),
@@ -95,13 +98,20 @@ def confirm_orientation_context(identification: dict, header: str, content: str)
     """A generic certificate needs orientation event context, never title alone."""
     if (identification.get('expected_type') != 'orientation'
         or identification.get('status') != 'uncertain'
-        or not qualified_certificate_heading(header)):
+        or not orientation_participation(header + '\n' + content)):
         return identification
-    if not orientation_participation(header + '\n' + content):
-        return identification
+    method = 'header_first_with_content_confirmation'
+    if not qualified_certificate_heading(header):
+        # The cropped scan can miss part of the title recovered by full-page OCR.
+        if not qualified_certificate_heading(content):
+            return identification
+        candidates = set(identify_header(content, 'orientation')['candidates'])
+        if candidates - {'orientation', 'certificate_of_completion'}:
+            return identification
+        method = 'full_text_certificate_with_content_confirmation'
     return {**identification, 'status': 'matched', 'detected_type': 'orientation',
-            'candidates': ['orientation'], 'method': 'header_first_with_content_confirmation',
-            'message': 'Certificate header identified; Internship orientation confirmed in the body. Institution and registered student name must also match.',
+            'candidates': ['orientation'], 'method': method,
+            'message': 'Certificate wording and internship orientation found. Coordinator review is required.',
             'content_confirmation': 'orientation_event'}
 
 

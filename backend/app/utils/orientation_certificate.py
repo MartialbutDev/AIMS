@@ -2,6 +2,10 @@
 import re
 
 
+PLACEMENT = r"(?:INTERNSHIP|O\.?J\.?T|PRACTICUM|ON[ -]THE[ -]JOB[ -]TRAINING)"
+ORIENTATION_EVENT = rf"(?:{PLACEMENT}[ :–—-]+ORIENTATION|ORIENTATION(?: (?:PROGRAM|SESSION))? (?:FOR|ON) (?:THE )?{PLACEMENT})"
+
+
 def _certificate_heading(text, include_generic):
     lines = [re.sub(r"[^A-Z0-9]", "", line.upper())
              for line in (text or "")[:2400].splitlines() if line.strip()]
@@ -24,11 +28,11 @@ def qualified_certificate_heading(text):
 def orientation_participation(text):
     normalized = re.sub(r"\s+", " ", text or "").upper()
     event = re.search(
-        r"\b(?:OJT|ON[ -]THE[ -]JOB[ -]TRAINING|INTERNSHIP)\s+ORIENTATION\b",
+        rf"\b{ORIENTATION_EVENT}\b",
         normalized,
     )
     participation = re.search(
-        r"\b(?:PARTICIPATION|PARTICIPATED|ATTENDANCE|ATTENDED|COMPLETION|COMPLETED)\b",
+        r"\b(?:PARTICIPATION|PARTICIPATED|ATTENDANCE|ATTENDED|COMPLETION|COMPLETED|TOOK PART)\b",
         normalized,
     )
     compact = re.sub(r"[^A-Z0-9]", "", normalized)

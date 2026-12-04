@@ -12,7 +12,7 @@ const roleIcons: Record<UserRole, 'users' | 'briefcase' | 'chart' | 'settings'> 
 
 export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
   return (
-    <main className="citc-auth">
+    <main className="citc-auth citc-role-selector">
       <AuthIdentity />
       <section className="citc-workspace" aria-labelledby="workspace-heading">
         <header className="citc-workspace-top"><span>CITC INTERNSHIP PORTAL</span><span className="citc-access-label"><span />Authorized access</span></header>

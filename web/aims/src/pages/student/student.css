@@ -791,9 +791,11 @@
 .sw-skip:focus {
   top:8px;
 }
-.sw-menu-toggle,.sw-mobile-close {
-  display:none;
-}
+.sw-mobile-close { display:none; }
+.sw-workspace.workspace-nav-collapsed .sw-sidebar { display:none; }
+.sw-workspace.workspace-nav-collapsed .sw-main { margin-left:0; }
+.sw-workspace.workspace-nav-collapsed .student-tour-applications { display:inline-flex; }
+.sw-topbar>div:first-of-type { margin-right:auto; }
 .sw-access h1 {
   font-size:35px;
 }
@@ -899,7 +901,7 @@
   .sw-main {
     margin-left:0;
   }
-  .sw-menu-toggle,.sw-mobile-close {
+  .sw-mobile-close {
     display:grid;
     place-items:center;
     background:transparent;
@@ -920,15 +922,9 @@
     width:100%;
     height:100%;
   }
-  .sw-menu-toggle {
-    color:#0b0b2f;
-  }
   .sw-topbar {
     height:72px;
     padding:12px 20px;
-  }
-  .sw-topbar>div:first-of-type {
-    margin-right:auto;
   }
   .sw-skip {
     left:10px;

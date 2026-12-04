@@ -231,6 +231,11 @@ export default function DashboardScreen({ guest }: { guest?: {
   const tourCompany = useRef<View>(null);
   const tourDocuments = useRef<View>(null);
   const tourApplications = useRef<View>(null);
+  const tourAttendance = useRef<View>(null);
+  const tourJournals = useRef<View>(null);
+  const tourNotifications = useRef<View>(null);
+  const tourProfile = useRef<View>(null);
+  const tourActions = { company: tourCompany, documents: tourDocuments, attendance: tourAttendance, journals: tourJournals };
   const lastScrollY = useRef(0);
   const requestIdRef = useRef(0);
   const mountedRef = useRef(false);
@@ -752,6 +757,8 @@ export default function DashboardScreen({ guest }: { guest?: {
           notificationCount={
             notificationCount
           }
+          notificationRef={tourNotifications}
+          profileRef={tourProfile}
           onNotificationPress={() =>
             navigateTo(
               "/(student)/notifications"
@@ -862,7 +869,7 @@ export default function DashboardScreen({ guest }: { guest?: {
         {/* ============================================= */}
 
         <View style={styles.section}>
-          <StudentQuickActions guest={Boolean(guest)} companyRef={tourCompany} documentsRef={tourDocuments} onAction={key => navigateTo({
+          <StudentQuickActions guest={Boolean(guest)} anchors={tourActions} onAction={key => navigateTo({
             company: "/(student)/applications/new",
             documents: "/(student)/documents/upload",
             attendance: "/(student)/dtr/new",
@@ -886,8 +893,8 @@ export default function DashboardScreen({ guest }: { guest?: {
         </View>
         </View>
       </ScrollView>
-      <StudentAccountTour scroll={tourScroll} content={tourContent} company={tourCompany} documents={tourDocuments}
-        applications={tourApplications} scrollY={lastScrollY.current} contentHeight={tourContentHeight} guest={Boolean(guest)} guestReplay={guest?.replayTour}
+      <StudentAccountTour scroll={tourScroll} content={tourContent}
+        targets={{ ...tourActions, applications: tourApplications, notifications: tourNotifications, profile: tourProfile }} scrollY={lastScrollY.current} contentHeight={tourContentHeight} guest={Boolean(guest)} guestReplay={guest?.replayTour}
         onGuestClose={guest?.onTourClosed} onClose={() => setScrollValue(0)} />
     </View>
   );

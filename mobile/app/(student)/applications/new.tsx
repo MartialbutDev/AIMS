@@ -52,6 +52,10 @@ function isApprovedAttachment(doc: Document, type: AttachmentType) {
   return doc.type === type && doc.is_current_approved && doc.verification_status === "verified";
 }
 
+function attachmentName(doc: Document, type: AttachmentType) {
+  return doc.original_filename || doc.description || (type === "resume" ? "Approved résumé" : "Approved application letter");
+}
+
 const intakeLabel = (intake?: Company['intake']) => ({
   accepting: 'Accepting interns', closed: 'Not accepting interns', full: 'Capacity reached',
   moa_expired: 'Applications paused — MOA renewal required',
@@ -82,6 +86,7 @@ const toArray = <T,>(payload: any): T[] => {
 
 export default function NewApplicationScreen() {
   const { colors, isDark } = useTheme();
+  const requiredColor = isDark ? colors.error : "#B91C1C";
   const { companyRequests, requestId } = useLocalSearchParams<{ companyRequests?: string; requestId?: string }>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -116,9 +121,13 @@ export default function NewApplicationScreen() {
 
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
-  const [selectedResume, setSelectedResume] = useState<Document | null>(null);
-  const [selectedLetter, setSelectedLetter] = useState<Document | null>(null);
+  const [chosenResume, setSelectedResume] = useState<Document | null>(null);
+  const [chosenLetter, setSelectedLetter] = useState<Document | null>(null);
   const [documentsUnavailable, setDocumentsUnavailable] = useState(false);
+  const approvedResumes = documents.filter(doc => isApprovedAttachment(doc, "resume"));
+  const approvedLetters = documents.filter(doc => isApprovedAttachment(doc, "application_letter"));
+  const selectedResume = chosenResume ?? (approvedResumes.length === 1 ? approvedResumes[0] : null);
+  const selectedLetter = chosenLetter ?? (approvedLetters.length === 1 ? approvedLetters[0] : null);
 
   // -------- fetch --------
 
@@ -203,68 +212,53 @@ export default function NewApplicationScreen() {
     const label = isResume ? "Résumé / CV" : "Application Letter";
     const selected = isResume ? selectedResume : selectedLetter;
     const setSelected = isResume ? setSelectedResume : setSelectedLetter;
-    const approved = documents.filter(doc => isApprovedAttachment(doc, type));
+    const approved = isResume ? approvedResumes : approvedLetters;
     const pending = documents.some(doc => doc.type === type && doc.verification_status === "pending");
     const rejected = documents.some(doc => doc.type === type && doc.verification_status === "rejected");
     const expanded = expandedDocument === type;
-    const status = selected ? "Attached" : approved.length ? "Approved file available" : pending ? "Pending review" : rejected ? "Rejected" : "No approved file";
-    const attachment = selected ?? (approved.length === 1 ? approved[0] : null);
-    const statusIcon = selected ? "checkmark-circle-outline" : approved.length ? "document-text-outline"
-      : pending ? "time-outline" : rejected ? "alert-circle-outline" : "cloud-upload-outline";
-    const chooseFile = (doc: Document) => { setSelected(doc); setExpandedDocument(null); };
+    const emptyChoice = isResume ? "Select an approved résumé" : "Select an approved application letter";
+    const value = selected ? attachmentName(selected, type) : emptyChoice;
+    const uploadLabel = rejected ? "Replace rejected file" : isResume ? "Upload résumé" : "Upload application letter";
 
-    return <View style={[styles.attachmentCard, { borderColor: selected ? colors.accent : colors.border, backgroundColor: colors.surfaceSecondary }]}>
-      <View style={styles.attachmentHeader}>
-        <View style={[styles.attachmentIcon, { backgroundColor: colors.accentMuted }]}>
-          <Ionicons name={statusIcon} size={20} color={colors.accent} />
-        </View>
-        <View style={[styles.flexText, styles.documentField]}>
-          <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>{label}</Text>
-          <Text style={{ color: colors.textSecondary }}>{isResume ? "Required" : "Optional"}</Text>
-        </View>
-      </View>
-      <Text accessibilityLiveRegion="polite" style={[styles.attachmentStatus, { color: selected ? colors.accent : colors.textPrimary }]}>{status}</Text>
-      {attachment && <Text style={{ color: colors.textSecondary }}>{attachment.original_filename || attachment.description || label}</Text>}
-      {approved.length === 1 && !selected && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Use this file for ${label}`}
-        onPress={() => chooseFile(approved[0])} style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}>
-        <Ionicons name="checkmark-outline" size={18} color={colors.accent} />
-        <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>Use this file</Text>
-      </TouchableOpacity>}
-      {approved.length > 1 && <>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          accessibilityLabel={`Select approved ${label}`}
-          onPress={() => setExpandedDocument(expanded ? null : type)}
-          style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}
-        >
+    function chooseFile(doc: Document) {
+      setSelected(doc);
+      setExpandedDocument(null);
+    }
+
+    function renderOption(doc: Document) {
+      const active = doc.id === selected?.id;
+      return <TouchableOpacity key={doc.id} accessibilityRole="button"
+        accessibilityState={{ selected: active }} onPress={() => chooseFile(doc)}
+        style={[styles.attachmentRow, active && { backgroundColor: colors.accentMuted }]}>
+        <Text style={[styles.flexText, { color: colors.textPrimary }]}>{attachmentName(doc, type)}</Text>
+        {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+      </TouchableOpacity>;
+    }
+
+    return <View style={styles.documentField}>
+      <Text accessibilityLabel={`${label}, required`} style={[styles.fieldLabel, { color: colors.textPrimary }]}>
+        {label}<Text style={{ color: requiredColor }}>{" *"}</Text>
+      </Text>
+      {approved.length > 0 ? <>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded }}
+          accessibilityLabel={`${label}, required, ${value}`} onPress={() => setExpandedDocument(expanded ? null : type)}
+          style={[styles.attachmentRow, styles.attachmentSelector, { borderColor: colors.border, backgroundColor: colors.surfaceSecondary }]}>
+          <Text style={[styles.flexText, { color: selected ? colors.textPrimary : colors.textSecondary }]}>{value}</Text>
           <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={18} color={colors.accent} />
-          <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>{selected ? "Change file" : "Choose an approved file"}</Text>
         </TouchableOpacity>
-        {expanded && <View style={styles.options}>
-          {approved.map(doc => <TouchableOpacity
-            key={doc.id}
-            accessibilityRole="button"
-            accessibilityState={{ selected: doc.id === selected?.id }}
-            onPress={() => chooseFile(doc)}
-            style={[styles.picker, { borderColor: colors.border }]}
-          >
-            <Text style={[styles.flexText, { color: colors.textPrimary }]}>{doc.original_filename || doc.description || label}</Text>
-            {doc.id === selected?.id && <Ionicons name="checkmark" size={18} color={colors.accent} />}
-          </TouchableOpacity>)}
+        {expanded && <View style={[styles.attachmentOptions, { borderColor: colors.border, backgroundColor: colors.surfaceSecondary }]}>
+          {approved.map(renderOption)}
         </View>}
-      </>}
-      {!isResume && selected && <TouchableOpacity accessibilityRole="button" onPress={() => { setSelected(null); setExpandedDocument(null); }} style={styles.textButton}>
-        <Text style={{ color: colors.accent }}>Remove attachment</Text>
+      </> : !pending && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${uploadLabel}: ${label}, required`}
+        onPress={() => openAttachmentUpload(type)} style={[styles.attachmentRow, styles.attachmentSelector, { borderColor: colors.border, backgroundColor: colors.accentMuted }]}>
+        <Ionicons name="cloud-upload-outline" size={18} color={colors.accent} />
+        <Text style={[styles.flexText, { color: colors.accent, fontWeight: "600" }]}>{uploadLabel}</Text>
       </TouchableOpacity>}
-      {!approved.length && <>
-        {(pending || rejected) && <Text style={{ color: colors.textSecondary }}>{pending ? "You can use this file once it’s approved." : "Upload a corrected copy for review."}</Text>}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Upload ${label}`}
-          onPress={() => openAttachmentUpload(type)} style={[styles.attachmentButton, { backgroundColor: colors.accentMuted }]}>
-          <Ionicons name="cloud-upload-outline" size={18} color={colors.accent} />
-          <Text style={[styles.attachmentButtonText, { color: colors.accent }]}>{pending || rejected ? "Upload another file" : isResume ? "Upload résumé" : "Upload application letter"}</Text>
-        </TouchableOpacity>
-      </>}
+      {pending && <View style={[styles.pendingBadge, { backgroundColor: `${colors.pending}26` }]}>
+        <Text accessibilityLiveRegion="polite" style={[styles.attachmentStatus, { color: isDark ? colors.pending : "#713F12" }]}>
+          {approved.length ? "Replacement pending review" : "Pending review"}
+        </Text>
+      </View>}
     </View>;
   }
 
@@ -281,7 +275,9 @@ export default function NewApplicationScreen() {
     if (position.trim().length < 2) return Alert.alert("Error", "Please enter a position");
     if (loadingDocs || documentsUnavailable) return;
     if (!selectedResume)
-      return Alert.alert("Error", "Please select a verified Resume/CV");
+      return Alert.alert("Error", "Select your approved résumé.");
+    if (!selectedLetter)
+      return Alert.alert("Error", "Select your approved application letter.");
 
     submissionGuard.current = true;
     setLoading(true);
@@ -290,7 +286,7 @@ export default function NewApplicationScreen() {
         company_id: selectedCompany,
         position: position.trim(),
         resume_id: selectedResume.id,
-        application_letter_id: selectedLetter?.id ?? null,
+        application_letter_id: selectedLetter.id,
       });
 
       setCompanyOpen(false);
@@ -328,6 +324,7 @@ export default function NewApplicationScreen() {
     selectedCompanyData?.intake?.can_apply === true &&
     position.trim().length >= 2 &&
     !!selectedResume &&
+    !!selectedLetter &&
     !loadingDocs &&
     !documentsUnavailable &&
     !loading;
@@ -335,11 +332,13 @@ export default function NewApplicationScreen() {
   const disabledReason = checkingEligibility ? "Checking eligibility…" : !eligibility?.allowed ? eligibility?.reason || "Contact your coordinator for help."
     : !selectedCompanyData?.intake?.can_apply ? intakeLabel(selectedCompanyData?.intake)
     : loadingDocs ? "Checking your documents…" : documentsUnavailable ? "Retry loading your documents before applying."
-    : !selectedResume ? "Select your current approved résumé." : position.trim().length < 2 ? "Enter your internship position." : "";
+    : !selectedResume ? "Select your current approved résumé."
+    : !selectedLetter ? "Select your approved application letter."
+    : position.trim().length < 2 ? "Enter your internship position." : "";
   const reviewRows = [
     ["Position", position],
-    ["Résumé / CV", selectedResume?.original_filename || selectedResume?.description || "Approved résumé"],
-    ["Application Letter", selectedLetter ? selectedLetter.original_filename || selectedLetter.description || "Approved application letter" : "Not attached"],
+    ["Résumé / CV", selectedResume ? attachmentName(selectedResume, "resume") : "Not attached"],
+    ["Application Letter", selectedLetter ? attachmentName(selectedLetter, "application_letter") : "Not attached"],
   ];
 
   // -------- render --------
@@ -430,8 +429,8 @@ export default function NewApplicationScreen() {
                 {!!selectedCompanyData?.description && <Text style={{ color: colors.textSecondary }}>{selectedCompanyData.description}</Text>}
                 {selectedCompanyData?.intake?.can_apply && <>
                   <View style={styles.documentField}>
-                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Internship position *</Text>
-                    <TextInput accessibilityLabel="Internship position" style={[styles.input, { color: colors.textPrimary, borderColor: colors.border }]}
+                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Internship position<Text style={{ color: requiredColor }}>{" *"}</Text></Text>
+                    <TextInput accessibilityLabel="Internship position, required" style={[styles.input, { color: colors.textPrimary, borderColor: colors.border }]}
                       placeholder="e.g., Software Engineering Intern" placeholderTextColor={colors.textSecondary}
                       maxLength={255} value={position} onChangeText={setPosition} />
                   </View>
@@ -518,17 +517,14 @@ const styles = StyleSheet.create({
   modalFooter: { padding: 12, gap: 8, borderTopWidth: 1 },
   closeButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   documentField: { gap: 6 },
-  attachmentCard: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 8 },
-  attachmentHeader: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  attachmentIcon: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  attachmentRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, padding: 12 },
+  attachmentSelector: { borderWidth: 1, borderRadius: 10 },
+  attachmentOptions: { borderWidth: 1, borderRadius: 10, overflow: "hidden" },
   attachmentStatus: { fontSize: 14, fontWeight: "600" },
-  attachmentButton: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, padding: 10, borderRadius: 10 },
-  attachmentButtonText: { flex: 1, fontWeight: "700" },
+  pendingBadge: { alignSelf: "flex-start", maxWidth: "100%", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   fieldLabel: { fontSize: 15, fontWeight: "600" },
   flexText: { flex: 1, minWidth: 0 },
   input: { borderRadius: 10, padding: 12, fontSize: 15, borderWidth: 1, minHeight: 48 },
-  picker: { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 48, padding: 12, borderWidth: 1, borderRadius: 10 },
-  options: { gap: 6 },
   textButton: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   submitButton: { padding: 14, borderRadius: 12, justifyContent: "center", alignItems: "center", minHeight: 48 },
   submitButtonDisabled: { opacity: 0.6 },

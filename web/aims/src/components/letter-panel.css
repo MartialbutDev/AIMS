@@ -113,7 +113,6 @@
 .letter-panel .letter-panel__form { display: grid; min-width: 0; gap: 9px; margin: 0; }
 .letter-panel__form label { display: grid; min-width: 0; gap: 5px; font-size: .8125rem; font-weight: 600; }
 .letter-panel__form :is(input[type="file"], textarea) { box-sizing: border-box; display: block; width: 100%; min-width: 0; padding: 8px; color: #141637; background: #fff; border: 1px solid #cbd2e2; border-radius: 8px; }
-.letter-panel__form input::file-selector-button { margin-right: 8px; padding: 6px 8px; border: 0; border-radius: 5px; background: #eaecf5; color: #171938; font-weight: 600; }
 .letter-panel__form textarea { min-height: 80px; resize: vertical; }
 .letter-panel__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .letter-panel__feedback { padding: 10px 12px; background: #fff7e5; border-inline-start: 3px solid #b98213; border-radius: 6px; overflow-wrap: anywhere; }

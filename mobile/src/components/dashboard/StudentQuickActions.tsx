@@ -13,11 +13,10 @@ const actions = [
 
 export type StudentQuickAction = typeof actions[number]['key']
 
-export function StudentQuickActions({ onAction, guest = false, companyRef, documentsRef }: {
+export function StudentQuickActions({ onAction, guest = false, anchors }: {
   onAction: (key: StudentQuickAction, label: string) => void
   guest?: boolean
-  companyRef?: Ref<View>
-  documentsRef?: Ref<View>
+  anchors?: Partial<Record<StudentQuickAction, Ref<View>>>
 }) {
   const { colors } = useTheme()
   return <>
@@ -25,7 +24,7 @@ export function StudentQuickActions({ onAction, guest = false, companyRef, docum
     <View style={styles.grid}>
       {actions.map(action => <QuickActionCard key={action.key} icon={action.icon} label={action.label}
         subtitle={action.subtitle} color={'color' in action ? action.color : colors.accent}
-        anchorRef={action.key === 'company' ? companyRef : action.key === 'documents' ? documentsRef : undefined}
+        anchorRef={anchors?.[action.key]}
         requiresSignIn={guest && action.key !== 'company'} onPress={() => onAction(action.key, action.label)} />)}
     </View>
   </>

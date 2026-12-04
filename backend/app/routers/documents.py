@@ -39,6 +39,7 @@ from app.models.internship_deployment import InternshipDeployment, DeploymentSta
 from app.models.document import Document, DocumentType
 from app.models.document_review import DocumentReview
 from app.services.document_service import DocumentService
+from app.services.student_document_access import available_student_upload_types
 from app.services.student_document_feedback import student_document_payload, student_upload_payload
 from app.core.file_storage import stored_file
 from app.services.submission_recovery import Submission, SubmissionKey
@@ -386,6 +387,15 @@ async def identify_document_type(
                     'suggested_type': None, 'message': message, }
     finally:
         await file.close()
+
+
+@documents_router.get("/upload-options")
+def upload_options(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if _role(current_user) != "student":
+        raise HTTPException(403, "Student access required")
+    year, semester = get_current_academic_term(db)
+    allowed = available_student_upload_types(db, current_user.id, year, semester)
+    return {"types": [kind.value for kind in allowed]}
 
 
 @documents_router.get("/pending-uploads")

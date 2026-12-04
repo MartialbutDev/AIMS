@@ -45,7 +45,7 @@ const guideContents: Record<string, GuideContent> = {
     title: "Apply to a company",
     icon: "briefcase-outline",
     sections: [
-      { title: "Prepare your files", content: "Upload your résumé and application letter in Documents. An approved résumé is required. Attach your approved application letter if you have one." },
+      { title: "Prepare your files", content: "Upload your résumé and application letter in Documents. Wait for both to be approved before applying." },
       { title: "Choose a company", content: "Open a company accepting interns, review your attachments, and submit." },
       { title: "Track the decision", content: "Check Applications for your coordinator’s Letter of Intent and the company’s decision." },
       { title: "Get ready for deployment", content: "After acceptance, complete the pre-deployment checklist. Your coordinator verifies the company’s Acceptance Letter and approves deployment. Check your confirmed start date and reporting instructions." },
@@ -74,7 +74,7 @@ const guideContents: Record<string, GuideContent> = {
     title: "Upload a document",
     icon: "documents-outline",
     sections: [
-      { title: "Choose your files", content: "Open Documents and select Upload document. Choose the document type and file. Add another document if needed." },
+      { title: "Choose your file", content: "Open Documents and select Upload document. Choose the document type and file, then tap Upload document." },
       { title: "Check the result", content: "Check the review status after uploading. Your current approved file stays active while a replacement is reviewed." },
     ],
   },

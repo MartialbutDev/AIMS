@@ -111,6 +111,28 @@
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
 .topbar-avatar { width: 30px; height: 30px; cursor: pointer; }
 .mobile-menu { display: none; border: 0; background: none; }
+
+.workspace-nav-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+}
+
+.workspace-nav-toggle:hover {
+  background: #0b0b2f0a;
+}
+
+.workspace-nav-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .dashboard-content { max-width: 1360px; margin: 0 auto; padding: 34px 36px 20px; }
 .aims-campus-workspace .dashboard-content :is(.admin-dashboard-metric, .citc-metric, .cc-stat-card, .dean-oversight__metric, .stake-employer-register),
 .sw-workspace .sw-dashboard-stats > .sw-card {

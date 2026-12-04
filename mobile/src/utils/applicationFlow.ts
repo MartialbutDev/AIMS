@@ -28,6 +28,20 @@ export function documentLabel(status: string, version?: string, current = false)
   if (status === 'verified') return 'Approved';
   return 'Pending review';
 }
+const preDeploymentUploadNames = new Map([
+  ['orientation', 'Orientation Certificates'],
+  ['waiver', 'Waiver / Consent forms'],
+  ['medical_certificate', 'Medical Certificates'],
+  ['internship_plan', 'Internship Plans'],
+  ['internship_contract', 'Internship Contracts'],
+]);
+
+export function preDeploymentUploadWarning(type: string | null | undefined, allowedTypes?: readonly string[] | null) {
+  if (!type || !allowedTypes || allowedTypes.includes(type)) return '';
+  const name = preDeploymentUploadNames.get(type);
+  return name ? `${name} can be uploaded after the company accepts you in AIMS. Choose your résumé or application letter to continue.` : '';
+}
+
 export function uploadFileError(file: { name: string; size?: number; type?: string }) {
   if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return 'Choose a file in one of these formats: PDF, JPG or PNG.';
   if (file.size != null && file.size > 10 * 1024 * 1024) return 'This file exceeds the 10 MB upload limit. Choose a smaller copy.';

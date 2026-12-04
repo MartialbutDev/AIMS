@@ -73,6 +73,7 @@ class DocumentLimitTests(unittest.TestCase):
         self.assertEqual(self.fixture.current().id, "current-resume")
 
     def test_receipt_rejected_in_generic_categories_but_valid_supporting_file_can_be_reviewed(self):
+        self.fixture.accept_placement()
         receipt = "GROCERY RECEIPT\nCash payment at checkout for bread and milk. Thank you for shopping."
         supporting = ("University Student Identification\nAlex M. Rivera\n"
                       "University student identification for the current semester. Issued by the office "
@@ -95,6 +96,7 @@ class DocumentLimitTests(unittest.TestCase):
                 self.assertEqual(self.fixture.current(kind).id, old.id)
 
     def test_internship_contract_is_identified_and_requires_coordinator_review(self):
+        self.fixture.accept_placement()
         with pymupdf.open() as pdf:
             page = pdf.new_page()
             content = ("INTERNSHIP CONTRACT\nStudent: Alex M. Rivera\n"

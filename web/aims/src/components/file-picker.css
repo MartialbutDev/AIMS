@@ -1,0 +1,42 @@
+/* Keep the browser's file input, keyboard handling and selected filename. */
+input[type="file"]:not(.visually-hidden) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+input[type="file"]:not(.visually-hidden)::file-selector-button,
+button.aims-file-trigger {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #c9cbe0;
+  border-radius: 10px;
+  background: #eeeff8;
+  color: #19194d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+input[type="file"]:not(.visually-hidden)::file-selector-button {
+  margin-inline-end: 10px;
+}
+
+input[type="file"]:not(.visually-hidden):enabled:hover::file-selector-button,
+button.aims-file-trigger:enabled:hover {
+  background: #e0e2f2;
+  border-color: #777aa0;
+}
+
+input[type="file"]:not(.visually-hidden):focus-visible,
+button.aims-file-trigger:focus-visible {
+  outline: 2px solid #4c4f8d;
+  outline-offset: 3px;
+}
+
+input[type="file"]:not(.visually-hidden):disabled::file-selector-button,
+button.aims-file-trigger:disabled {
+  background: #f1f2f6;
+  border-color: #dce0e9;
+  color: #646b7e;
+  cursor: not-allowed;
+}

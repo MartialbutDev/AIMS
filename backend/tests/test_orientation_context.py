@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from app.services.document_identification import inspect_upload
 from app.services.ocr_service import OCRService
 from app.services.onboarding_validation import validate_orientation
+import test_document_versions as fixtures
 
 HEADER='UNIVERSITY OF SCIENCE AND TECHNOLOGY OF SOUTHERN PHILIPPINES\nCERTIFICATE\nOF PARTICIPATION'
 BODY=HEADER+'\nPresented to Alex M. Rivera for participation in OJT Orientation AY 2026-2027.'
@@ -27,8 +28,11 @@ class OrientationContextTests(unittest.TestCase):
     def test_generic_heading_alone_is_not_proof(self):
         self.assertEqual(self.inspect(body=HEADER)['identification']['status'],'uncertain')
 
-    def test_body_alone_cannot_replace_missing_header(self):
-        self.assertEqual(self.inspect(header='University Document')['identification']['status'],'uncertain')
+    def test_full_text_can_recover_a_qualified_heading_missed_by_header_ocr(self):
+        self.assertEqual(self.inspect(header='University Document')['identification']['method'],
+                         'full_text_certificate_with_content_confirmation')
+        result = self.inspect(header='University Document', body='Alex Rivera attended the Internship Orientation.')
+        self.assertEqual(result['identification']['status'], 'uncertain')
 
     def test_explicit_other_type_still_rejected_before_body(self):
         with patch.object(OCRService,'extract_header',return_value='MEDICAL CERTIFICATE'),patch.object(OCRService,'extract_text') as full:
@@ -60,5 +64,17 @@ class OrientationContextTests(unittest.TestCase):
         with patch.object(OCRService,'extract_header',return_value=HEADER),patch.object(OCRService,'extract_text',side_effect=RuntimeError()):
             result=inspect_upload('unused.pdf','pdf','orientation')
         self.assertEqual(result['identification']['status'],'uncertain');self.assertIsNotNone(result['ocr_error'])
+
+    def test_orientation_upload_routes_generic_certificate_to_coordinator_review(self):
+        fixture = fixtures.DocumentVersionTests()
+        fixture.setUp()
+        try:
+            fixture.accept_placement()
+            result = fixture.upload(BODY, kind='orientation')
+            self.assertEqual(result['status'], 'pending')
+            self.assertFalse(result['document']['is_current_approved'])
+        finally:
+            fixture.doCleanups()
+
 
 if __name__ == '__main__':unittest.main()

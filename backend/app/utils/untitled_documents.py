@@ -3,12 +3,25 @@ import re
 
 
 _APPLICATION_INTENT = (
-    r"(?:am (?:writing to apply|applying|seeking)|would like to apply|"
-    r"wish to apply|am writing to express my (?:interest|intent))"
+    r"(?:am (?:applying|seeking|interested in applying|submitting my application)|"
+    r"(?:am writing|write) to (?:apply|express my (?:interest|intent|intention)|submit my application)|"
+    r"would like to (?:apply|express my (?:interest|intent|intention))|"
+    r"(?:wish|intend|hope) to apply|seek|hereby submit my application)"
 )
 _OCR_INTENT_PRONOUN = re.compile(
     rf"^([ \t]*)\|(?=[ \t]+{_APPLICATION_INTENT}\b)", re.IGNORECASE | re.MULTILINE
 )
+
+
+def has_application_intent(text: str) -> bool:
+    # Limit the request to a first-person statement in the same sentence as the placement.
+    application_text = _OCR_INTENT_PRONOUN.sub(r"\1I", text)
+    prose = ' '.join(application_text.split())
+    return bool(re.search(
+        rf"\bI {_APPLICATION_INTENT}\b[^.!?]{{0,110}}\b"
+        r"(?:internships?|O\.?J\.?T\b|practicum|on[- ]the[- ]job training|(?:student )?intern (?:position|role))\b",
+        prose, re.I,
+    ))
 
 
 def has_plan_structure(text: str) -> bool:
@@ -28,15 +41,8 @@ def body_candidates(text: str) -> set[str]:
         'WORK EXPERIENCE', 'PROFESSIONAL EXPERIENCE', 'TRAINING', 'CERTIFICATIONS',
     }:
         candidates.add('resume')
-    # Tesseract can read a line-opening "I" as "|". Keep the extracted text
-    # intact and correct the pronoun only for recognizable application phrases.
-    application_text = _OCR_INTENT_PRONOUN.sub(r"\1I", text)
-    prose = ' '.join(application_text.lower().split())
-    request = re.search(
-        rf"\bi {_APPLICATION_INTENT}\b[^.!?]{{0,110}}\b"
-        r"(?:internship|ojt|practicum|on[- ]the[- ]job training|intern position)\b", prose)
     letter = re.search(r"^\s*(?:dear\s+\S|to whom it may concern|sincerely\b|respectfully\b|best regards\b)", text, re.I | re.M)
-    if request and letter:
+    if letter and has_application_intent(text):
         candidates.add('application_letter')
     if has_plan_structure(text):
         candidates.add('internship_plan')

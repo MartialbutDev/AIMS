@@ -1,7 +1,7 @@
 export const applicationSteps = ['Prepare documents', 'Submit application', 'Upload endorsement', 'Track review', 'Complete pre-deployment', 'Await deployment approval'] as const;
 export function applicationStep(stage: string) {
   const states: Record<string, { index: number; message: string; action: string; kind: string }> = {
-    prepare: { index: 0, message: 'Select your current approved résumé.', action: 'Continue', kind: 'prepare' },
+    prepare: { index: 0, message: 'Select your approved résumé and application letter.', action: 'Continue', kind: 'prepare' },
     submit: { index: 1, message: 'Check your company and attachments before submitting.', action: 'Submit application', kind: 'submit' },
     coordinator_letter: { index: 2, message: 'Your coordinator is preparing the Letter of Intent & Endorsement for this company.', action: 'Refresh status', kind: 'refresh' },
     upload_endorsement: { index: 2, message: 'Upload your school-issued endorsement letter before forwarding.', action: 'Upload endorsement', kind: 'endorsement' },
@@ -28,6 +28,20 @@ export function documentLabel(status: string, version?: string, current = false)
   if (status === 'verified') return 'Approved';
   return 'Pending review';
 }
+const preDeploymentUploadNames = new Map([
+  ['orientation', 'Orientation Certificates'],
+  ['waiver', 'Waiver / Consent forms'],
+  ['medical_certificate', 'Medical Certificates'],
+  ['internship_plan', 'Internship Plans'],
+  ['internship_contract', 'Internship Contracts'],
+]);
+
+export function preDeploymentUploadWarning(type: string | null | undefined, allowedTypes?: readonly string[] | null) {
+  if (!type || !allowedTypes || allowedTypes.includes(type)) return '';
+  const name = preDeploymentUploadNames.get(type);
+  return name ? `${name} can be uploaded after the company accepts you in AIMS. Choose your résumé or application letter to continue.` : '';
+}
+
 export function uploadFileError(file: { name: string; size?: number; type?: string }) {
   if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return 'Choose a file in one of these formats: PDF, JPG or PNG.';
   if (file.size != null && file.size > 10 * 1024 * 1024) return 'This file exceeds the 10 MB upload limit. Choose a smaller copy.';

@@ -202,7 +202,7 @@ export function AdminWorkspace({
           <div><span className="welcome-eyebrow"><span className="eyebrow-dot" /> ACCESS MANAGEMENT</span><h1>User management</h1><p>Manage accounts and workspace access.</p></div>
           <div className="user-actions">
             <input ref={csvInput} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={handleCsvSelection} />
-            <button className="outline-button add-user-button" onClick={() => csvInput.current?.click()} disabled={isUploadingUsers}><Icon name="file" size={15} /> {isUploadingUsers ? 'Importing…' : 'Upload CSV'}</button>
+            <button className="aims-file-trigger add-user-button" onClick={() => csvInput.current?.click()} disabled={isUploadingUsers}><Icon name="file" size={15} /> {isUploadingUsers ? 'Importing…' : 'Upload CSV'}</button>
             <button className="primary-button add-user-button" onClick={onAddUser}><span>+</span> Add user</button>
           </div>
         </div>

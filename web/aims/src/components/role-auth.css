@@ -88,6 +88,37 @@
   .citc-role-number { display: none; }
   .citc-back { margin-bottom: 25px; }
 }
+@media (width > 760px) {
+  .citc-role-selector {
+    height: 100dvh;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .citc-role-selector > .citc-workspace {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+  .citc-role-selector > .citc-workspace > * { flex-shrink: 0; }
+}
+
+@media (width > 760px) and (max-height: 700px) {
+  .citc-role-selector .citc-identity {
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    padding-block: 20px;
+    gap: 12px;
+  }
+  .citc-role-selector .citc-identity-body { grid-row: 1; padding-block: 8px; }
+  .citc-role-selector .citc-college-logo { max-width: 285px; margin-bottom: 20px; }
+  .citc-role-selector .citc-journey { margin-top: 18px; }
+  .citc-role-selector .citc-university { grid-row: 2; padding-top: 12px; }
+}
+
+@media (width > 760px) and (max-height: 450px) {
+  .citc-role-selector .citc-identity { grid-template-rows: minmax(min-content, 1fr); }
+  .citc-role-selector .citc-identity-intro,
+  .citc-role-selector .citc-journey,
+  .citc-role-selector .citc-university { display: none; }
+}
+
 /* Entrance motion runs once; interactive controls stay available throughout. */
 @keyframes citc-rise-in {
   from { opacity: 0; transform: translateY(14px); }

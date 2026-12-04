@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useWorkspaceNavigation } from '../../hooks/useWorkspaceNavigation'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Brand } from '../../components/Brand'
 import { Icon } from '../../components/Icons'
@@ -51,28 +52,20 @@ export function StudentWorkspaceLayout({ section, account, topbar, onNavigation,
   onNavigation?: () => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const nav = useWorkspaceNavigation('(max-width: 850px)')
   const [searchParams] = useSearchParams()
   const base = '/student'
   const settingsTab = searchParams.get('tab') === 'notifications' ? 'notifications' : undefined
   const title = pageTitles[section] || (section === 'notifications' ? 'Notifications' : 'Dashboard')
   const parent = pageGroups[section] || section
-  useEffect(() => {
-    if (!open) return
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('keydown', close)
-    return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', close) }
-  }, [open])
 
-  return <div className="sw-workspace">
-    <a className="sw-skip" href="#sw-content">Skip to content</a>
-    {open && <button className="sw-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} />}
-    <aside className={`sw-sidebar ${open ? 'open' : ''}`} id="sw-navigation">
+  return <div className={`sw-workspace${nav.desktopCollapsed ? ' workspace-nav-collapsed' : ''}`}>
+    <a className="sw-skip" href="#sw-content" inert={nav.drawerOpen}>Skip to content</a>
+    {nav.drawerOpen && <button type="button" className="sw-scrim" tabIndex={-1} aria-label="Close navigation" onClick={nav.closeDrawer} />}
+    <aside className={`sw-sidebar${nav.drawerOpen ? ' open' : ''}`} id="sw-navigation" inert={!nav.expanded}>
       <div className="sw-sidebar-brand">
         <Brand />
-        <button type="button" className="sw-mobile-close" aria-label="Close navigation" onClick={() => setOpen(false)}><Icon name="close" size={20} /></button>
+        <button type="button" className="sw-mobile-close" ref={nav.closeRef} aria-label="Close navigation" onClick={nav.closeDrawer}><Icon name="close" size={20} /></button>
       </div>
       {account}
       <nav aria-label="Student navigation">
@@ -81,10 +74,10 @@ export function StudentWorkspaceLayout({ section, account, topbar, onNavigation,
           {group.links.map(([slug, label, icon, tab]) => {
             const to = `${base}/${slug}${tab ? '?tab=notifications' : ''}`
             const active = parent === slug && (slug !== 'settings' || settingsTab === tab)
-            return <Link key={to} to={to} data-student-tour={slug === 'applications' ? 'applications' : undefined}
+            return <Link key={to} to={to} data-student-tour={slug === 'profile' ? 'profile' : undefined}
               className={active ? 'active' : undefined}
               aria-current={active ? (section === slug ? 'page' : 'location') : undefined}
-              onClick={() => { setOpen(false); onNavigation?.() }}>
+              onClick={() => { nav.closeDrawer(); onNavigation?.() }}>
               <span className="sw-nav-icon"><Icon name={icon} size={18} /></span>
               <span className="sw-nav-label">{label}</span>
               <ActivityBadges compact categories={navigationActivity[slug] || sectionCategories[slug] || []} />
@@ -93,9 +86,9 @@ export function StudentWorkspaceLayout({ section, account, topbar, onNavigation,
         </div>)}
       </nav>
     </aside>
-    <div className="sw-main">
+    <div className="sw-main" inert={nav.drawerOpen}>
       <header className="sw-topbar">
-        <button type="button" className="sw-menu-toggle" aria-label="Open navigation" aria-controls="sw-navigation" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" size={22} /></button>
+        <button type="button" className="workspace-nav-toggle" ref={nav.toggleRef} aria-label={nav.label} title={nav.label} aria-controls="sw-navigation" aria-expanded={nav.expanded} onClick={nav.toggle}><Icon name="menu" size={22} /></button>
         <div><span>USTP · CITC</span><strong>{title}</strong></div>
         <div className="sw-topbar-actions">
           {topbar}

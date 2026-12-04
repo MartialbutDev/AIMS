@@ -56,20 +56,29 @@ export function StudentCompanies() {
     return { companies: companies.slice(0, 50), hasNext: companies.length > 50, eligibility, documents }
   }, [page, query])
   const action = useStudentAction(state.refresh)
-  const approved = (type: string) => state.data?.documents.filter(doc => doc.type === type && doc.is_current_approved) || []
+  const approved = (type: string) => state.data?.documents.filter(doc => doc.type === type && doc.is_current_approved && doc.verification_status === 'verified') || []
+  const approvedResumes = approved('resume')
   const approvedLetters = approved('application_letter')
+  const pending = (type: string) => state.data?.documents.some(doc => doc.type === type && doc.verification_status === 'pending')
+  const resumePending = pending('resume')
+  const letterPending = pending('application_letter')
+  const resumeAwaitingReview = Boolean(resumePending && !approvedResumes.length)
+  const letterAwaitingReview = Boolean(letterPending && !approvedLetters.length)
+  const pendingResumeReason = 'Your résumé is pending review.'
+  const pendingLetterReason = 'Your application letter is pending review.'
+  const requiredMarker = <span aria-hidden="true" className="student-required-marker"> *</span>
   const selectedLetter = approvedLetters.find(doc => doc.id === letter)
   const intake = state.data?.companies.find(company => company.id === selected?.id)?.intake || selected?.intake
   const reason = action.error.startsWith('Submission unconfirmed.') ? 'Check Applications before submitting again.' : state.loading ? 'Checking your requirements…' : !state.data?.eligibility.allowed ? state.data?.eligibility.reason || 'Contact your coordinator for help.'
-    : !intake?.can_apply ? (intake ? intakeLabel(intake) : 'This company is not accepting applications.') : !approved('resume').some(doc => doc.id === resume) ? 'Select your current approved résumé.'
-    : letter && !selectedLetter ? 'Select your current approved application letter or continue without it.'
+    : !intake?.can_apply ? (intake ? intakeLabel(intake) : 'This company is not accepting applications.') : !approvedResumes.some(doc => doc.id === resume) ? (resumeAwaitingReview ? pendingResumeReason : 'Select your current approved résumé.')
+    : !selectedLetter ? (letterAwaitingReview ? pendingLetterReason : 'Select your approved application letter.')
     : position.trim().length < 2 ? 'Enter your internship position.' : ''
   function selectCompany(company: Company) {
     if (action.busy) return
     setSelected(company)
     setReview(false)
-    setResume(approved('resume')[0]?.id || '')
-    setLetter('')
+    setResume(approvedResumes.length === 1 ? approvedResumes[0].id : '')
+    setLetter(approvedLetters.length === 1 ? approvedLetters[0].id : '')
   }
   async function openRequestedCompany(id: string) {
     const company = await studentApi<Company>('/companies/' + encodeURIComponent(id))
@@ -77,12 +86,12 @@ export function StudentCompanies() {
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (reason || action.busy) return
+    if (reason || action.busy || !selectedLetter) return
     if (!review) { setReview(true); return }
     if (!selected) return
     await action.run(async () => {
       try {
-        return await studentWrite<Application>('/applications/', { company_id: selected.id, position: position.trim(), cover_letter: message.trim() || null, resume_id: resume, application_letter_id: selectedLetter?.id ?? null })
+        return await studentWrite<Application>('/applications/', { company_id: selected.id, position: position.trim(), cover_letter: message.trim() || null, resume_id: resume, application_letter_id: selectedLetter.id })
       } catch (error) {
         if (error instanceof TypeError || error instanceof ApiResponseError && [408, 500, 502, 504].includes(error.status)) throw new Error('Submission unconfirmed. Check Applications before trying again.')
         if (error instanceof ApiResponseError && error.status >= 400 && error.status < 500 && error.status !== 401) {
@@ -101,7 +110,7 @@ export function StudentCompanies() {
     })
   }
   return <><Heading title="Find a company" description="Prepare your documents, then choose a company." /><Notice error={state.error || (!selected ? action.error : '')} message={action.message} />
-    <details className="student-upload-help"><summary>Before you apply</summary><p>Use your current approved résumé. You may also attach an approved application letter.</p><StudentLink to="documents">Open documents</StudentLink></details>
+    <details className="student-upload-help"><summary>Before you apply</summary><p>Use your approved résumé and application letter.</p><StudentLink to="documents">Open documents</StudentLink></details>
     <CompanyRequestsPanel role="student" onApply={openRequestedCompany} />
     <CompanySearchForm query={query} onSearch={value => {
       setSelected(null)
@@ -123,15 +132,19 @@ export function StudentCompanies() {
       <form className="sw-form" aria-busy={action.busy} onSubmit={event => void submit(event)}>
         <ApplicationFlow stage={review ? 'submit' : 'prepare'} combined />
         {!review ? <>
-          <label>Resume / CV<select name="resume_id" value={resume} onChange={e => setResume(e.target.value)} required disabled={action.busy}><option value="">Select approved resume</option>{approved('resume').map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved resume'}</option>)}</select></label>
-          {!approved('resume').length && <StudentLink to="documents?type=resume">Upload résumé</StudentLink>}
-          <label>Application Letter<select name="application_letter_id" value={letter} onChange={e => setLetter(e.target.value)} disabled={action.busy}><option value="">No application letter</option>{approvedLetters.map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved application letter'}</option>)}</select></label>
-          {!approvedLetters.length && <StudentLink to="documents?type=application_letter">Upload application letter</StudentLink>}
-          <label>Position / internship role<input name="position" required minLength={2} maxLength={255} value={position} onChange={e => setPosition(e.target.value)} disabled={action.busy} /></label>
+          {resumeAwaitingReview ? <strong className="sw-field">Résumé / CV{requiredMarker}</strong>
+            : <label><span>Résumé / CV{requiredMarker}</span><select name="resume_id" value={resume} onChange={e => setResume(e.target.value)} required disabled={action.busy}><option value="">Select approved résumé</option>{approvedResumes.map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved résumé'}</option>)}</select></label>}
+          {resumePending ? <div role="status"><Badge value={approvedResumes.length ? 'Replacement pending review' : 'Pending review'} /></div>
+            : !approvedResumes.length && <StudentLink to="documents?type=resume">Upload résumé</StudentLink>}
+          {letterAwaitingReview ? <strong className="sw-field">Application Letter{requiredMarker}</strong>
+            : <label><span>Application Letter{requiredMarker}</span><select name="application_letter_id" value={letter} onChange={e => setLetter(e.target.value)} required disabled={action.busy}><option value="">Select approved application letter</option>{approvedLetters.map(doc => <option value={doc.id} key={doc.id}>{doc.original_filename || 'Approved application letter'}</option>)}</select></label>}
+          {letterPending ? <div role="status"><Badge value={approvedLetters.length ? 'Replacement pending review' : 'Pending review'} /></div>
+            : !approvedLetters.length && <StudentLink to="documents?type=application_letter">Upload application letter</StudentLink>}
+          <label><span>Position / internship role{requiredMarker}</span><input name="position" required minLength={2} maxLength={255} value={position} onChange={e => setPosition(e.target.value)} disabled={action.busy} /></label>
           <details className="student-upload-help"><summary>Add a message (optional)</summary><label>Message<textarea maxLength={4000} value={message} onChange={e => setMessage(e.target.value)} disabled={action.busy} /></label></details>
-        </> : <><dl className="student-application-review">{[['Company', selected.name], ['Position', position], ['Resume / CV', approved('resume').find(doc => doc.id === resume)?.original_filename], ...(selectedLetter ? [['Application Letter', selectedLetter.original_filename || 'Approved application letter']] : [])].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>)}</dl><p className="student-upload-hint">These files stay attached to this application.</p><button type="button" disabled={action.busy} onClick={() => setReview(false)}>Edit details</button></>}
+        </> : <><dl className="student-application-review">{[['Company', selected.name], ['Position', position], ['Resume / CV', approvedResumes.find(doc => doc.id === resume)?.original_filename], ['Application Letter', selectedLetter && (selectedLetter.original_filename || 'Approved application letter')]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not available'}</dd></div>)}</dl><p className="student-upload-hint">These files stay attached to this application.</p><button type="button" disabled={action.busy} onClick={() => setReview(false)}>Edit details</button></>}
         <Notice error={action.error} />
-        {reason && !action.error && <p className="student-form-reason" role="status">{reason}</p>}
+        {reason && !action.error && (review || (reason !== pendingResumeReason && reason !== pendingLetterReason)) && <p className="student-form-reason" role="status">{reason}</p>}
         {action.error.startsWith('Submission unconfirmed.') && <StudentLink to="applications">View applications</StudentLink>}
         <button className="primary-button" type="submit" disabled={action.busy || !!reason}>{action.busy ? 'Submitting…' : review ? 'Submit application' : 'Continue to review'}</button>
       </form>

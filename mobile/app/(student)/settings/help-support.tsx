@@ -9,7 +9,7 @@ const faqs = [
   {
     "id": "apply",
     "question": "How do I apply to a company?",
-    "answer": "Select your approved résumé and attach an approved application letter if you have one. Track the Letter of Intent and the company’s decision in Applications. Your coordinator gets the school letter signed and sends it to the company."
+    "answer": "Select your approved résumé and application letter before applying. Track the Letter of Intent and the company’s decision in Applications. Your coordinator gets the school letter signed and sends it to the company."
   },
   {
     "id": "deploy",
@@ -122,7 +122,7 @@ export default function HelpSupportScreen({ guest }: { guest?: { back: () => voi
       <Text style={{ flex: 1, color: colors.textPrimary, fontWeight: '600', fontSize: 14, lineHeight: 21 }}>{item.question}</Text><Ionicons name={expanded === item.id ? 'remove' : 'add'} size={21} color={colors.accent} />
     </TouchableOpacity>{expanded === item.id && <Text style={[ui.description, { color: colors.textSecondary, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }]}>{item.answer}</Text>}</Panel>)}
     {!filtered.length && <Panel><Ionicons name="search-outline" size={26} color={colors.textTertiary} /><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>No matching topics</Text><Text style={[ui.description, { color: colors.textSecondary }]}>Try a shorter phrase, such as documents or DTR.</Text></Panel>}
-    <Panel><MenuRow icon="sparkles-outline" title="Replay the welcome tour" detail="Find companies, prepare documents and track your application." onPress={() => guest ? guest.replayTour() : router.navigate({ pathname: '/(student)/dashboard', params: { tour: '1' } })} /></Panel>
+    <Panel><MenuRow icon="sparkles-outline" title="Replay the welcome tour" detail="Explore the dashboard and find the tools you’ll use during your internship." onPress={() => guest ? guest.replayTour() : router.navigate({ pathname: '/(student)/dashboard', params: { tour: '1' } })} /></Panel>
     <SectionLabel title="Student User Guide" />
     <Panel>{guides.map(guide => <MenuRow key={guide.id} icon={guide.icon} title={guide.title} detail={guide.detail} onPress={() => guest ? guest.openGuide(guide.id) : router.push({ pathname: '/(student)/settings/guide-detail', params: { id: guide.id } })} />)}</Panel>
     <Panel><MenuRow icon="school-outline" title="Need school assistance?" detail="Contact your assigned coordinator or school administrator through official school channels." /><Text style={[ui.description, { color: colors.textSecondary }]}>When reporting a problem, include the screen, steps you took, exact error, and version below. Keep passwords and OTPs private.</Text><Text selectable style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>{APP_VERSION} · Build {APP_BUILD}</Text></Panel>

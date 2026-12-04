@@ -13,7 +13,7 @@ for automatic verification or requires coordinator review.
 
 import re
 from typing import Any, Dict, List, Optional, Set
-from app.utils.untitled_documents import has_plan_structure
+from app.utils.untitled_documents import has_application_intent, has_plan_structure
 
 
 REJECT_THRESHOLD = 55
@@ -127,6 +127,8 @@ def _validate_sections(
     sections: Dict[str, List[str]],
     required: Set[str],
     min_length: int = 120,
+    *,
+    detected_sections: tuple[str, ...] = (),
 ) -> Dict[str, Any]:
     """
     Mandatory sections account for 80% of the score.
@@ -141,7 +143,8 @@ def _validate_sections(
         upper,
         sections,
     )
-
+    found.extend(section for section in detected_sections if section not in found)
+    score = len(found)
     found_set = set(found)
 
     missing = sorted(
@@ -452,22 +455,16 @@ APPLICATION_LETTER_KEYWORDS = {
         "RESPECTED SIR",
         "RESPECTED MA'AM",
     ],
-    "purpose": [
-        "APPLY",
-        "APPLYING",
-        "APPLICATION",
-        "APPLYING FOR",
-        "EXPRESS MY INTEREST",
-        "EXPRESS MY INTENT",
-        "SEEKING",
-    ],
+    "purpose": [],
     "internship": [
         "INTERNSHIP",
         "ON-THE-JOB TRAINING",
         "OJT",
+        "O.J.T.",
         "PRACTICUM",
         "STUDENT INTERN",
         "INTERN POSITION",
+        "INTERN ROLE",
     ],
     "closing": [
         "SINCERELY",
@@ -504,6 +501,7 @@ def validate_application_letter(
         text=text,
         label="Application Letter",
         sections=APPLICATION_LETTER_KEYWORDS,
+        detected_sections=("purpose",) if has_application_intent(text) else (),
         required={
             "greeting",
             "purpose",
