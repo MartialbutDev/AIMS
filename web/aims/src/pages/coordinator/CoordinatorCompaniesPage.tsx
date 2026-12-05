@@ -37,6 +37,14 @@ type DirectoryPage = { items: Company[]; total: number }
 const totals = [['total', 'Total applicants'], ['awaiting_review', 'Awaiting review'],
   ['with_company', 'With company'], ['accepted', 'Accepted'], ['declined', 'Declined']] as const
 
+const removalReasons = [
+  { label: 'Student requested withdrawal', note: 'Your application was removed at your request.' },
+  { label: 'Student chose another placement', note: 'Your application was removed because you are pursuing another internship placement.' },
+  { label: 'Company can no longer host', note: 'The company can no longer host this placement. Contact your coordinator for next steps.' },
+  { label: 'Duplicate application', note: 'This duplicate application was removed. Check Applications for your other record.' },
+  { label: 'Incorrect placement details', note: 'This application was removed to correct its placement details. Contact your coordinator before applying again.' },
+] as const
+
 function errorText(error: unknown, fallback: string) {
   return error instanceof Error && !(error instanceof TypeError) ? error.message : fallback
 }
@@ -389,7 +397,16 @@ function CompanyApplicants({ id, focusApplication, focusLetter }: { id: string; 
               </div>
               {removal?.id === student.id && <form className="co-company-removal" onSubmit={event => { event.preventDefault(); void removeStudent(student) }}>
                 <p>Remove {student.name} from {data.name}? AIMS will notify the student.</p>
-                <label>Reason (optional)<textarea maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
+                <label>Removal reason
+                  <select defaultValue="none" disabled={busy} onChange={event => setReason(event.target.value)}>
+                    <option value="none" disabled>Choose a reason (optional)</option>
+                    {removalReasons.map(option => <option key={option.label} value={option.note}>{option.label}</option>)}
+                    <option value="">Write a custom reason</option>
+                  </select>
+                </label>
+                <label>Note to student (optional)
+                  <textarea rows={3} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} />
+                </label>
                 <div className="co-company-row-actions">
                   <button type="submit" className="co-company-remove" disabled={busy}>Confirm removal</button>
                   <button type="button" disabled={busy} onClick={() => { setRemoval(null); setReason('') }}>Cancel</button>
