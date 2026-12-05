@@ -8,7 +8,7 @@ export const sectionCategories: Record<string, ActivityCategory[]> = {
   'direct-placements': ['placements'], completion: ['completion'],
   'dtr-corrections': ['corrections'], 'document-templates': ['forms'],
   'documents-to-sign': ['signing'],
-  coordinators: ['coordinators'], assignments: ['assignments'], 'company-access': ['company_access'],
+  coordinators: ['coordinators'], users: ['assignments'], 'company-access': ['company_access'],
   documents: ['documents'], onboarding: ['onboarding'], attendance: ['attendance','corrections','absences'], journals: ['journals'], forms: ['forms'],
   'pre-deployment': ['deployment'], companies: ['company_access','company_requests'],
 }

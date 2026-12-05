@@ -286,7 +286,7 @@ async def get_all_users(
 def _require_current_assignment_term(academic_year: str, semester: str) -> tuple[str, str]:
     current = get_current_academic_term()
     if (academic_year, semester) != current:
-        raise HTTPException(409, "The academic term changed or is historical. Refresh Student Assignments before continuing.")
+        raise HTTPException(409, "The academic term changed or is historical. Reopen the coordinator assignment dialog before continuing.")
     return current
 
 
@@ -367,7 +367,7 @@ async def create_coordinator_assignment(
         academic_year=year, semester=semester).first()
     previous_id = assignment_data.previous_coordinator_id
     if (existing and existing.coordinator_id != previous_id) or (previous_id and not existing):
-        raise HTTPException(409, "This student’s assignment changed. Refresh Student Assignments.")
+        raise HTTPException(409, "This student’s assignment changed. Reopen the coordinator assignment dialog.")
     if coordinator.department_program not in COORDINATOR_PROGRAMS:
         raise HTTPException(409, "Set the coordinator’s program before assigning students.")
     recorded_program = student_programs(

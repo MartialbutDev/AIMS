@@ -30,10 +30,20 @@ class DeanPartnersTests(unittest.TestCase):
         self.assertNotIn('hashed_password', response.text); self.assertNotIn('student_id', response.text)
         self.assertEqual(data['as_of'], self.f.today.isoformat())
 
-    def test_unrelated_roles_denied_admin_can_read(self):
-        for identifier, role in [('s1', UserRole.STUDENT), ('c1', UserRole.COORDINATOR), ('career', UserRole.CAREER_CENTER), ('hte', UserRole.HTE_SUPERVISOR)]:
+    def test_only_dean_can_read_dean_directory(self):
+        for identifier, role in [('s1', UserRole.STUDENT), ('c1', UserRole.COORDINATOR), ('career', UserRole.CAREER_CENTER), ('hte', UserRole.HTE_SUPERVISOR), ('admin', UserRole.ADMIN)]:
             self.f.as_user(identifier,role); self.assertEqual(self.directory().status_code,403)
-        self.f.as_user('admin', UserRole.ADMIN); self.assertEqual(self.directory().status_code,200)
+
+    def test_admin_cannot_open_private_company_directory_or_company_details(self):
+        self.f.as_user('admin', UserRole.ADMIN)
+        for path in ('/companies/', '/companies/all', '/companies/manage', '/companies/partner'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 403)
+        self.f.as_user('career', UserRole.CAREER_CENTER)
+        self.assertEqual(self.client.get('/companies/manage').status_code, 200)
+        self.f.as_user('s1', UserRole.STUDENT)
+        self.assertEqual(self.client.get('/companies/').status_code, 200)
+        self.assertEqual(self.client.get('/companies/partner').status_code, 200)
 
     def test_dean_cannot_create_edit_delete_or_use_management_directory(self):
         before = self.db.get(Company,'partner').name

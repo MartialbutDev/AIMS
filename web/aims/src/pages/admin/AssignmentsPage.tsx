@@ -1,488 +1,94 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { assignStudentToCoordinator, getCoordinatorAssignments } from '../../services/coordinatorAssignmentService'
+import type { CoordinatorAssignments } from '../../services/coordinatorAssignmentService'
+import type { AdminUser } from '../../types/dashboard'
+import './user-management.css'
 
-import {
-  useEffect,
-  useState,
-  type FormEvent,
-} from 'react'
-
-import {
-  assignStudentToCoordinator,
-  getCoordinatorAssignments,
-  removeStudentCoordinatorAssignment,
-} from '../../services/coordinatorAssignmentService'
-
-import type {
-  CoordinatorAssignments,
-  AssignedStudent,
-} from '../../services/coordinatorAssignmentService'
-
-// ========================================
-// ADMIN ASSIGNMENTS PAGE
-// ========================================
-
-export function AssignmentsPage() {
-  // ========================================
-  // STATE
-  // ========================================
-
-  const [data, setData] =
-    useState<CoordinatorAssignments | null>(null)
-
+export function StudentCoordinatorDialog({ student, onClose }: { student: AdminUser; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [data, setData] = useState<CoordinatorAssignments | null>(null)
   const [coordinatorId, setCoordinatorId] = useState('')
-  const [studentId, setStudentId] = useState('')
-  const [confirmProgram, setConfirmProgram] = useState(false)
-
-  const coordinatorProgram = data?.coordinators.find(coordinator => coordinator.id === coordinatorId)?.program
-  const eligibleStudents = coordinatorProgram && data
-    ? [...data.unassigned_students, ...data.program_review].filter(student => !student.program || student.program === coordinatorProgram)
-    : []
-  const selectedStudent = eligibleStudents.find(student => student.id === studentId)
-
+  const [confirmed, setConfirmed] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
-
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [removingStudentId, setRemovingStudentId] = useState('')
-
-  // ========================================
-  // UPDATE ASSIGNMENT DATA
-  // ========================================
-
-  function updateAssignments(result: CoordinatorAssignments) {
-    setData(result)
-
-    setCoordinatorId((current) =>
-      result.coordinators.some(
-        (coordinator) => coordinator.can_assign && coordinator.id === current
-      )
-        ? current
-        : result.coordinators.find(coordinator => coordinator.can_assign)?.id ?? ''
-    )
-
-    setStudentId('')
-    setConfirmProgram(false)
-  }
-
-  // ========================================
-  // REFRESH ASSIGNMENTS
-  // ========================================
-
-  async function refreshAssignments() {
-    const result = await getCoordinatorAssignments()
-    updateAssignments(result)
-  }
-
-  // ========================================
-  // LOAD ASSIGNMENTS ON MOUNT
-  // ========================================
+  const [savedName, setSavedName] = useState('')
 
   useEffect(() => {
-    let isCurrent = true
-
-    async function loadAssignments() {
-      try {
-        const result = await getCoordinatorAssignments()
-
-        if (!isCurrent) return
-
-        setData(result)
-        setCoordinatorId(result.coordinators.find(coordinator => coordinator.can_assign)?.id ?? '')
-
-      } catch (loadError) {
-        if (!isCurrent) return
-
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Could not load coordinator assignments.'
-        )
-      } finally {
-        if (isCurrent) setIsLoading(false)
-      }
-    }
-
-    void loadAssignments()
-
-    return () => {
-      isCurrent = false
-    }
+    const element = dialog.current
+    element?.showModal()
+    let active = true
+    getCoordinatorAssignments()
+      .then(result => { if (active) setData(result) })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Could not load assignments.') })
+    return () => { active = false; element?.close() }
   }, [])
 
-  // ========================================
-  // ASSIGN STUDENT
-  // ========================================
+  const current = data?.coordinators.find(group => group.students.some(row => row.id === student.id))
+  const review = data?.program_review.find(row => row.id === student.id)
+  const record = review ?? current?.students.find(row => row.id === student.id) ?? data?.unassigned_students.find(row => row.id === student.id)
+  const previousId = review?.previous_coordinator_id ?? current?.id
+  const eligible = data?.coordinators.filter(group =>
+    group.can_assign && (group.id !== previousId || Boolean(review)) && (!record?.program || record.program === group.program),
+  ) ?? []
+  const next = eligible.find(group => group.id === coordinatorId)
+  const canSave = Boolean(record && next && (record.program || confirmed))
 
-  async function submitAssignment(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (isSaving || removingStudentId) return
-    if (!coordinatorId || !selectedStudent || !data || (!selectedStudent.program && !confirmProgram)) return
-
+    if (!canSave || !data || !next || !record || saving) return
+    setSaving(true)
     setError('')
-    setSuccessMessage('')
-    setIsSaving(true)
-
     try {
-      await assignStudentToCoordinator(
-        coordinatorId,
-        studentId,
-        data.academic_year,
-        data.semester,
-        selectedStudent.program ? undefined : coordinatorProgram ?? undefined,
-        data.program_review.find(student => student.id === selectedStudent.id)?.previous_coordinator_id,
-      )
-
-      setSuccessMessage('Student assignment saved.')
-
-      try {
-        await refreshAssignments()
-      } catch (refreshError) {
-        setError(
-          refreshError instanceof Error
-            ? `Assignment saved, but refresh failed: ${refreshError.message}`
-            : 'Assignment saved, but the list could not be refreshed.'
-        )
-      }
-    } catch (saveError) {
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : 'Could not assign the student.'
-      )
+      await assignStudentToCoordinator(next.id, student.id, data.academic_year, data.semester,
+        record.program ? undefined : next.program ?? undefined, previousId)
+      setSavedName(next.name)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save the assignment.')
     } finally {
-      setIsSaving(false)
+      setSaving(false)
     }
   }
-
-  // ========================================
-  // REMOVE ASSIGNMENT
-  // ========================================
-
-  async function removeAssignment(
-    coordinatorIdToRemove: string,
-    student: AssignedStudent
-  ) {
-    if (isSaving || removingStudentId || !data) return
-
-    const confirmed = window.confirm(
-      `Remove ${student.name} from this coordinator for semester ${data.semester}, AY ${data.academic_year}? Historical assignments will remain.`
-    )
-
-    if (!confirmed) return
-
-    setError('')
-    setSuccessMessage('')
-    setRemovingStudentId(student.id)
-
-    try {
-      await removeStudentCoordinatorAssignment(
-        coordinatorIdToRemove,
-        student.id,
-        data.academic_year,
-        data.semester
-      )
-
-      setSuccessMessage(
-        `${student.name} was removed from the coordinator.`
-      )
-
-      try {
-        await refreshAssignments()
-      } catch (refreshError) {
-        setError(
-          refreshError instanceof Error
-            ? `Assignment removed, but refresh failed: ${refreshError.message}`
-            : 'Assignment removed, but the list could not be refreshed.'
-        )
-      }
-    } catch (removeError) {
-      setError(
-        removeError instanceof Error
-          ? removeError.message
-          : 'Could not remove the assignment.'
-      )
-    } finally {
-      setRemovingStudentId('')
-    }
-  }
-
-  // ========================================
-  // RENDER
-  // ========================================
 
   return (
-    <section className="workspace-page">
-      {/* PAGE HEADER */}
-
-      <div className="workspace-page-heading">
-        <div>
-          <h1>Student Assignments</h1>
-
-          <p>
-            Assign each active student to one authorized coordinator for the current term.
-            Deans see aggregate progress only.
-          </p>
-        </div>
-      </div>
-
-      {data && <p className="workspace-description">AY {data.academic_year} · {data.semester === '1' ? '1st' : '2nd'} Semester. Historical assignments are preserved.</p>}
-
-      {/* ERROR MESSAGE */}
-
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {/* SUCCESS MESSAGE */}
-
-      {successMessage && (
-        <p
-          className="admin-notification-success"
-          role="status"
-        >
-          {successMessage}
-        </p>
-      )}
-
-      {/* LOADING STATE */}
-
-      {isLoading ? (
-        <p className="empty-state">
-          Loading coordinator assignments...
-        </p>
-      ) : !data ? (
-        <div className="panel">
-          <p className="empty-state">
-            Coordinator assignments are unavailable.
-          </p>
-
-          <button
-            type="button"
-            className="outline-button"
-            onClick={() => window.location.reload()}
-          >
-            Retry
-          </button>
-        </div>
-      ) : (
-        <>
-          {/* ASSIGN STUDENT FORM */}
-
-          <form
-            className="panel assignment-form"
-            onSubmit={(event) => {
-              void submitAssignment(event)
-            }}
-          >
-            <div>
-              <h2>Assign a Student</h2>
-
-              <p>
-                Each student can be assigned to one
-                active coordinator.
-              </p>
-            </div>
-
-            {/* COORDINATOR SELECT */}
-
-            <label>
-              Coordinator
-
-              <select
-                required
-                value={coordinatorId}
-                onChange={(event) => {
+    <dialog ref={dialog} className="manage-user-dialog" aria-labelledby="student-assignment-title"
+      onCancel={event => { event.preventDefault(); if (!saving) onClose() }}>
+      <header>
+        <h2 id="student-assignment-title">Reassign coordinator</h2>
+        <button type="button" className="manage-user-close" aria-label="Close dialog" disabled={saving} onClick={onClose}>×</button>
+      </header>
+      <p><strong>{student.firstName} {student.lastName}</strong></p>
+      {!data && !error && <p role="status">Loading current assignment…</p>}
+      {data && <p>AY {data.academic_year} · Semester {data.semester} · {record?.program ?? 'Program unconfirmed'}</p>}
+      {savedName ? <p role="status">Assigned to {savedName} for the current term.</p> : data && (
+        <form onSubmit={save} aria-busy={saving}>
+          {record ? <>
+            <p>Current coordinator · {review?.previous_coordinator_name ?? current?.name ?? 'Unassigned'}</p>
+            {eligible.length > 0 ? <>
+              <label>Coordinator
+                <select required value={coordinatorId} disabled={saving} onChange={event => {
                   setCoordinatorId(event.target.value)
-                  setStudentId('')
-                  setConfirmProgram(false)
-                }}
-                disabled={
-                  isSaving ||
-                  Boolean(removingStudentId) ||
-                  data.coordinators.length === 0
-                }
-              >
-                {data.coordinators.map((coordinator) => (
-                  <option
-                    key={coordinator.id}
-                    value={coordinator.id}
-                    disabled={!coordinator.can_assign}
-                  >
-                    {coordinator.name} · {coordinator.program ?? 'Set program in User Management'}
-                    {coordinator.program && !coordinator.can_assign ? ' · Designate for this term' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* UNASSIGNED STUDENTS */}
-
-            <label>
-              Student
-
-              <select
-                required
-                value={studentId}
-                onChange={(event) => {
-                  setStudentId(event.target.value)
-                  setConfirmProgram(false)
-                }}
-                disabled={
-                  isSaving ||
-                  Boolean(removingStudentId) ||
-                  eligibleStudents.length === 0
-                }
-              >
-                <option value="">{eligibleStudents.length ? 'Select a student' : 'No students available for this program'}</option>
-                {eligibleStudents.map((student) => (
-                  <option
-                    key={student.id}
-                    value={student.id}
-                  >
-                    {student.name}
-                    {student.student_id ? ` · ${student.student_id}` : ''}
-                    {'previous_coordinator_id' in student ? ' · Program review' : ''}
-                    {!student.program ? ' · Confirm program' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {selectedStudent && !selectedStudent.program && (
-              <label className="assignment-program-confirmation">
-                <input type="checkbox" checked={confirmProgram} disabled={isSaving}
-                  onChange={(event) => setConfirmProgram(event.target.checked)} />
-                I verified that this student is enrolled in {coordinatorProgram}.
+                  setConfirmed(false)
+                }}>
+                  <option value="">Select a coordinator</option>
+                  {eligible.map(group => <option key={group.id} value={group.id}>{group.name} · {group.program}</option>)}
+                </select>
               </label>
-            )}
-
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={
-                isSaving ||
-                Boolean(removingStudentId) ||
-                !coordinatorId ||
-                !selectedStudent ||
-                (!selectedStudent.program && !confirmProgram)
-              }
-            >
-              {isSaving
-                ? 'Assigning...'
-                : selectedStudent && 'previous_coordinator_id' in selectedStudent
-                  ? 'Save assignment'
-                  : 'Assign student'}
-            </button>
-
-            {/* EMPTY STATES */}
-
-            {data.coordinators.length === 0 && (
-              <p className="empty-state">
-                Create an active coordinator account
-                before assigning students.
-              </p>
-            )}
-
-            {data.coordinators.length > 0 &&
-              data.unassigned_students.length === 0 && (
-                <p className="empty-state">
-                  All active students are assigned.
-                </p>
-              )}
-          </form>
-
-          {data.program_review.length > 0 && (
-            <section className="panel assignment-coordinator-card">
-              <div className="panel-heading">
-                <div>
-                  <h2>Assignments needing program review</h2>
-                  <p>Use the form above to confirm the program or assign a matching coordinator.</p>
-                </div>
-              </div>
-              <ul className="assignment-student-list">
-                {data.program_review.map(student => (
-                  <li key={student.id}>
-                    <span><strong>{student.name}</strong>
-                      <small>{student.program ?? 'Program unknown'} · {student.previous_coordinator_name}</small>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <div className="assignment-coordinator-grid">
-            {data.coordinators.map((coordinator) => (
-              <section
-                key={coordinator.id}
-                className="panel assignment-coordinator-card"
-              >
-                <div className="panel-heading">
-                  <div>
-                    <h2>{coordinator.name}</h2>
-                    <p>{coordinator.program ?? 'Program not set'}</p>
-
-                    <p>
-                      {coordinator.students.length}
-                      {' '}assigned student
-                      {coordinator.students.length === 1
-                        ? ''
-                        : 's'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* STUDENT LIST */}
-
-                {coordinator.students.length === 0 ? (
-                  <p className="empty-state">
-                    No students assigned yet.
-                  </p>
-                ) : (
-                  <ul className="assignment-student-list">
-                    {coordinator.students.map((student) => (
-                      <li key={student.id}>
-                        <span>
-                          <strong>{student.name}</strong>
-
-                          <small>
-                            {student.student_id ||
-                              'No student ID'}
-                          </small>
-                        </span>
-
-                        <button
-                          type="button"
-                          className="assignment-remove-button"
-                          disabled={
-                            isSaving ||
-                            Boolean(removingStudentId)
-                          }
-                          onClick={() => {
-                            void removeAssignment(
-                              coordinator.id,
-                              student
-                            )
-                          }}
-                        >
-                          {removingStudentId === student.id
-                            ? 'Removing...'
-                            : 'Remove'}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
-          </div>
-        </>
+              {!record.program && next && <label className="manage-user-program-confirmation">
+                <input type="checkbox" checked={confirmed} disabled={saving} onChange={event => setConfirmed(event.target.checked)} />
+                {' '}Confirm that the student belongs to {next.program}.
+              </label>}
+            </> : <p>No other eligible coordinator is available for this term.</p>}
+          </> : <p>This student is unavailable for assignment. Close the dialog and refresh User Management.</p>}
+          <footer>
+            <button type="button" className="manage-user-secondary" onClick={onClose} disabled={saving}>Cancel</button>
+            {eligible.length > 0 && <button type="submit" className="manage-user-primary" disabled={!canSave || saving}>
+              {saving ? 'Saving…' : 'Save assignment'}
+            </button>}
+          </footer>
+        </form>
       )}
-    </section>
+      {error && <p role="alert" className="manage-user-error">{error}</p>}
+      {savedName && <footer><button type="button" className="manage-user-primary" onClick={onClose}>Done</button></footer>}
+    </dialog>
   )
 }

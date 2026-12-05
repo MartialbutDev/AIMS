@@ -9,7 +9,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import get_current_user
 from app.services import company_intake as intake_service
 from app.services.excel_service import ExcelExportService
 from app.models.company import Company
@@ -62,6 +62,14 @@ def require_company_manager(
             detail="You do not have permission to manage companies.",
         )
 
+    return current_user
+
+
+def require_company_reader(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if get_user_role(current_user) == "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Company directory access is unavailable to administrators.")
     return current_user
 
 
@@ -187,7 +195,7 @@ async def get_companies(
     limit: int = Query(50, ge=1, le=500),
     q: str = Query('', max_length=100),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_company_reader),
 ):
     """
     Public-to-authenticated-users company directory.
@@ -265,26 +273,6 @@ async def get_manageable_companies(
     return with_intakes(db, rows)
 
 
-@router.get("/all", response_model=List[CompanyResponse])
-async def get_all_companies_admin(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=500),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("admin")),
-):
-    """
-    Active company directory for administrators.
-    """
-    rows = (
-        db.query(Company).filter(Company.is_active.is_(True))
-        .order_by(Company.name.asc())
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
-    return with_intakes(db, rows)
-
-
 @router.post("/export")
 def export_company_directory(
     company_ids: Annotated[list[Annotated[str, Field(min_length=1, max_length=36)]], Body(embed=True, min_length=1)],
@@ -320,9 +308,11 @@ async def get_dean_partner_directory(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role("dean")),
+    current_user: User = Depends(require_company_reader),
 ):
     """Read-only directory of active partnerships, using the placement MOA checks."""
+    if get_user_role(current_user) != "dean":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
     today = datetime.now(timezone(timedelta(hours=8))).date()
     candidates = db.query(Company).filter(Company.is_active.is_(True), Company.is_moa_signed.is_(True))
     # Apply the shared readiness rules before counting or slicing pages.
@@ -333,9 +323,9 @@ async def get_dean_partner_directory(
     for company in partners[skip:skip + limit]:
         state = moa_state(company)
         days = (company.moa_expires_at - today).days
-        status = 'expiring' if days <= MOA_EXPIRING_WITHIN_DAYS else 'current'
+        moa_status = 'expiring' if days <= MOA_EXPIRING_WITHIN_DAYS else 'current'
         items.append({**CompanyResponse.model_validate(company).model_dump(mode='json'),
-                      'moa_status': status, 'moa_ready': state['ready'],
+                      'moa_status': moa_status, 'moa_ready': state['ready'],
                       'days_to_expiry': days, 'checks': state['checks']})
     return {'items': items, 'total': total, 'as_of': today.isoformat()}
 
@@ -344,12 +334,12 @@ async def get_dean_partner_directory(
 async def get_company(
     company_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_company_reader),
 ):
     """
     Access rules:
-    - Active company: any authenticated user
-    - Inactive company: admin or career_center only
+    - Active company: authenticated company-directory readers
+    - Inactive company: Career Center only
 
     Unauthorized users receive 404 for inactive
     companies to avoid revealing their existence.

@@ -12,7 +12,6 @@ const CONFIRM_EXPORT_KEY = 'aims.admin.settings.confirmExport'
 const LANDING_SECTIONS = [
   'dashboard',
   'users',
-  'assignments',
   'notifications',
 ] as const
 
@@ -208,12 +207,6 @@ export function AdminSettingsWorkspace({
       description: 'View accounts, roles and account status',
       path: '/admin/users',
       icon: 'users' as const,
-    },
-    {
-      title: 'Assignments',
-      description: 'Review coordinator assignments',
-      path: '/admin/assignments',
-      icon: 'file' as const,
     },
     {
       title: 'Notifications',
@@ -456,7 +449,6 @@ export function AdminSettingsWorkspace({
               >
                 <option value="dashboard">Overview dashboard</option>
                 <option value="users">User management</option>
-                <option value="assignments">Assignments</option>
                 <option value="notifications">Notifications</option>
               </select>
             </label>

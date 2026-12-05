@@ -267,7 +267,6 @@ class CoordinatorCompanyTests(unittest.TestCase):
     def test_roster_previews_and_saves_profile_details_from_csv_and_pdf(self):
         from io import BytesIO
         from fastapi import UploadFile
-        from unittest.mock import patch
 
         term = ('2026-2027', '1', 'c1', 'BSIT')
         header = 'Student ID No.,Full name,Program,Semester,Email,Gender,Contact Number'
@@ -275,8 +274,11 @@ class CoordinatorCompanyTests(unittest.TestCase):
         pdf_text = (header.replace(',', ' ') + '\n'
                     '9907284322 Test Second BSIT 1 roster-two@example.com MALE +1 202-555-0122')
         csv_preview = student_roster.preview(UploadFile(BytesIO(csv.encode()), filename='test.csv'), term)
-        with patch.object(student_roster.OCRService, 'extract_text_from_pdf', return_value=pdf_text):
-            pdf_preview = student_roster.preview(UploadFile(BytesIO(b'%PDF-'), filename='test.pdf'), term)
+        with pymupdf.open() as document:
+            page = document.new_page()
+            page.insert_text((30, 40), pdf_text, fontsize=10)
+            pdf_bytes = document.tobytes()
+        pdf_preview = student_roster.preview(UploadFile(BytesIO(pdf_bytes), filename='test.pdf'), term)
         payload = student_roster.ImportRequest(
             academic_year=term[0], semester=term[1], rows=csv_preview['rows'] + pdf_preview['rows'],
         )

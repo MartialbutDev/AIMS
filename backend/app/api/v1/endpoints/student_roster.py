@@ -19,6 +19,7 @@ from app.models.coordinator_assignment import CoordinatorStudentAssignment
 from app.models.user import User, UserRole
 from app.schemas.user import StudentGender
 from app.services.ocr_service import OCRService
+from app.services.official_student_roster import TITLE, read_official_roster
 from app.services.academic_requirements import PROGRAM_CATALOG, student_programs
 
 router = APIRouter()
@@ -134,7 +135,12 @@ def preview(file: UploadFile, term=Depends(roster_term)):
             with TemporaryDirectory() as folder:
                 path = Path(folder) / "roster.pdf"
                 path.write_bytes(content)
-                parsed = parse_pdf(OCRService.extract_text_from_pdf(str(path)))
+                parsed = read_official_roster(path, term[0], term[1])
+                if parsed is None:
+                    extracted = OCRService.extract_text_from_pdf(str(path))
+                    if TITLE in " ".join(extracted.lower().split()):
+                        raise HTTPException(422, "Upload the original official class-list PDF with selectable text, or use CSV.")
+                    parsed = parse_pdf(extracted)
         else:
             raise HTTPException(422, "Choose a UTF-8 CSV or readable PDF roster.")
         rows = []

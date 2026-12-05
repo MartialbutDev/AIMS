@@ -41,10 +41,8 @@ const NAV_BY_ROLE = {
   admin: [
     { label: 'Dashboard', slug: 'dashboard', icon: 'grid' },
     { label: 'Users', slug: 'users', icon: 'users' },
-    { label: 'Active companies', slug: 'companies-directory', icon: 'building' },
     { label: 'Activity history', slug: 'activity-history', icon: 'clock' },
     { label: 'Coordinator designations', slug: 'coordinators', icon: 'badge' },
-    { label: 'Assignments', slug: 'assignments', icon: 'route' },
     { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
     { label: 'Announcements', slug: 'announcements', icon: 'bell' },
   ],
@@ -143,10 +141,8 @@ function DashboardWorkspace({
   const sectionLabels: Record<string, string> = {
     dashboard: 'Dashboard',
     users: 'Users',
-    'company-access': session.role === 'admin' ? 'Active companies' : 'Company access',
-    'companies-directory': 'Active companies',
+    'company-access': 'Company access',
     'activity-history': 'Activity history',
-    assignments: 'Assignments',
     students: 'Students',
     'historical-students': 'History',
     'direct-placements': session.role === 'career_center' ? 'Partnership review' : 'Direct placements',

@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from 'react'
-import { ActiveCompaniesPage } from './ActiveCompaniesPage'
 import { ActivityHistory } from './ActivityHistory'
 
 import type { UserSession } from '../../types/auth'
@@ -34,7 +33,6 @@ import { HelpCenterPage } from '../shared/UtilityPages'
 import { AdminDashboardPage } from './AdminDashboardPage'
 import { UsersPage } from './UsersPage'
 import { CompletionPage } from '../shared/CompletionPage'
-import { AssignmentsPage } from './AssignmentsPage'
 import { CoordinatorManagement } from './CoordinatorManagement'
 import { NotificationsPage } from './NotificationsPage'
 import { SettingsPage } from './SettingsPage'
@@ -287,24 +285,12 @@ export function AdminPages({
       )
       break
 
-    // ========================================
-    // COORDINATOR ASSIGNMENTS
-    // ========================================
-
     case 'activity-history':
       content = <ActivityHistory />
-      break
-    case 'companies-directory':
-    case 'company-access':
-      content = <ActiveCompaniesPage />
       break
 
     case 'coordinators':
       content = <CoordinatorManagement />
-      break
-
-    case 'assignments':
-      content = <AssignmentsPage />
       break
 
     // ========================================

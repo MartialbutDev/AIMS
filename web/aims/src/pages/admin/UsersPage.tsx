@@ -1,3 +1,4 @@
+import { StudentCoordinatorDialog } from './AssignmentsPage'
 import { ManageUserDialog } from './ManageUserDialog'
 import { updateAdminUser, deleteAdminUser, type UpdateAdminUserInput } from '../../services/adminService'
 
@@ -75,6 +76,7 @@ export function UsersPage({
   // STATE
   // ========================================
 
+  const [assignmentStudent, setAssignmentStudent] = useState<AdminUser | null>(null)
   const [selected, setSelected] = useState<{ user: AdminUser; mode: 'edit' | 'delete' } | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -603,7 +605,9 @@ export function UsersPage({
                           : 'Inactive'}
                       </span>
                     </td>
-                    <td><div className="admin-user-row-actions"><button type="button" aria-label={`Edit ${user.firstName} ${user.lastName}`} onClick={() => openAction(user, 'edit')}>Edit</button><button type="button" disabled={user.email.toLowerCase() === currentEmail.toLowerCase()} title={user.email.toLowerCase() === currentEmail.toLowerCase() ? 'You cannot delete your own account' : 'Delete unused account'} aria-label={`Delete ${user.firstName} ${user.lastName}`} onClick={() => openAction(user, 'delete')}>Delete</button></div></td>
+                    <td><div className="admin-user-row-actions">
+                      {user.role === 'student' && user.isActive && <button type="button" onClick={() => setAssignmentStudent(user)}>Reassign coordinator</button>}
+                      <button type="button" aria-label={`Edit ${user.firstName} ${user.lastName}`} onClick={() => openAction(user, 'edit')}>Edit</button><button type="button" disabled={user.email.toLowerCase() === currentEmail.toLowerCase()} title={user.email.toLowerCase() === currentEmail.toLowerCase() ? 'You cannot delete your own account' : 'Delete unused account'} aria-label={`Delete ${user.firstName} ${user.lastName}`} onClick={() => openAction(user, 'delete')}>Delete</button></div></td>
                   </tr>
                 ))}
 
@@ -663,6 +667,7 @@ export function UsersPage({
           use HTTPS in production.
         </p>
       </div>
+      {assignmentStudent && <StudentCoordinatorDialog student={assignmentStudent} onClose={() => setAssignmentStudent(null)} />}
       {selected && <ManageUserDialog key={`${selected.user.id}-${selected.mode}`} user={selected.user} mode={selected.mode} ownAccount={selected.user.email.toLowerCase() === currentEmail.toLowerCase()} busy={actionBusy} error={actionError} onClose={() => { if (!actionBusy) setSelected(null) }} onEdit={() => openAction(selected.user, 'edit')} onSave={saveUser} onDelete={removeUser} />}
     </section>
   )

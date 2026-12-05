@@ -66,10 +66,9 @@ export function AdminDashboardPage({
       <SystemUsage />
 
       <section className="stake-admin-desk" aria-label="Administration priorities">
-        <div className="stake-admin-desk-title"><h2>Accounts and assignments</h2></div>
+        <div className="stake-admin-desk-title"><h2>Accounts</h2></div>
         <div className="stake-admin-register">
           <button type="button" onClick={() => onNavigate('users')}><span>01</span><div><strong>Account directory</strong><small>Stakeholder accounts and user imports</small></div><Icon name="arrow" size={18} /></button>
-          <button type="button" onClick={() => onNavigate('assignments')}><span>02</span><div><strong>Assignment register</strong><small>Student-to-coordinator rosters</small></div><Icon name="arrow" size={18} /></button>
         </div>
       </section>
 
@@ -215,14 +214,6 @@ export function AdminDashboardPage({
             </ul>
           )}
 
-          <button
-            type="button"
-            className="admin-dashboard-text-action"
-            onClick={() => onNavigate('assignments')}
-          >
-            Manage Student Assignments
-            <Icon name="arrow" size={15} />
-          </button>
         </section>
       </div>
 
@@ -316,21 +307,6 @@ export function AdminDashboardPage({
               <Icon name="arrow" size={16} />
             </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('assignments')}
-            >
-              <span className="admin-dashboard-action-icon">
-                <Icon name="briefcase" size={18} />
-              </span>
-
-              <span>
-                <strong>Student Assignments</strong>
-                <small>Manage coordinator rosters</small>
-              </span>
-
-              <Icon name="arrow" size={16} />
-            </button>
 
             <button
               type="button"

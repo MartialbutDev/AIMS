@@ -3,7 +3,7 @@ export function notificationDestination(data: Record<string, unknown> | null | u
     student: ['onboarding', 'applications', 'documents', 'forms', 'pre-deployment', 'attendance', 'journals', 'completion', 'direct-placements'],
     coordinator: ['notifications', 'applications', 'students', 'document-verification', 'document-templates', 'direct-placements'],
     dean: ['notifications', 'direct-placements'], 'career-center': ['notifications', 'applications', 'companies', 'direct-placements'],
-    company: ['notifications', 'applications', 'interns'], admin: ['notifications', 'document-verification', 'assignments', 'coordinators'],
+    company: ['notifications', 'applications', 'interns'], admin: ['notifications', 'document-verification', 'coordinators'],
   }
   if (data?.source === 'completion' && root === 'student' && data.action === 'company_confirmed' && typeof data.application_id === 'string') {
     return '/student/applications?' + new URLSearchParams({ id: data.application_id })
@@ -120,6 +120,7 @@ export function notificationDestination(data: Record<string, unknown> | null | u
   }
   if (data?.source === 'completion' && data?.web_path === `/${root}/completion`) return `/${root}/completion`
   const path = data?.web_path
+  if (root === 'admin' && path === '/admin/assignments') return '/admin/users'
   if (typeof path === 'string' && (allowed[root] ?? []).some(page => path === `/${root}/${page}`)) return path
   if (root === 'student') {
     const destination = kind === 'application' ? 'applications' : kind === 'dtr' ? 'attendance' : kind === 'journal' ? 'journals' : kind === 'document' ? 'documents' : null
