@@ -858,6 +858,12 @@ async def get_dtr_summary(
         else None
     )
 
+    if target.get('demo_minutes') is not None:
+        from app.services.attendance_breaks import demo_hour_progress
+        from app.services.reporting_scope import approved_attendance_records
+        rows = approved_attendance_records(db, {current_user.id}, academic_year, semester)
+        remaining_hours, progress_pct = demo_hour_progress(target['demo_minutes'], rows)
+
     return {
         "total_entries": int(
             row.total_entries or 0

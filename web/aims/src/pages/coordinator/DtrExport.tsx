@@ -32,12 +32,12 @@ export function DtrExport({ studentId }: { studentId: string }) {
     setError('')
     setNotice('')
     try {
-      const params = new URLSearchParams({ student_id: studentId, academic_year: year, semester, approved_only: String(approvedOnly) })
+      const params = new URLSearchParams({ student_id: studentId, academic_year: year, semester, approved_only: String(approvedOnly), format: "pdf" })
       const blob = await apiRequestBlob(`/api/v1/excel/export/dtr?${params}`)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `DTR_${year}_Sem${semester}.xlsx`
+      link.download = `DTR_${year}_Sem${semester}.pdf`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -56,7 +56,7 @@ export function DtrExport({ studentId }: { studentId: string }) {
       {terms.map(term => <option key={`${term.academic_year}|${term.semester}`} value={`${term.academic_year}|${term.semester}`}>AY {term.academic_year} · Semester {term.semester}</option>)}
     </select></label>
     <label><input type="checkbox" checked={approvedOnly} disabled={busy} onChange={event => setApprovedOnly(event.target.checked)} /> Approved entries only</label>
-    <button type="button" disabled={busy || !selection} onClick={() => void download()}>{busy ? 'Exporting…' : 'Export Excel'}</button>
+    <button type="button" disabled={busy || !selection} onClick={() => void download()}>{busy ? 'Exporting…' : 'Export DTR PDF'}</button>
     <p>Approved hours match Internship Progress for the selected semester.</p>
     {error && <p className="sr-error" role="alert">{error} <button type="button" disabled={busy} onClick={() => setRetry(value => value + 1)}>Reload semesters</button></p>}
     {notice && <p role="status">{notice}</p>}

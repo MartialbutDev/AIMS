@@ -7,6 +7,15 @@ class ProgramRequirement(BaseModel):
     aliases: list[str] = Field(default_factory=list,max_length=30)
     required_hours: int | None = Field(default=None,ge=1,le=3000,strict=True)
 
+    demo_minutes: int | None = Field(default=None, ge=1, le=180000, strict=True)
+    demo_student_number: str | None = Field(default=None, pattern=r'^[0-9]{8,50}$')
+
+    @model_validator(mode='after')
+    def validate_demo_target(self):
+        if (self.demo_minutes is None) != (self.demo_student_number is None):
+            raise ValueError('Enter both the demo student number and demo minutes, or clear both fields.')
+        return self
+
     @field_validator('name')
     @classmethod
     def clean_name(cls,value):

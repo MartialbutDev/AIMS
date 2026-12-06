@@ -42,7 +42,14 @@ def save_school(body: SchoolNameInput, db=Depends(get_db), user=Depends(admin)):
 
 @router.get('/current')
 def current(db=Depends(get_db), user=Depends(get_current_user)):
-    return service.rules(db)
+    current_rule = service.rules(db)
+    programs = current_rule.get('program_requirements')
+    if programs is None:
+        return current_rule
+    return {**current_rule, 'program_requirements': [
+        {key: value for key, value in program.items() if not key.startswith('demo_')}
+        for program in programs
+    ]}
 
 
 @router.get('')

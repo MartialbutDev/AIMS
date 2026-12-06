@@ -163,3 +163,68 @@ class ProgramHourTargetTests(unittest.TestCase):
         other.as_user('c1');asyncio.run(dtr.update_dtr_status(row.id,DTRUpdate(status='approved'),other.db,other.actor))
         other.as_user('s1');summary=other.client.get('/dtr/summary').json()
         self.assertEqual(summary['total_hours'],8);self.assertIsNone(summary['required_hours'])
+
+    def test_demo_minute_is_scoped_and_requires_a_full_approved_minute(self):
+        from datetime import time
+        from app.models.dtr import DTR
+
+        student = self.db.get(User, 's1')
+        student.student_id = '2026000001'
+        self.cor('s2', 'BSIT')
+        self.db.query(CoordinatorStudentAssignment).filter_by(
+            student_id='s2', academic_year='2026-2027', semester='1',
+        ).one().roster_program = 'BSIT'
+        self.db.delete(self.db.get(DTR, 'time1'))
+        row = self.db.get(DTR, 'time0')
+        row.time_in = time(8)
+        row.time_out = time(8, 0, 59)
+        row.total_hours = .02  # The recorded hours alone cannot distinguish 59 from 60 seconds.
+        self.db.commit()
+
+        targets = copy.deepcopy(policy.PROGRAM_CATALOG)
+        targets[0].update(required_hours=486, demo_minutes=1, demo_student_number=student.student_id)
+        body = {k: v for k, v in policy.legacy_rules().items() if k in policy.FIELDS}
+        body.update(program_requirements=targets, required_hours=None, expected_version=0,
+                    reason='Capstone demonstration test', activate=True)
+        self.h.as_user('admin', UserRole.ADMIN)
+        response = self.client.put('/academic-requirements', json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['program_requirements'][0]['required_hours'], 486)
+        self.assertEqual(policy.hour_target(self.db, '2026-2027', '1', 's1')['demo_minutes'], 1)
+        self.assertEqual(policy.required_hours(self.db, '2026-2027', '1', 's2'), 486)
+        self.h.as_user('s1', UserRole.STUDENT)
+        current = self.client.get('/academic-requirements/current').json()
+        self.assertFalse(any(k.startswith('demo_') for k in current['program_requirements'][0]))
+        self.assertFalse(self.h.detail().json()['checklist']['ready_to_request'])
+        self.assertEqual(self.client.get('/dtr/summary').json()['progress_percent'], 98)
+        self.assertEqual(self.h.request().status_code, 409)
+
+        row = self.db.get(DTR, 'time0')
+        row.time_out = time(8, 1)
+        self.db.commit()
+        self.assertTrue(self.h.detail().json()['checklist']['ready_to_request'])
+        self.assertEqual(self.client.get('/dtr/summary').json()['progress_percent'], 100)
+        self.h.as_user('hte', UserRole.HTE_SUPERVISOR)
+        detail = self.client.get('/company/interns/' + self.h.deployment.id)
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()['required_hours'], .02)
+        self.assertEqual(detail.json()['demo_minutes'], 1)
+
+        # Clearing the demo while the placement is still active restores the saved hours.
+        self.assertEqual(self.save({'BSIT': 486}, 1).status_code, 200)
+        self.assertEqual(policy.required_hours(self.db, '2026-2027', '1', 's1'), 486)
+        self.h.as_user('s1', UserRole.STUDENT)
+        self.assertFalse(self.h.detail().json()['checklist']['ready_to_request'])
+
+        self.h.as_user('admin', UserRole.ADMIN)
+        body['expected_version'] = 2
+        response = self.client.put('/academic-requirements', json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        for response in (
+            self.h.request(),
+            self.h.company(hours='.02'),
+            self.h.action('acknowledge'),
+            self.h.action('archive'),
+        ):
+            self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(policy.hour_target(self.db, '2026-2027', '1', 's1')['demo_minutes'], 1)

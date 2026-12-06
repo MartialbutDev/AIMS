@@ -148,6 +148,11 @@ class AttendanceDay(NamedTuple):
 def _attendance_day(deployment, schedule, workday, exceptions, company_holidays, approved_absences) -> AttendanceDay:
     if not _active(deployment, workday):
         return AttendanceDay("not_started")
+    return scheduled_attendance_day(deployment, schedule, workday, exceptions, company_holidays, approved_absences)
+
+
+def scheduled_attendance_day(deployment, schedule, workday, exceptions, company_holidays, approved_absences):
+    """Resolve calendar rules for a day already within the placement period."""
     if (deployment.company_id, workday) in company_holidays:
         return AttendanceDay("company_holiday")
     if (deployment.id, workday) in approved_absences:

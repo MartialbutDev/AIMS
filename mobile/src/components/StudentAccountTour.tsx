@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import Svg, { Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
@@ -95,8 +96,17 @@ export function StudentAccountTour({ guest = false, guestReplay, onGuestClose, o
   return <Spotlight {...layout} guest={guest} close={close} />
 }
 
-const HALO = 4
 const SHEET_GAP = 10
+const OUTLINE_WIDTH = 2
+
+function roundedTargetPath({ x, y, width, height }: Box, radius: number) {
+  const right = x + width
+  const bottom = y + height
+  const r = Math.min(radius, width / 2, height / 2)
+  return `M ${x + r} ${y} H ${right - r} A ${r} ${r} 0 0 1 ${right} ${y + r} V ${bottom - r}
+    A ${r} ${r} 0 0 1 ${right - r} ${bottom} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${bottom - r}
+    V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`
+}
 
 function Spotlight({ scroll, content, targets, scrollY, contentHeight, guest, close }: TourProps & { close: () => void }) {
   const { colors } = useTheme()
@@ -113,7 +123,8 @@ function Spotlight({ scroll, content, targets, scrollY, contentHeight, guest, cl
   const focus = targets[targetName]
   const last = step === tour.length - 1
   const totalSteps = tour[tour.length - 1].number
-  const visibleBottom = area.height - cardHeight - SHEET_GAP - insets.bottom
+  const sheetMargin = Math.max(SHEET_GAP, insets.bottom)
+  const visibleBottom = area.height - cardHeight - sheetMargin - SHEET_GAP
 
   useFocusEffect(useCallback(() => {
     setTourActive(true)
@@ -136,7 +147,7 @@ function Spotlight({ scroll, content, targets, scrollY, contentHeight, guest, cl
       target.measureLayout(container, (x, y, width, height) => {
         if (!active || width <= 0 || height <= 0) return
         const maxOffset = Math.max(0, contentHeight - area.height)
-        const center = Math.max(HALO, (visibleBottom - height) / 2)
+        const center = Math.max(OUTLINE_WIDTH, (visibleBottom - height) / 2)
         const offset = Math.max(0, Math.min(y - center, maxOffset))
         setMeasurement({ step, x, y, width, height })
         scroll.current?.scrollTo({ y: offset, animated: false })
@@ -148,27 +159,21 @@ function Spotlight({ scroll, content, targets, scrollY, contentHeight, guest, cl
   // The anchor and the overlay are in the same dashboard view. The scroll event gives
   // the actual offset, including any clamp at the top or bottom of the list.
   const target = measurement?.step === step ? measurement : null
-  const top = target ? target.y - scrollY - HALO : 0
-  const box = target && top >= 0 && top + target.height + HALO * 2 <= visibleBottom
-    ? { x: Math.max(0, target.x - HALO), y: top,
-        width: Math.min(area.width, target.x + target.width + HALO) - Math.max(0, target.x - HALO),
-        height: target.height + HALO * 2 }
-    : null
-
-  const dim = (style: { top?: number; left?: number; right?: number; bottom?: number; width?: number; height?: number }) =>
-    <View style={[styles.dim, style]} pointerEvents="none" />
+  const top = target ? target.y - scrollY : 0
+  const highlight = target && top >= 0 && top + target.height <= visibleBottom
+    ? roundedTargetPath({ ...target, y: top }, targetName === 'notifications' || targetName === 'profile' ? 20 : 16)
+    : ''
+  const screen = `M 0 0 H ${area.width} V ${area.height} H 0 Z`
 
   return (
     <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={close}
       onLayout={event => { const { width, height } = event.nativeEvent.layout; setArea(previous => width === previous.width && height === previous.height ? previous : { width, height }); }}>
-      {box ? <>
-        {dim({ top: 0, left: 0, right: 0, height: box.y })}
-        {dim({ top: box.y + box.height, left: 0, right: 0, bottom: 0 })}
-        {dim({ top: box.y, left: 0, width: box.x, height: box.height })}
-        {dim({ top: box.y, left: box.x + box.width, right: 0, height: box.height })}
-        <View pointerEvents="none" style={[styles.ring, { left: box.x, top: box.y, width: box.width, height: box.height }]} />
-      </> : dim({ top: 0, left: 0, right: 0, bottom: 0 })}
-      <View style={[styles.sheet, { maxHeight: area.height ? Math.max(132, area.height * .49) : undefined, marginBottom: Math.max(10, insets.bottom), backgroundColor: colors.card, borderColor: colors.border }]}
+      {area.width > 0 && area.height > 0 && <Svg pointerEvents="none" style={StyleSheet.absoluteFill}
+        width={area.width} height={area.height}>
+        <Path d={`${screen} ${highlight}`} fill="#090a1f" fillOpacity={0.68} fillRule="evenodd" />
+        {highlight ? <Path d={highlight} fill="none" stroke="#FFC629" strokeWidth={OUTLINE_WIDTH} /> : null}
+      </Svg>}
+      <View style={[styles.sheet, { maxHeight: area.height ? Math.max(132, area.height * .49) : undefined, marginBottom: sheetMargin, backgroundColor: colors.card, borderColor: colors.border }]}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)}>
         <ScrollView bounces={false} style={styles.instructionScroll} contentContainerStyle={styles.copy}>
           <Text style={{ color: colors.accent, fontWeight: '700' }} accessibilityLiveRegion="polite">Step {number} of {totalSteps}</Text>
@@ -194,8 +199,6 @@ function TourButton({ label, onPress, primary }: { label: string; onPress: () =>
 
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'flex-end' },
-  dim: { position: 'absolute', backgroundColor: 'rgba(9,10,31,0.68)' },
-  ring: { position: 'absolute', borderColor: '#FFC629', borderWidth: 3, borderRadius: 20 },
   sheet: { width: '94%', maxWidth: 560, alignSelf: 'center', borderWidth: 1, borderRadius: 24, padding: 16, gap: 12 },
   instructionScroll: { flexGrow: 0, flexShrink: 1 },
   copy: { gap: 6 },

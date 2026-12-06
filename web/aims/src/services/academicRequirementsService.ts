@@ -1,6 +1,6 @@
 import { apiRequest } from './apiClient'
 
-export interface ProgramRequirement { code: string; name: string; aliases: string[]; required_hours: number | null }
+export interface ProgramRequirement { code: string; name: string; aliases: string[]; required_hours: number | null; demo_student_number?: string | null; demo_minutes?: number | null }
 export const PROGRAM_CATALOG: ProgramRequirement[] = [
   { code:'BSIT',name:'Bachelor of Science in Information Technology',aliases:['BS INFORMATION TECHNOLOGY','BS IN INFORMATION TECHNOLOGY'],required_hours:null },
   { code:'BSDS',name:'Bachelor of Science in Data Science',aliases:['BS DATA SCIENCE','BS IN DATA SCIENCE'],required_hours:null },

@@ -10,6 +10,7 @@ from pathlib import Path
 from contextlib import suppress
 
 from app.core.file_storage import staged_file
+from app.services.attendance_breaks import approved_demo_seconds
 
 from fastapi import HTTPException
 from sqlalchemy import inspect, or_, tuple_
@@ -183,12 +184,19 @@ def checklist(db, obj, case=None):
     hours = round(sum(r.total_hours for r in valid), 2)
     target = hour_target(db,obj.academic_year,obj.semester,obj.student_id)
     required = target['required_hours']
+    minutes = target.get('demo_minutes')
+    meets_hours = required is not None and hours >= required
+    hours_label = f'{required} school-approved internship hours' if required is not None else 'Required hours awaiting configuration'
+    if minutes is not None:
+        total_seconds = approved_demo_seconds(valid)
+        meets_hours = total_seconds >= minutes * 60
+        hours_label = f'Demonstration target: {minutes} approved minute' + ('s' if minutes != 1 else '')
     docs = DeploymentService.get_checklist(db, obj)
     count = db.query(Deployment).filter(Deployment.student_id == obj.student_id, Deployment.academic_year == obj.academic_year,
         Deployment.semester == obj.semester, Deployment.status.in_([DeploymentStatus.DEPLOYED, DeploymentStatus.COMPLETED])).count()
     items = [
         {'key':'deployment', 'label':'Confirmed internship deployment', 'met': bool(obj.confirmed_by and obj.confirmed_at and start and count == 1)},
-        {'key':'hours', 'label':f'{required} school-approved internship hours' if required is not None else 'Required hours awaiting configuration', 'met': required is not None and hours >= required},
+        {'key':'hours', 'label':hours_label, 'met':meets_hours},
         {'key':'dtr', 'label':'All term DTR reviewed, complete and within the internship period', 'met': bool(records) and len(valid) == len(records)},
         {'key':'journals', 'label':'At least one journal, with all term journals approved', 'met': bool(journals) and all(value(j.status) == 'approved' for j in journals)},
         {'key':'documents', 'label':'Existing pre-deployment requirements verified', 'met': docs['documents_ready']},

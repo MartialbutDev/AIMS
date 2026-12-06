@@ -1,5 +1,6 @@
 """Term-scoped DTR workbooks for students and assigned coordinators."""
 from datetime import datetime
+from typing import Literal
 import re
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from app.core.security import get_current_user
 from app.core.assignment_access import coordinator_assignment_keys, get_current_academic_term, ensure_coordinator_student_access
 from app.models.user import User, UserRole
 from app.models.dtr import DTR
+from app.services.dtr_pdf import generate_dtr_pdf
 from app.services.excel_service import ExcelExportService
 from app.services.reporting_scope import approved_hours
 
@@ -46,6 +48,7 @@ def export_terms(student_id: str | None = None, db: Session = Depends(get_db),
 async def export_dtr_report(
     academic_year: str | None = None, semester: str | None = None,
     student_id: str | None = None, approved_only: bool = False,
+    format: Literal["xlsx", "pdf"] = "xlsx",
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
     target = export_student(current_user, student_id)
@@ -69,6 +72,11 @@ async def export_dtr_report(
     records = query.order_by(DTR.date, DTR.id).all()
     if not records:
         raise HTTPException(404, 'No matching DTR records for the selected semester')
+    if format == "pdf":
+        pdf = generate_dtr_pdf(db, student, records, (academic_year, semester))
+        filename = f"DTR_{academic_year}_Sem{semester}.pdf"
+        return Response(content=pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
     credited = approved_hours(db, {target}, academic_year, semester)[target]
     workbook = ExcelExportService.generate_dtr_report(
         db=db, student_id=target, student=student, dtr_records=records,

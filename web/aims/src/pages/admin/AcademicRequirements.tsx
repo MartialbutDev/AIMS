@@ -39,7 +39,7 @@ export function AcademicRequirements() {
     try {
       const payload={...draft,program_requirements:targets,programs:[...new Set(targets.flatMap(p=>[p.code,p.name,...p.aliases]))],practicum_subject_codes:codes.split(',').map(v=>v.trim()).filter(Boolean)}
       const saved=await saveAcademicRule(payload,reason,activate)
-      await load();select(saved);setMessage(activate?'Program requirements saved and term activated.':'Program requirements saved. Unconfigured targets remain pending.')
+      await load();select(saved);setMessage(activate?'Program requirements saved and term activated.':'Program requirements saved.')
     } catch(e) {setError(e instanceof Error?e.message:'Could not save requirements.')}
     finally {saving.current=false;setBusy(false)}
   }
@@ -54,7 +54,7 @@ export function AcademicRequirements() {
       <div className="academic-toolbar"><label>Choose a term<select disabled={busy} value={draft.id??'defaults'} onChange={e=>{const item=items.find(r=>r.id===e.target.value);if(item)select(item)}}>
         {!items.some(r=>r.id===draft.id)&&<option value={draft.id??'defaults'}>{draft.id?'New term':'Current defaults'}</option>}
         {items.map(r=><option key={r.id} value={r.id!}>{r.academic_year} · Semester {r.semester}{r.is_active?' · Active':''}</option>)}
-      </select></label><button type="button" disabled={busy} onClick={()=>{select({...draft,id:null,version:0,is_active:false,locked:false,academic_year:'',semester:'1',program_requirements:targets.map(p=>({...p,required_hours:null}))});setError('');setMessage('')}}>Create another term</button></div>
+      </select></label><button type="button" disabled={busy} onClick={()=>{select({...draft,id:null,version:0,is_active:false,locked:false,academic_year:'',semester:'1',program_requirements:targets.map(p=>({...p,required_hours:null,demo_student_number:null,demo_minutes:null}))});setError('');setMessage('')}}>Create another term</button></div>
       {draft.locked&&<p className="aims-settings-note">This term has verified CORs or deployments. Existing enrollment rules and programs are retained. You can still configure program hours with a recorded reason; completed archives keep their original snapshot.</p>}
       {!current?.program_requirements&&!targets.length&&<p className="aims-settings-note">Add programs to replace the selected term’s shared-hours policy. Blank program targets mean “Not configured,” and will block completion requests until official targets are saved.</p>}
       <fieldset disabled={busy||!ready}><legend>Term requirements</legend>
@@ -70,6 +70,16 @@ export function AcademicRequirements() {
           <header><div><strong>{program.code}</strong><p>{program.name}</p></div><span className={program.required_hours==null?'is-pending':'is-configured'}>{program.required_hours==null?'Not configured':'Configured'}</span></header>
           <div className="academic-grid"><label>Required hours · {program.code}<input aria-label={`Required hours for ${program.code}`} type="number" min="1" max="3000" step="1" placeholder="Not configured" value={program.required_hours??''} onChange={e=>updateProgram(program.code,{required_hours:e.target.value===''?null:Number(e.target.value)})}/><small>Leave blank while the approved target is unknown.</small></label>
           <label>COR program aliases · {program.code}<textarea rows={3} value={program.aliases.join('\n')} onChange={e=>updateProgram(program.code,{aliases:e.target.value.split('\n')})}/><small>One alias per line. The code and full program name are also matched.</small></label></div>
+          <details className="academic-demo-target">
+            <summary>Demonstration target{program.demo_minutes && program.demo_student_number ? ' · ' + program.demo_minutes + ' min' : ''}</summary>
+            <div className="academic-grid">
+              <label>Demo student number<input inputMode="numeric" pattern="[0-9]{8,50}" value={program.demo_student_number ?? ''}
+                onChange={e=>updateProgram(program.code,{demo_student_number:e.target.value || null})} /></label>
+              <label>Demo minutes<input type="number" min="1" max="180000" step="1" value={program.demo_minutes ?? ''}
+                onChange={e=>updateProgram(program.code,{demo_minutes:e.target.value===''?null:Number(e.target.value)})} /></label>
+            </div>
+            <small>Applies only to this student in the active term. Clear both fields and save to restore their official target.</small>
+          </details>
           <button type="button" disabled={Boolean(draft.locked&&existingCodes.has(program.code))} onClick={()=>setDraft({...draft,program_requirements:targets.filter(p=>p.code!==program.code)})}>Remove {program.code}</button>
         </article>)}</div>
         <label>Reason for this change<textarea required minLength={5} maxLength={1000} rows={2} value={reason} onChange={e=>setReason(e.target.value)}/></label>

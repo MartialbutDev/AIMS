@@ -145,7 +145,8 @@ class MonitoringDetail(BaseModel):
     notice: str | None = None
     reminder_schedule: AttendanceSchedule | None = None
     reminder_exceptions: list[AttendanceException] = Field(default_factory=list)
-    required_hours: int | None
+    required_hours: int | float | None
+    demo_minutes: int | None = None
     hours_notice: str | None = None
     hours_status: str = 'configured'
     program_code: str | None = None
@@ -401,12 +402,16 @@ def get_intern(
         Journal.submitted_date >= start,
     )
     from app.services.reporting_scope import valid_approved_record
-    hours = sum(row.total_hours for row in attendance if valid_approved_record(row,deployment.deployment_date))
+    valid = [row for row in attendance if valid_approved_record(row, deployment.deployment_date)]
+    hours = sum(row.total_hours for row in valid)
     approved_hours = round(hours,2)
     result.records_available = True
     result.approved_hours = approved_hours
     result.remaining_hours = round(max(0, required_hours - approved_hours), 2) if required_hours is not None else None
     result.progress_percent = round(min(100, approved_hours / required_hours * 100), 1) if required_hours is not None else None
+    if target.get('demo_minutes') is not None:
+        from app.services.attendance_breaks import demo_hour_progress
+        result.remaining_hours, result.progress_percent = demo_hour_progress(target['demo_minutes'], valid)
     result.attendance_total = attendance.count()
     result.journal_total = journals.count()
     result.attendance = [Attendance(

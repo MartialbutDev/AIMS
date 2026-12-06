@@ -57,15 +57,48 @@
   padding: .45rem 0; border-bottom: 1px solid #e5e8f0; font-size: .82rem;
 }
 .faculty-letter-history li span { color: #48546d; }
-.signed-pdf-review { display: grid; gap: .75rem; min-width: 0; padding: .85rem; border: 1px solid #dee3ed; border-radius: 8px; }
-.signed-pdf-review h3, .signed-pdf-review h4 { margin: 0; }
+.aims-form-dialog.signed-pdf-review { width: min(64rem, calc(100% - 2rem)); }
+.signed-pdf-review .aims-form-dialog-body { display: grid; gap: 1rem; }
+.signed-pdf-review h4 { margin: 0; }
+.signed-pdf-review__body > div:first-child {
+  padding: .85rem;
+  border: 1px solid #dee3ed;
+  border-radius: .65rem;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.signed-pdf-review__body > div:first-child p { margin: .25rem 0 1rem; }
+.signed-pdf-review__body > div:first-child ul { margin: .4rem 0 0; }
 .signed-pdf-review__warning { margin: 0; padding: .7rem .8rem; border: 1px solid #e8c76d; border-radius: 6px; background: #fff7df; color: #543c03; }
 .signed-pdf-review__warning ul { margin: .35rem 0; padding-inline-start: 1.2rem; }
 .signed-pdf-review__warning p { margin: 0; }
 .signed-pdf-review__body { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr); gap: .85rem; }
 .signed-pdf-review__body ul { max-height: 14rem; overflow: auto; padding-inline-start: 1.25rem; }
 .signed-pdf-review__body iframe { width: 100%; height: min(55vh, 38rem); min-height: 16rem; border: 1px solid #dee3ed; border-radius: 6px; }
-.signed-pdf-review__confirm { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
-.signed-pdf-review__confirm label { display: flex; align-items: baseline; gap: .5rem; }
-.signed-pdf-review__confirm input { flex: none; }
+.signed-pdf-review__confirm {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem;
+  padding-top: 1rem;
+  border-top: 1px solid #dee3ed;
+}
+.signed-pdf-review__confirm > .signed-pdf-review__check {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  align-items: start;
+  gap: .65rem;
+  flex: 1 1 23rem;
+  min-width: 0;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.signed-pdf-review__confirm .signed-pdf-review__check > input[type='checkbox'] {
+  appearance: auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-height: 0;
+  padding: 0;
+  margin: .15rem 0 0;
+  accent-color: #101132;
+}
+.signed-pdf-review__confirm .faculty-alert { flex-basis: 100%; }
+.signed-pdf-review__confirm .primary-button { margin-inline-start: auto; }
 @media (max-width: 700px) { .signed-pdf-review__body { grid-template-columns: minmax(0, 1fr); } }

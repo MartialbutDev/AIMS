@@ -153,6 +153,12 @@ def _hours_summary(records: list[DTR], db=None, student_id=None, year=None, seme
         else None
     )
 
+    if target.get('demo_minutes') is not None:
+        from app.services.attendance_breaks import demo_hour_progress
+        from app.services.reporting_scope import approved_attendance_records
+        eligible = approved_attendance_records(db, {student_id}, year, semester)
+        remaining_hours, progress = demo_hour_progress(target['demo_minutes'], eligible)
+
     daily_hours: dict[date, float] = {}
 
     for entry in approved:

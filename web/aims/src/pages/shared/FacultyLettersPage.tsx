@@ -264,7 +264,7 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
         {embeddedLetterId && <button className="faculty-quiet-button" type="button" disabled={busy || loading}
           onClick={reload}>Refresh timeline</button>}
       </header>
-      {(!embeddedLetterId || selected.can_sign || (selected.signed_by_viewer && selected.next_role) || (canForward && !previewOpen)) && <div className="faculty-actions faculty-letter-primary">
+      {(!embeddedLetterId || selected.can_sign || (selected.signed_by_viewer && selected.next_role) || canForward) && <div className="faculty-actions faculty-letter-primary">
         {!embeddedLetterId && <button className="outline-button" type="button" disabled={actionsDisabled} onClick={() => void download('word')}>Download Word letter</button>}
         {selected.can_sign && <button className="primary-button" type="button" disabled={actionsDisabled} onClick={() => {
           if (window.confirm('Confirm that you personally signed the paper letter.')) {
@@ -274,7 +274,7 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
             }, 'Paper signature recorded.')
           }
         }}>Done signing the letter</button>}
-        {canForward && !previewOpen && selected.signed_pdf_version && <button className="primary-button" type="button" disabled={actionsDisabled}
+        {canForward && selected.signed_pdf_version && <button className="primary-button" type="button" disabled={actionsDisabled}
           onClick={() => openSignedPreview(selected.signed_pdf_version!)}>Review &amp; send</button>}
         {!selected.can_sign && selected.signed_by_viewer && (!embeddedLetterId || selected.next_role) && <button className="faculty-signed-button" type="button" disabled>
           Done signing!

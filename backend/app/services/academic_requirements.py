@@ -126,7 +126,9 @@ def hour_target(db=None, academic_year=None, semester=None, student_id=None):
                 InternshipDeployment.status==DeploymentStatus.COMPLETED,InternshipCompletionCase.status=='completed').all()
             if len(archives)==1 and (archives[0].checklist_snapshot or {}).get('required_hours') is not None:
                 snapshot=archives[0].checklist_snapshot
-                return {'required_hours':snapshot['required_hours'],'program_code':snapshot.get('program_code'),'hours_status':'configured','hours_notice':None}
+                return {'required_hours':snapshot['required_hours'],'program_code':snapshot.get('program_code'),
+                        'hours_status':'configured','hours_notice':snapshot.get('hours_notice'),
+                        **({'demo_minutes': snapshot['demo_minutes']} if snapshot.get('demo_minutes') else {})}
     code=None
     if db is not None and student_id:
         from app.models.coordinator_assignment import CoordinatorStudentAssignment
@@ -138,6 +140,10 @@ def hour_target(db=None, academic_year=None, semester=None, student_id=None):
         code = student_programs(db, term, [assignment] if assignment else [], student_ids=[student_id],
                                 programs=programs).get(student_id)
     program=next((p for p in programs if p['code']==code),None)
+    if program and policy.get('is_active') and student_id and program.get('demo_student_id') == student_id:
+        minutes = program['demo_minutes']
+        return {'required_hours': round(minutes / 60, 2), 'program_code': code, 'hours_status': 'configured',
+                'hours_notice': f'Demonstration target: {minutes} min', 'demo_minutes': minutes}
     target=program.get('required_hours') if program else None
     return {'required_hours':target,'program_code':code,'hours_status':'configured' if target is not None else 'not_configured' if program else 'program_unverified',
             'program_notice':None if program else 'Ask your coordinator to confirm your program for this term.',
@@ -201,6 +207,32 @@ def in_use(db, year, semester):
     return False
 
 
+def program_targets(db, programs, year, semester):
+    if programs is None:
+        return None
+    targets = [program.model_dump(exclude={'demo_minutes', 'demo_student_number'}) for program in programs]
+    for program, target in zip(programs, targets):
+        if program.demo_minutes is None:
+            continue
+        from app.models.coordinator_assignment import CoordinatorStudentAssignment
+        from app.models.user import User, UserRole
+
+        student = db.query(User).filter_by(
+            student_id=program.demo_student_number, role=UserRole.STUDENT, is_active=True,
+        ).first()
+        if not student:
+            raise HTTPException(422, 'Choose an active demonstration student.')
+        assignments = db.query(CoordinatorStudentAssignment).filter_by(
+            student_id=student.id, academic_year=year, semester=semester,
+        ).all()
+        code = student_programs(db, (year, semester), assignments, student_ids=[student.id], programs=targets).get(student.id)
+        if not assignments or code != program.code:
+            raise HTTPException(422, f'The demonstration student must be on the {program.code} roster for this term.')
+        target.update(demo_minutes=program.demo_minutes, demo_student_number=program.demo_student_number,
+                      demo_student_id=student.id)
+    return targets
+
+
 def save(db, actor, payload):
     if not available(db):
         raise HTTPException(503,'Academic requirements need database activation. Contact the administrator.')
@@ -215,7 +247,7 @@ def save(db, actor, payload):
     previous=serialize(row) if row else None
     effective=previous or rules(db,year,semester)
     incoming['required_hours']=incoming['required_hours'] if incoming['required_hours'] is not None else row.required_hours if row else legacy_rules()['required_hours']
-    targets=[p.model_dump() for p in payload.program_requirements] if payload.program_requirements is not None else None
+    targets = program_targets(db, payload.program_requirements, year, semester)
     if effective.get('program_requirements') is not None and targets is None:
         raise HTTPException(409,'This term uses program targets; reload before saving')
     locked=in_use(db,year,semester)

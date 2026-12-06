@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { FormDialog } from '../../components/FormDialog'
 import { apiRequest, apiRequestBlob } from '../../services/apiClient'
 import './faculty-letters.css'
 
@@ -18,7 +19,6 @@ type TextCheck = { status: 'matched' | 'inconclusive' | 'possible_mismatch'; iss
 
 export function SignedPdfPreview({ signedPath, version, company, students, busy, onClose, onConfirm,
   confirmLabel = 'Confirm signed PDF', confirmError }: Props) {
-  const heading = useRef<HTMLHeadingElement>(null)
   const [file, setFile] = useState('')
   const [error, setError] = useState('')
   const [checked, setChecked] = useState(false)
@@ -46,19 +46,13 @@ export function SignedPdfPreview({ signedPath, version, company, students, busy,
     }
   }, [signedPath, version, attempt])
 
-  useEffect(() => { heading.current?.focus() }, [])
-
   function retry() {
     setError('')
     setTextCheck(null)
     setAttempt(value => value + 1)
   }
 
-  return <section className="signed-pdf-review" aria-label="Signed PDF preview">
-    <header className="faculty-actions">
-      <h3 ref={heading} tabIndex={-1}>Review signed PDF</h3>
-      <button className="outline-button" type="button" disabled={busy} onClick={onClose}>Close preview</button>
-    </header>
+  return <FormDialog title="Review signed PDF" wide busy={busy} close={onClose} className="signed-pdf-review">
     {!textCheck && <p role="status">Checking the PDF text…</p>}
     {textCheck?.status === 'possible_mismatch' && <div className="signed-pdf-review__warning" role="status">
       <strong>This PDF may belong to a different placement.</strong>
@@ -88,11 +82,12 @@ export function SignedPdfPreview({ signedPath, version, company, students, busy,
       </div> : <p role="status">Loading signed PDF…</p>}
     </div>
     {onConfirm && file && <div className="signed-pdf-review__confirm">
-      <label><input type="checkbox" checked={checked} disabled={busy} onChange={event => setChecked(event.target.checked)} />
-        I checked the company, student details, and handwritten signatures on this copy.
+      <label className="signed-pdf-review__check">
+        <input type="checkbox" checked={checked} disabled={busy} onChange={event => setChecked(event.target.checked)} />
+        <span>I checked the company, student details, and handwritten signatures on this copy.</span>
       </label>
       {confirmError && <p className="faculty-alert" role="alert">{confirmError}</p>}
       <button className="primary-button" type="button" disabled={!checked || busy} onClick={onConfirm}>{confirmLabel}</button>
     </div>}
-  </section>
+  </FormDialog>
 }

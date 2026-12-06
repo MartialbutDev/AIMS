@@ -32,6 +32,7 @@ export function PlacementLetter({ id, state, refresh, readOnly, draftDestination
   const [previewVersion, setPreviewVersion] = useState<string | null>(null)
   const base = `/api/v1/applications/${encodeURIComponent(id)}/placement-letter`
   const status = state.sent_at ? 'Sent to company' : state.ready ? 'Signed PDF confirmed' : state.signed_pdf_version ? 'Signed PDF awaiting confirmation' : state.generated_at ? 'Awaiting signatures' : 'Draft needed'
+  const previewOpen = !!previewVersion && previewVersion === state.signed_pdf_version && !state.faculty_letter_id
   const next = signers.find(([signer]) => !state.signatures?.[signer])
 
   const statusLabel = state.generated_at && !state.sent_at && !state.signed_pdf_version && !state.ready && !next ? 'Awaiting signed PDF' : status
@@ -99,13 +100,13 @@ export function PlacementLetter({ id, state, refresh, readOnly, draftDestination
         </form>}
       {state.ready && <p className="letter-panel__support">Send the signed copy to the company, then select Record sent and forward.</p>}
     </>}
-    {state.signed_pdf_version && !state.faculty_letter_id && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => setPreviewVersion(state.signed_pdf_version ?? null)}>Preview signed PDF</button>}
+    {state.signed_pdf_version && !state.faculty_letter_id && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => { setError(''); setPreviewVersion(state.signed_pdf_version ?? null) }}>Preview signed PDF</button>}
     {state.signed_pdf_version && !state.faculty_letter_id && <button className="letter-panel__button" type="button" disabled={busy} onClick={() => void download('signed')}><Icon name="download" size={16} />Download signed PDF</button>}
-    {previewVersion && previewVersion === state.signed_pdf_version && !state.faculty_letter_id && <SignedPdfPreview key={previewVersion}
+    {previewVersion && previewOpen && <SignedPdfPreview key={previewVersion}
       signedPath={base + '/signed'} version={previewVersion} company={company} students={[student]} busy={busy}
-      onClose={() => setPreviewVersion(null)}
+      onClose={() => { setPreviewVersion(null); setError('') }} confirmError={error}
       onConfirm={!readOnly && !state.sent_at && !state.signed_pdf_confirmed_at ? () => void save('signed/confirm', JSON.stringify({ version: previewVersion })) : undefined} />}
     {busy && <span className="letter-panel__support" role="status">Working…</span>}
-    {error && <p className="letter-panel__error" role="alert">{error}</p>}
+    {error && !previewOpen && <p className="letter-panel__error" role="alert">{error}</p>}
   </section>
 }

@@ -31,13 +31,14 @@ export default function StatisticCard({
   const iconColor = isDark ? readableAccent(color, colors.card) : color;
 
   return (
-    <View ref={anchorRef} collapsable={!anchorRef} style={styles.container}>
+    <View style={styles.container}>
     <MotiView
       from={{ scale: 0.95, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: "spring", delay: 100 }}
     >
       <TouchableOpacity
+        ref={anchorRef}
         style={[
           styles.card,
           {

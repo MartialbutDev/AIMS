@@ -128,7 +128,7 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
     if (!exportTerm) return;
     setExporting(true);
     try {
-      await dtrService.exportDTRToExcel(exportTerm, approvedOnly);
+      await dtrService.exportDTRToPDF(exportTerm, approvedOnly);
       setExportOpen(false);
     } catch {
       // The service displays the export error.
@@ -323,7 +323,7 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 24 }}>
               <TouchableOpacity disabled={exporting} onPress={() => setExportOpen(false)} style={{ paddingVertical: 14 }}><Text style={{ color: colors.textPrimary }}>Cancel</Text></TouchableOpacity>
-              <TouchableOpacity disabled={exporting || !exportTerm} onPress={downloadExport} style={{ paddingVertical: 14 }}><Text style={{ color: colors.accent, fontWeight: '700' }}>{exporting ? 'Exporting…' : 'Export Excel'}</Text></TouchableOpacity>
+              <TouchableOpacity disabled={exporting || !exportTerm} onPress={downloadExport} style={{ paddingVertical: 14 }}><Text style={{ color: colors.accent, fontWeight: '700' }}>{exporting ? 'Exporting…' : 'Export PDF'}</Text></TouchableOpacity>
             </View>
           </View>
         </View>

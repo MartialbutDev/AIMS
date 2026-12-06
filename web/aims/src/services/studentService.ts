@@ -90,7 +90,7 @@ export interface TodayAttendanceSchedule {
   clock_in_block_reason?: string | null
 }
 
-export interface DtrSummary { total_entries: number; pending: number; submitted: number; approved: number; rejected: number; total_hours: number; required_hours: number | null; remaining_hours: number | null; progress_percent: number | null; current_company?: string; program_notice?: string | null }
+export interface DtrSummary { demo_minutes?: number;  total_entries: number; pending: number; submitted: number; approved: number; rejected: number; total_hours: number; required_hours: number | null; remaining_hours: number | null; progress_percent: number | null; current_company?: string; program_notice?: string | null }
 export interface Journal { id: string; week: number; title: string; summary?: string; status: string; feedback?: string; submitted_date?: string }
 export interface ReportSummary { academic_year: string; semester: string; applications: number; documents: number; dtr_count: number; journals: number; total_hours: number; status_distribution: Record<string, number> }
 export interface Activity { id: string; title: string; description: string; status: string; created_at: string }

@@ -165,9 +165,43 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
         {category === 'documents' && detail.documents.some(item => item.status === 'pending') && <section className="sr-records"><h3>Uploads awaiting review</h3><p>Viewing these uploads clears new-activity dots. The pending count remains until a review decision is saved.</p>{detail.documents.filter(item => item.status === 'pending').map(file => <article className="sr-document-row" key={file.id}><div><h3>{documentLabel(file.type)}</h3><p>{file.filename || 'Uploaded document'} · {file.version_label || 'Pending review'}</p></div><button type="button" disabled={loadingFile} onClick={() => void openFiles([{ path: `documents/${file.id}/file`, title: documentLabel(file.type) }])}>View file</button></article>)}<Link to="/coordinator/document-verification">Open document review queue →</Link></section>}
 
         {category === 'documents' && <div className="sr-records">{detail.document_statuses.length ? detail.document_statuses.map(item => { const file = item.document_id ? detail.documents.find(document => document.id === item.document_id) : detail.documents.find(document => document.type === item.type && document.is_current_approved); return <article className="sr-document-row" key={item.type}><span className="sr-file-icon"><Icon name="file" size={21} /></span><div><h3>{documentLabel(item.type)}</h3><p>{file?.filename || 'No document uploaded'}</p></div><Status value={item.status} label={item.version_label} />{file && <button type="button" disabled={loadingFile} onClick={() => void openFiles([{ path: `documents/${file.id}/file`, title: documentLabel(item.type) }])}>View file</button>}</article> }) : <p className="sr-empty">No document requirements are listed.</p>}</div>}
-        {category === 'dtr' && <><AttendanceAbsences role="coordinator" id={detail.student.id} /><DtrExport studentId={detail.student.id} /><div className="sr-totals"><span><strong>{detail.journey.approved_dtr_count}</strong>approved</span><span><strong>{detail.journey.pending_dtr_count}</strong>awaiting review</span><span><strong>{detail.journey.rejected_dtr_count}</strong>rejected</span></div>{detail.dtr_records.length ? detail.dtr_records.map(record => <article className="sr-time-record" key={record.id}><header><div><h3>{dateLabel(record.date)}</h3><p>{record.time_in}{record.time_out ? ` – ${record.time_out}` : ' · Time-out pending'} · {record.total_hours ?? '—'}h</p></div><Status value={record.status} /></header><AttendanceEvidence record={record} />{record.tasks_completed && <p>{record.tasks_completed}</p>}<div className="sr-photo-summary"><span>Time-in photo: {record.image_in_available ? 'Available' : 'Not uploaded'}</span><span>Time-out photo: {record.image_out_available ? 'Available' : 'Not uploaded'}</span>{(record.image_in_available || record.image_out_available) && <button type="button" disabled={loadingFile} onClick={() => void openFiles([...(record.image_in_available ? [{ path: `dtr/${record.id}/photo/in`, title: `${dateLabel(record.date)} · Time-in` }] : []), ...(record.image_out_available ? [{ path: `dtr/${record.id}/photo/out`, title: `${dateLabel(record.date)} · Time-out` }] : [])])}>View attendance photos</button>}</div>
-          {record.status === 'submitted' && record.time_out && reviewActions(record.id, `DTR for ${dateLabel(record.date)}`, record.company_status !== 'confirmed')}
-        </article>) : <p className="sr-empty">No DTR records found for the current term.</p>}</>}
+        {category === 'dtr' && <>
+          <AttendanceAbsences role="coordinator" id={detail.student.id} />
+          <DtrExport studentId={detail.student.id} />
+          <div className="sr-totals">
+            <span><strong>{detail.journey.approved_dtr_count}</strong>approved</span>
+            <span><strong>{detail.journey.pending_dtr_count}</strong>awaiting review</span>
+            <span><strong>{detail.journey.rejected_dtr_count}</strong>rejected</span>
+          </div>
+          {detail.dtr_records.length ? detail.dtr_records.map(record => {
+            const date = dateLabel(record.date)
+            const photos = [
+              ...(record.image_in_available ? [{ path: `dtr/${record.id}/photo/in`, title: `${date} · Time-in` }] : []),
+              ...(record.image_out_available ? [{ path: `dtr/${record.id}/photo/out`, title: `${date} · Time-out` }] : []),
+            ]
+            return <article className="sr-time-record" key={record.id}>
+              <header><h3>{date}</h3><Status value={record.status} /></header>
+              <dl className="sr-dtr-metrics">
+                <div><dt>Clock-in</dt><dd>{record.time_in || '—'}</dd></div>
+                <div><dt>Clock-out</dt><dd>{record.time_out || '—'}</dd></div>
+                <div><dt>Worked time</dt><dd>{record.total_hours == null ? '—' : `${record.total_hours} h`}</dd></div>
+              </dl>
+              {record.company_status === 'disputed' && <p className="sr-dtr-company-note">Company disputed attendance</p>}
+              {record.status === 'submitted' && record.time_out &&
+                reviewActions(record.id, `DTR for ${date}`, record.company_status !== 'confirmed')}
+              <details className="sr-dtr-evidence">
+                <summary>Review details &amp; evidence</summary>
+                <div className="sr-dtr-evidence-body">
+                  {photos.length ? <button type="button" disabled={loadingFile} onClick={() => void openFiles(photos)}>
+                    View attendance {photos.length === 1 ? 'photo' : 'photos'}
+                  </button> : <p>No attendance photos recorded.</p>}
+                  <AttendanceEvidence record={record} />
+                  {record.tasks_completed && <div><strong>Tasks recorded</strong><p>{record.tasks_completed}</p></div>}
+                </div>
+              </details>
+            </article>
+          }) : <p className="sr-empty">No DTR records found for the current term.</p>}
+        </>}
         {loadingFile && <p role="status">Opening file…</p>}
       </>}
     </div></div>

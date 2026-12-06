@@ -18,3 +18,6 @@
 .academic-program :is(input,textarea),.academic-program-add select { box-sizing:border-box; min-height:44px; border:1px solid #cbd4e2; border-radius:8px; background:#fff; color:#182235; padding:11px 12px; width:100%; max-width:100%; font:inherit; }
 .academic-program small { display:block; font-size:11px; line-height:1.7; color:#626b80; font-weight:400; }
 @media(max-width:600px) { .academic-program { padding:16px; } .academic-program-add > label,.academic-program-add > button { flex-basis:100%; } }
+.academic-demo-target { margin: 12px 0; }
+.academic-demo-target > summary { font-weight: 600; cursor: pointer; }
+.academic-demo-target .academic-grid { margin: 10px 0 5px; }

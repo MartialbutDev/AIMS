@@ -126,17 +126,15 @@ export const dtrService = {
     return (await submitWithRecovery<DTR>(`/dtr/${encodeURIComponent(dtrId)}/time-out`, formData)).data;
   },
 
-  async exportDTRToExcel(term?: { academic_year: string; semester: string }, approvedOnly = false): Promise<void> {
+  async exportDTRToPDF(term?: { academic_year: string; semester: string }, approvedOnly = false): Promise<void> {
     try {
-      console.log('📊 Exporting DTR to Excel...');
-
       const response = await api.get('/excel/export/dtr', {
         responseType: 'blob',
-        params: { ...term, approved_only: approvedOnly },
+        params: { ...term, approved_only: approvedOnly, format: "pdf" },
       });
 
       const blob = new Blob([response.data], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        type: 'application/pdf',
       });
 
       const base64Data = await new Promise<string>((resolve, reject) => {
@@ -155,22 +153,19 @@ export const dtrService = {
         throw new Error('Document directory not available');
       }
 
-      const fileName = `DTR_Report_${Date.now()}.xlsx`;
+      const fileName = `DTR_Report_${Date.now()}.pdf`;
       const fileUri = `${documentDirectory}${fileName}`;
 
       await FileSystem.writeAsStringAsync(fileUri, base64Data, {
         encoding: FileSystem.EncodingType.Base64,
       });
 
-      console.log('✅ Excel file saved:', fileUri);
-
       const isAvailable = await Sharing.isAvailableAsync();
       if (isAvailable) {
         await Sharing.shareAsync(fileUri, {
           dialogTitle: 'Export DTR Report',
-          mimeType:
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          UTI: 'com.microsoft.excel.xlsx',
+          mimeType: 'application/pdf',
+          UTI: 'com.adobe.pdf',
         });
       } else {
         Alert.alert('Export Ready', `File saved successfully!`);
