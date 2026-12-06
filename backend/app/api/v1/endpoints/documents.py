@@ -196,7 +196,7 @@ def _document_row(
 
         "description": document.description,
 
-        "original_filename": document.original_filename,
+        "original_filename": document.display_filename,
 
         "verification_status": document.verification_status,
 
@@ -592,7 +592,7 @@ async def get_document_image(
     }
 
     display_name = os.path.basename(
-        document.original_filename or file_path
+        document.display_filename or file_path
     )
 
     safe_name = (

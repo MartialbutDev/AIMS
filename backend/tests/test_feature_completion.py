@@ -104,6 +104,16 @@ class FeatureCompletionTests(unittest.TestCase):
         result=self.client.get('/applications/a1/attachments/resume');self.assertEqual(result.status_code,200,result.text)
         self.db.get(Document,'resume').academic_year='2025-2026';self.db.commit();self.assertEqual(self.client.get('/applications/a1/attachments/resume').status_code,404)
         self.application.company_id='co2';self.db.commit();self.assertEqual(self.client.get('/applications/a1/attachments/resume').status_code,403)
+    def test_application_attachment_uses_readable_filename(self):
+        self.actor = self.supervisor
+        self.db.get(Document, 'resume').original_filename = 'Ana%2520Test%2520Resume.pdf'
+        self.db.commit()
+        listing = self.client.get('/applications/hte')
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertEqual(listing.json()['items'][0]['resume']['original_filename'], 'Ana Test Resume.pdf')
+        response = self.client.get('/applications/a1/attachments/resume')
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("filename*=utf-8''Ana%20Test%20Resume.pdf", response.headers['content-disposition'])
     def test_profile_and_password(self):
         result=self.client.put('/auth/me',json={'first_name':'Updated','last_name':'Student','phone':'09123456789'});self.assertEqual(result.status_code,200);self.assertEqual(result.json()['first_name'],'Updated')
         self.assertEqual(self.client.post('/auth/change-password',json={'current_password':'wrong','new_password':'New-password-123'}).status_code,401)

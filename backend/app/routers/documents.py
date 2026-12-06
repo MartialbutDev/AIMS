@@ -160,7 +160,7 @@ def _coordinator_document_payload(
         },
         "type": _document_type(document),
         "description": document.description,
-        "original_filename": document.original_filename,
+        "original_filename": document.display_filename,
         "verification_status": document.verification_status,
         "validation_confidence": document.validation_confidence,
         "validation_message": document.validation_message,
@@ -196,7 +196,7 @@ def _document_file(document: Document) -> FileResponse:
             content_type or "application/octet-stream"
         ),
         filename=(
-            document.original_filename
+            document.display_filename
             or full_path.name
         ),
         content_disposition_type="inline" if content_type else "attachment",
@@ -412,7 +412,7 @@ def pending_uploads(db: Session = Depends(get_db), current_user: User = Depends(
     ).order_by(
         Document.created_at.desc(), Document.id.desc(),
     ):
-        items.setdefault(document.type.value, {"id": document.id, "filename": document.original_filename})
+        items.setdefault(document.type.value, {"id": document.id, "filename": document.display_filename})
     return items
 
 

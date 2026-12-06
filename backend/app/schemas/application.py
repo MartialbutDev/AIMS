@@ -1,5 +1,5 @@
 # backend/app/schemas/application.py
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import AliasChoices, BaseModel, Field, ConfigDict
 from typing import Literal, Optional
 from datetime import date, datetime
 from enum import Enum
@@ -37,7 +37,9 @@ class DocumentSummary(BaseModel):
     """Compact view of an attached document."""
     id: str
     type: str
-    original_filename: Optional[str] = None
+    original_filename: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("display_filename", "original_filename")
+    )
     verification_status: str
     created_at: datetime
 

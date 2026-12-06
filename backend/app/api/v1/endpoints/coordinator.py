@@ -720,7 +720,7 @@ async def get_student_detail(
                 **versions[document.id],
                 "id": document.id,
                 "type": document.type.value,
-                "filename": document.original_filename,
+                "filename": document.display_filename,
                 "status": document.verification_status,
                 "created_at": document.created_at,
             }
@@ -842,7 +842,7 @@ async def get_student_document_file(
 
     return _file_response(
         document.file_path,
-        document.original_filename,
+        document.display_filename,
     )
 
 

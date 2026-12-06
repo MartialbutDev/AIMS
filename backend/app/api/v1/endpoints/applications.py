@@ -996,7 +996,7 @@ async def get_application_attachment(application_id: str, kind: str, db: Session
     candidate = (root / document.file_path.replace("\\", "/")).resolve()
     if not candidate.is_relative_to(root) or not candidate.is_file():
         raise HTTPException(status_code=404, detail="Attachment not found")
-    return FileResponse(candidate, filename=document.original_filename or candidate.name, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(candidate, filename=document.display_filename or candidate.name, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.put("/{application_id}/start-schedule", response_model=StartScheduleSummary)

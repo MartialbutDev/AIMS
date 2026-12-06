@@ -15,7 +15,7 @@ from app.services.document_service import DocumentService
 from app.services.document_version_service import annotate,current_approved
 from app.services.deployment_service import DeploymentService
 from app.services.endorsement_service import endorsement_state
-from app.models.document import Document,DocumentType
+from app.models.document import Document,DocumentType,normalize_document_filename
 from app.models.document_review import DocumentReview
 from app.models.application import Application,ApplicationStatus
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
@@ -58,13 +58,13 @@ class DocumentVersionTests(unittest.TestCase):
             verification_status=status,created_at=datetime.now(timezone.utc).replace(tzinfo=None)-timedelta(days=days))
         self.db.add(doc);self.db.commit();return doc
 
-    def upload(self,text,kind='resume'):
+    def upload(self,text,kind='resume',filename='replacement.pdf'):
         def save(file):
             folder=Path(self.tmp.name)/'uploads';folder.mkdir(exist_ok=True)
             (folder/'uploaded.pdf').write_bytes(b'fixture')
             return 'uploads/uploaded.pdf','pdf'
         with patch.object(document_service.OCRService,'extract_header',return_value=text), patch.object(document_service.OCRService,'save_file',side_effect=save), patch.object(document_service.OCRService,'extract_text',return_value=text),patch.object(DocumentService,'_fire_document_notification'):
-            return DocumentService.upload_document(self.db,UploadFile(filename='replacement.pdf',file=BytesIO(b'fixture')),kind,'Replacement test','s1')
+            return DocumentService.upload_document(self.db,UploadFile(filename=filename,file=BytesIO(b'fixture')),kind,'Replacement test','s1')
 
     def current(self,kind=DocumentType.RESUME,term=SEMESTER):return current_approved(self.db,'s1',YEAR,term,kind)
     def review(self,id,decision='verified'):
@@ -73,6 +73,28 @@ class DocumentVersionTests(unittest.TestCase):
     def revoke(self,id,reason='Approval invalidated after review.'):
         self.f.as_user('c1',UserRole.COORDINATOR)
         return self.client.post('/documents/'+id+'/revoke',json={'reason':reason})
+
+    def test_upload_saves_readable_mobile_filename(self):
+        result = self.upload('RESUME', filename='Alex%20Rivera%20R%C3%A9sum%C3%A9.pdf')
+        document = result['document']
+        self.assertEqual(document['original_filename'], 'Alex Rivera Résumé.pdf')
+        self.assertEqual(self.db.get(Document, document['id']).original_filename, 'Alex Rivera Résumé.pdf')
+
+    def test_existing_mobile_filenames_are_readable_in_document_responses(self):
+        document = self.doc('encoded-resume', status='pending')
+        document.original_filename = 'Alex%2520Rivera%2520Resume.pdf'
+        self.db.commit()
+        response = self.client.get('/documents/encoded-resume')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['original_filename'], 'Alex Rivera Resume.pdf')
+        self.assertEqual(self.client.get('/documents/pending-uploads').json()['resume']['filename'],
+                         'Alex Rivera Resume.pdf')
+        self.assertEqual(document.original_filename, 'Alex%2520Rivera%2520Resume.pdf')
+
+    def test_filename_normalization_preserves_literal_percent_and_rejects_unsafe_decoding(self):
+        for name in ('100% complete.pdf', 'Résumé + CV.pdf', 'folder%2FResume.pdf', 'line%0ABreak.pdf'):
+            with self.subTest(name=name):
+                self.assertEqual(normalize_document_filename(name), name)
 
     def test_unrelated_readable_upload_rejected_without_replacing_approved(self):
         self.doc('approved')

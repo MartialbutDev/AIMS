@@ -1,8 +1,10 @@
 
 # backend/app/models/document.py
 
+import re
 import uuid
 from enum import Enum as PyEnum
+from urllib.parse import quote, unquote
 
 from sqlalchemy import (
     Column,
@@ -16,6 +18,28 @@ from sqlalchemy import (
 from sqlalchemy.sql import func
 
 from app.core.database import Base
+
+
+def normalize_document_filename(filename: str | None) -> str | None:
+    name = (filename or "").strip()
+    # React Native encodes multipart filenames with encodeURIComponent.
+    # Check the round trip so ordinary percent signs in filenames stay intact.
+    for _ in range(2):
+        if "%" not in name:
+            break
+        try:
+            decoded = unquote(name, errors="strict")
+        except UnicodeError:
+            break
+        canonical = re.sub(r"%[0-9a-fA-F]{2}", lambda match: match[0].upper(), name)
+        if decoded == name or quote(decoded, safe="!'()*~") != canonical:
+            break
+        if decoded in {".", ".."} or any(
+            char in '/\\' or ord(char) < 32 or 127 <= ord(char) <= 159 for char in decoded
+        ):
+            break
+        name = decoded
+    return name or None
 
 
 class DocumentType(str, PyEnum):
@@ -85,6 +109,10 @@ class Document(Base):
         String(500),
         nullable=True,
     )
+
+    @property
+    def display_filename(self) -> str | None:
+        return normalize_document_filename(self.original_filename)
 
     file_path = Column(
         String(255),

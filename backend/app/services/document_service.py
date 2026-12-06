@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session, object_session
 from fastapi import UploadFile, HTTPException
 
-from app.models.document import Document, DocumentType
+from app.models.document import Document, DocumentType, normalize_document_filename
 from app.models.document_review import DocumentReview
 from app.models.user import User
 from app.services.ocr_service import OCRService
@@ -759,7 +759,7 @@ class DocumentService:
             "id": document.id,
             "type": type_value,
             "description": document.description,
-            "original_filename": document.original_filename,
+            "original_filename": document.display_filename,
             "file_path": document.file_path,
             "academic_year": document.academic_year,
             "semester": document.semester,
@@ -807,9 +807,7 @@ class DocumentService:
                 raise HTTPException(422, "AIMS no longer accepts Insurance documents.")
             type_key = doc_type_enum.value
 
-            original_filename = (
-                (file.filename or "").strip() or None
-            )
+            original_filename = normalize_document_filename(file.filename)
 
             if doc_type_enum == DocumentType.INTERNSHIP_PLAN_CONTRACT and not (
                 original_filename and original_filename.lower().endswith('.pdf')
