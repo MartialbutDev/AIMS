@@ -6,7 +6,6 @@ import { useState, useEffect } from "react";
 import {
   Modal,
   Switch,
-  Dimensions,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -18,6 +17,7 @@ import {
   Alert,
 } from "react-native";
 
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../../src/context/ThemeContext";
 import { useAutoHideTab } from "../../../src/hooks/useAutoHideTab";
 import { dtrService, DTR, DTRSummary } from "../../../src/services/dtr.service";
@@ -27,8 +27,6 @@ import { StudentAbsenceRequests } from "../../../src/components/StudentAbsenceRe
 import { useTodaySchedule } from "../../../src/hooks/useTodaySchedule";
 import { TodaySchedule } from "../../../src/components/TodaySchedule";
 import { SkeletonDTRList } from "../../../src/components/common/Skeleton";
-
-const { width } = Dimensions.get("window");
 
 const statusColors: Record<string, string> = {
   pending: "#F59E0B",
@@ -55,6 +53,8 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
   const { absenceId } = useLocalSearchParams<{ absenceId?: string }>();
   const { colors, isDark } = useTheme();
   const { handleScroll } = useAutoHideTab();
+  const { bottom } = useSafeAreaInsets();
+  const [listHeight, setListHeight] = useState(0);
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const today = useTodaySchedule(scheduleRevision, !guest);
   const deployed = Boolean(today.schedule && !['not_deployed', 'not_started'].includes(today.schedule.status));
@@ -370,69 +370,74 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
         </View>
       </View>
 
-      {summary && (
-        <View style={[styles.statsContainer, { backgroundColor: colors.card }]}>
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: colors.accent }]}>
-              {summary.total_entries}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Total
-            </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: "#10B981" }]}>
-              {summary.approved}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Approved
-            </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: "#F59E0B" }]}>
-              {summary.pending}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Pending
-            </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.statItem}>
-            <Text style={[styles.statValue, { color: "#3B82F6" }]}>
-              {summary.submitted}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Submitted
-            </Text>
-          </View>
-          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-          <View style={[styles.statItem]}>
-            <Text style={[styles.statValue, { color: "#EF4444" }]}>
-              {summary.rejected}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Rejected
-            </Text>
-          </View>
-        </View>
-      )}
-
-      <View style={styles.filtersWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={styles.filtersContainer}>
-            {filters.map(renderFilterChip)}
-          </View>
-        </ScrollView>
-      </View>
-
       <FlatList
         data={filteredDTRs}
         renderItem={renderDTRCard}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        style={styles.recordsList}
+        onLayout={event => setListHeight(event.nativeEvent.layout.height)}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: guest ? bottom + 10 : bottom + 102 },
+          filteredDTRs.length === 0 && { minHeight: listHeight + 48 },
+        ]}
         ListHeaderComponent={<>
+          {summary && (
+            <View style={[styles.statsContainer, { backgroundColor: colors.card }]}>
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: colors.accent }]}>
+                  {summary.total_entries}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                  Total
+                </Text>
+              </View>
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: "#10B981" }]}>
+                  {summary.approved}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                  Approved
+                </Text>
+              </View>
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: "#F59E0B" }]}>
+                  {summary.pending}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                  Pending
+                </Text>
+              </View>
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: "#3B82F6" }]}>
+                  {summary.submitted}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                  Submitted
+                </Text>
+              </View>
+              <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+              <View style={[styles.statItem]}>
+                <Text style={[styles.statValue, { color: "#EF4444" }]}>
+                  {summary.rejected}
+                </Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                  Rejected
+                </Text>
+              </View>
+            </View>
+          )}
+
+          <View style={styles.filtersWrapper}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.filtersContainer}>
+                {filters.map(renderFilterChip)}
+              </View>
+            </ScrollView>
+          </View>
           {guest ? <Text style={{ color: colors.textSecondary }}>Sign in to view your attendance schedule.</Text> : <TodaySchedule today={today} formatTime={formatTime} />}
           {!guest && !deployed && <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>You can clock in on your confirmed start date after your coordinator approves deployment.</Text>}
           {!guest && <StudentAbsenceRequests active={deployed} revision={scheduleRevision} absenceId={absenceId} />}
@@ -447,7 +452,7 @@ export default function DTRScreen({ guest }: { guest?: { back: () => void; expla
             tintColor={colors.accent}
           />
         }
-        onScroll={handleScroll}
+        onScroll={filteredDTRs.length ? handleScroll : undefined}
         scrollEventThrottle={16}
         onEndReached={() => {
           if (hasMore && !isLoading && !isRefreshing) loadNext();
@@ -535,7 +540,6 @@ const styles = StyleSheet.create({
   },
   statsContainer: {
     flexDirection: "row",
-    marginHorizontal: 20,
     marginBottom: 12,
     borderRadius: 12,
     padding: 12,
@@ -562,7 +566,6 @@ const styles = StyleSheet.create({
     height: 30,
   },
   filtersWrapper: {
-    paddingHorizontal: 20,
     paddingBottom: 12,
   },
   filtersContainer: {
@@ -580,9 +583,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "500",
   },
+  recordsList: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: 20,
-    paddingBottom: 10,
     flexGrow: 1,
   },
   loaderContainer: {
