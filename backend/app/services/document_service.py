@@ -38,6 +38,7 @@ from app.services.student_document_feedback import INSUFFICIENT_TEXT, WRONG_OWNE
 from app.core.config import settings
 from app.core.assignment_access import get_current_academic_term
 
+from app.utils.orientation_certificate import orientation_participation
 from app.utils.document_keywords import (
     validate_resume,
     validate_application_letter,
@@ -313,9 +314,13 @@ class DocumentService:
         if not first_tokens or not last_tokens:
             return 0, info
 
-        info["registered_name_tokens"] = (
-            first_tokens + last_tokens
-        )
+        info["registered_name_tokens"] = first_tokens + last_tokens
+        certificate_first = re.findall(r"[A-Z]+", first_name.upper())
+        certificate_middle = re.findall(r"[A-Z]+", (middle_name or "").upper())
+        # Some rosters append a middle initial to the given-name field.
+        if not certificate_middle and len(certificate_first) > 1 and len(certificate_first[-1]) == 1:
+            certificate_middle = [certificate_first.pop()]
+        info["registered_name_parts"] = (certificate_first, certificate_middle, last_tokens)
 
         info["middle_present"] = (
             bool(middle_tokens)
@@ -369,7 +374,59 @@ class DocumentService:
     def _identity_decision(
         extracted_text: str,
         name_info: dict,
+        *,
+        check_resume_heading: bool = False,
+        check_application_signer: bool = False,
     ) -> dict:
+
+        registered_tokens = name_info.get("registered_name_tokens", [])
+        candidate = None
+        if check_resume_heading and registered_tokens:
+            # Corroborate the heading with a contact email near the top so a job
+            # title or section heading alone cannot trigger a rejection.
+            lines = [line.strip() for line in extracted_text.splitlines() if line.strip()][:20]
+            heading = lines[0] if lines else ""
+            if heading.casefold() in {"resume", "résumé", "cv", "curriculum vitae"}:
+                lines = lines[1:]
+                heading = lines[0] if lines else ""
+            words = {word for word in _name_tokens(heading) if len(word) >= 3}
+            if 2 <= len(words) <= 5 and re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", heading):
+                handles = re.findall(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "\n".join(lines[1:]))
+                corroborated = any(sum(word in handle.upper() for word in words) >= 2 for handle in handles)
+                if corroborated:
+                    candidate = heading
+        elif check_application_signer and registered_tokens:
+            # A printed name immediately after the closing belongs to the sender.
+            # A title, office, or department line is insufficient.
+            lines = [line.strip() for line in extracted_text.splitlines() if line.strip()][-18:]
+            closing = r"(?:sincerely(?: yours)?|yours sincerely|(?:very )?truly yours|yours truly|respectfully(?: yours)?|yours respectfully|(?:kind|best|warm) regards)[,.]?"
+            signers = [
+                name for closing_line, name in zip(lines, lines[1:])
+                if re.fullmatch(closing, closing_line, flags=re.IGNORECASE)
+            ]
+            if len(signers) == 1:
+                name = signers[0]
+                words = _name_tokens(name)
+                role_words = {
+                    "ADMISSIONS", "APPLICANT", "CAREER", "CENTER", "COLLEGE", "COMPANY",
+                    "DEPARTMENT", "DIRECTOR", "HUMAN", "INTERN", "MANAGER", "OFFICE",
+                    "RECRUITMENT", "RESOURCES", "SIGNATURE", "STUDENT", "SUPERVISOR",
+                    "TEAM", "THANK", "TRAINING", "UNIVERSITY",
+                }
+                if (
+                    2 <= len(words) <= 5
+                    and re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", name)
+                    and not (set(words) & role_words)
+                    and (name.isupper() or name[0].isupper() and any(char.isupper() for char in name[1:]))
+                ):
+                    candidate = name
+
+        if candidate and not any(
+            registered == word
+            or (len(registered) >= 4 and _edit_distance_one(registered, word))
+            for registered in registered_tokens for word in _name_tokens(candidate)
+        ):
+            return {"identity_status": "mismatched", "candidate_name": candidate}
 
         if (
             name_info.get("first_exact")
@@ -425,6 +482,30 @@ class DocumentService:
             "identity_status": "uncertain",
             "candidate_name": None,
         }
+
+    @staticmethod
+    def _orientation_recipient_matches(extracted_text: str, name_info: dict) -> bool:
+        parts = name_info.get("registered_name_parts")
+        if not parts:
+            return False
+
+        first, middle, last = parts
+        recipient_names = {
+            tuple(re.findall(r"[A-Z]+", re.split(
+                r"\s+(?:FOR|IN RECOGNITION|HAS|ATTENDED|PARTICIPATED|COMPLETED)\b", line, maxsplit=1,
+            )[0]))
+            for line in re.findall(
+                r"\b(?:PRESENTED TO|AWARDED TO|GIVEN TO|CERTIF(?:Y|IES|IED) THAT|(?:STUDENT|RECIPIENT|PARTICIPANT) NAME\s*[:：])"
+                r"\s*([A-Z][A-Z .,'-]*(?:[A-Z])[^\n]*)",
+                extracted_text.upper(),
+            )
+        }
+        allowed = {
+            tuple(name)
+            for optional_middle in ([], middle, [token[0] for token in middle])
+            for name in (first + optional_middle + last, last + first + optional_middle)
+        }
+        return len(recipient_names) == 1 and recipient_names <= allowed
 
     # ========================================================
     # AUTOMATIC VERIFICATION ELIGIBILITY
@@ -483,8 +564,16 @@ class DocumentService:
         if identification.get('status') == 'mismatch':
             return ('rejected', identification['message'])
 
+        if document_type == "orientation":
+            if identification.get("status") != "matched" or not orientation_participation(extracted_text):
+                return "rejected", WRONG_TYPE_DECISION
+            if not cls._orientation_recipient_matches(extracted_text, name_info):
+                return "rejected", WRONG_OWNER_DECISION
+            return "verified", "Orientation certificate content and registered recipient name matched."
+
         if (
             document_type in cls.AUTO_VERIFY_TYPES
+            and document_type != "internship_plan"
             and name_info.get("identity_status") == "mismatched"
         ):
             return (
@@ -509,6 +598,9 @@ class DocumentService:
             and int(validation_result.get('confidence', 0)) < REJECT_THRESHOLD
             and not (anchors[document_type] & found)):
             return 'rejected', WRONG_TYPE_DECISION
+
+        if document_type == "internship_plan" and name_info.get("identity_status") == "mismatched":
+            return "pending", "Confirm the student name on the internship plan during coordinator review."
 
         if document_type == 'endorsement_letter':
             return ('pending', 'OCR extracts text only; it does not authenticate signatures. Coordinator content review of the endorsement letter is required before forwarding an application to the company.')
@@ -705,6 +797,8 @@ class DocumentService:
             inspection = inspect_upload(saved_path, file_type, type_key)
             extracted_text = inspection['text']
             ocr_error = inspection['ocr_error']
+            if type_key == "orientation" and ocr_error:
+                raise HTTPException(503, "Text recognition was unavailable. Please retry this upload.")
 
             # --------------------------------------------
             # STEP 3: RULE-BASED VALIDATION
@@ -761,10 +855,19 @@ class DocumentService:
                     ),
                 )
 
+            can_check_unlabeled_owner = (
+                validation_result["is_valid"]
+                and confidence >= VERIFY_THRESHOLD
+                and not (set(inspection["identification"].get("candidates", [])) - {type_key})
+                and inspection["full_content_checked"]
+                and not ocr_error
+            )
             name_info.update(
                 cls._identity_decision(
                     extracted_text,
                     name_info,
+                    check_resume_heading=type_key == "resume" and can_check_unlabeled_owner,
+                    check_application_signer=type_key == "application_letter" and can_check_unlabeled_owner,
                 )
             )
 

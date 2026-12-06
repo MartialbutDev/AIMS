@@ -21,7 +21,7 @@ function initialDraft(category: StudentRecordCategory, detail: CoordinatorStuden
   const rejected = category === 'documents' ? detail.document_statuses.some(item => item.status === 'rejected') : detail.dtr_records.some(item => item.status === 'rejected')
   let message = ''
   if (category === 'documents') {
-    const lacking = detail.document_statuses.filter(item => item.status === 'missing' || item.status === 'rejected')
+    const lacking = detail.document_statuses.filter(item => !item.application_id && (item.status === 'missing' || item.status === 'rejected'))
     message = lacking.length ? `Please submit or correct these requirements:\n${lacking.map(item => `• ${documentLabel(item.type)} (${item.status})`).join('\n')}\n\nUpload the documents in your student Documents section.` : 'Please review your required documents and address the requirements discussed with your coordinator. Add the exact document names and corrections here before sending.'
   } else {
     const records = detail.dtr_records.filter(item => item.status === 'rejected')
@@ -174,7 +174,19 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
       {view === 'records' && <>
         {category === 'documents' && detail.documents.some(item => item.status === 'pending') && <section className="sr-records"><h3>Uploads awaiting review</h3><p>Viewing these uploads clears new-activity dots. The pending count remains until a review decision is saved.</p>{detail.documents.filter(item => item.status === 'pending').map(file => <article className="sr-document-row" key={file.id}><div><h3>{documentLabel(file.type)}</h3><p>{file.filename || 'Uploaded document'} · {file.version_label || 'Pending review'}</p></div><button type="button" disabled={loadingFile} onClick={() => void openFiles([{ path: `documents/${file.id}/file`, title: documentLabel(file.type) }])}>View file</button></article>)}<Link to="/coordinator/document-verification">Open document review queue →</Link></section>}
 
-        {category === 'documents' && <div className="sr-records">{detail.document_statuses.length ? detail.document_statuses.map(item => { const file = item.document_id ? detail.documents.find(document => document.id === item.document_id) : detail.documents.find(document => document.type === item.type && document.is_current_approved); return <article className="sr-document-row" key={item.type}><span className="sr-file-icon"><Icon name="file" size={21} /></span><div><h3>{documentLabel(item.type)}</h3><p>{file?.filename || 'No document uploaded'}</p></div><Status value={item.status} label={item.version_label} />{file && <button type="button" disabled={loadingFile} onClick={() => void openFiles([{ path: `documents/${file.id}/file`, title: documentLabel(item.type) }])}>View file</button>}</article> }) : <p className="sr-empty">No document requirements are listed.</p>}</div>}
+        {category === 'documents' && <div className="sr-records">{detail.document_statuses.length ? detail.document_statuses.map(item => {
+          const file = item.application_id ? undefined : item.document_id
+            ? detail.documents.find(document => document.id === item.document_id)
+            : detail.documents.find(document => document.type === item.type && document.is_current_approved)
+          const title = item.label || documentLabel(item.type)
+          const path = item.preview_path || (file ? `documents/${file.id}/file` : null)
+          return <article className="sr-document-row" key={`${item.type}:${item.application_id || 'upload'}`}>
+            <span className="sr-file-icon"><Icon name="file" size={21} /></span>
+            <div><h3>{title}</h3><p>{item.application_id ? (item.company_name || 'Placement application') : (file?.filename || 'No document uploaded')}</p></div>
+            <Status value={item.status} label={item.version_label} />
+            {path && <button type="button" disabled={loadingFile} onClick={() => void openFiles([{ path, title }])}>{item.type === 'endorsement_letter' && item.application_id ? 'View signed PDF' : 'View file'}</button>}
+          </article>
+        }) : <p className="sr-empty">No document requirements are listed.</p>}</div>}
         {category === 'dtr' && <>
           <AttendanceAbsences role="coordinator" id={detail.student.id} />
           <DtrExport studentId={detail.student.id} />

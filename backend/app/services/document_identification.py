@@ -111,7 +111,7 @@ def confirm_orientation_context(identification: dict, header: str, content: str)
         method = 'full_text_certificate_with_content_confirmation'
     return {**identification, 'status': 'matched', 'detected_type': 'orientation',
             'candidates': ['orientation'], 'method': method,
-            'message': 'Certificate wording and internship orientation found. Coordinator review is required.',
+            'message': 'Certificate wording and internship orientation found.',
             'content_confirmation': 'orientation_event'}
 
 

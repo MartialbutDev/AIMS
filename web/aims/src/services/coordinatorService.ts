@@ -59,6 +59,10 @@ export interface CoordinatorStudentDetail {
 
   document_statuses: Array<{
     document_id?: string | null
+    application_id?: string
+    label?: string
+    company_name?: string | null
+    preview_path?: string | null
     version_label?: string
     type: string
     status: string

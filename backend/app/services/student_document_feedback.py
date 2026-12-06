@@ -16,7 +16,7 @@ WRONG_TYPE_DECISION = "The readable text does not match the selected document ty
 INSUFFICIENT_TEXT = "OCR extracted insufficient readable text."
 
 COPY = {
-    'orientation': ('orientation certificate', 'Your coordinator will review your internship orientation certificate before deployment.', 'This file doesn’t match the orientation requirement. Upload your internship orientation certificate.'),
+    'orientation': ('orientation certificate', 'Your orientation certificate is awaiting review.', 'This file doesn’t match the orientation requirement. Upload your internship orientation certificate.'),
     'cor': ('COR', 'We couldn’t confirm your registration details. A reviewer will check your COR.', None),
     'resume': ('résumé or CV', 'We couldn’t confirm the details on your résumé. Your coordinator will review it.', 'This file doesn’t appear to be a résumé or CV. Upload your current résumé or CV.'),
     'application_letter': ('application letter', 'We couldn’t confirm that this is an internship application letter. Your coordinator will review it.', 'This file doesn’t appear to be an internship application letter. Upload the letter you prepared to apply for an internship.'),

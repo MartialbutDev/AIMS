@@ -533,6 +533,74 @@ def approve_journal_week(
     return {"approved": len(entries)}
 
 
+def _placement_endorsement_documents(db, application_rows):
+    active = [
+        (application, company_name) for application, company_name in application_rows
+        if application.status not in (ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN)
+    ]
+    combined = []
+    for application, company_name in active:
+        if application.placement_letter is None:
+            continue
+        letter = letter_state(db, application)
+        version = letter["signed_pdf_version"]
+        file_path = None
+        if version:
+            faculty_letter_id = letter["faculty_letter_id"]
+            endpoint = (f"faculty-letters/{faculty_letter_id}/signed" if faculty_letter_id
+                        else f"applications/{application.id}/placement-letter/signed")
+            file_path = f"{endpoint}?version={version}"
+
+        confirmed = bool(letter["ready"] and letter["sent_at"])
+        if confirmed:
+            label = "Sent to company"
+        elif letter["ready"]:
+            label = "Ready to send"
+        elif version:
+            label = "Signed copy needs confirmation"
+        else:
+            label = "Awaiting signed letter"
+        combined.append({
+            "type": DocumentType.ENDORSEMENT_LETTER.value,
+            "application_id": application.id,
+            "label": "Letter of Intent & Endorsement",
+            "company_name": company_name,
+            "document_id": None,
+            "preview_path": file_path,
+            "version_label": label,
+            "status": "verified" if confirmed else "pending",
+        })
+    include_uploaded = not combined or any(application.placement_letter is None for application, _ in active)
+    return combined, include_uploaded
+
+
+def _placement_acceptance_documents(application_rows):
+    labels = {
+        "missing": "Awaiting upload",
+        "pending": "Pending review",
+        "verified": "Verified",
+        "rejected": "Returned for replacement",
+    }
+    documents = []
+    for application, company_name in application_rows:
+        if application.status != ApplicationStatus.ACCEPTED:
+            continue
+        acceptance = acceptance_state(application)
+        status = acceptance["status"]
+        file_available = bool((application.acceptance_letter or {}).get("file"))
+        documents.append({
+            "type": DocumentType.ACCEPTANCE_LETTER.value,
+            "application_id": application.id,
+            "label": "Acceptance Letter",
+            "company_name": company_name,
+            "document_id": None,
+            "preview_path": f"applications/{application.id}/acceptance-letter/file" if file_available else None,
+            "version_label": labels.get(status, "Needs review"),
+            "status": status,
+        })
+    return documents
+
+
 @router.get("/students/{student_id}")
 async def get_student_detail(
     student_id: str,
@@ -592,6 +660,13 @@ async def get_student_detail(
         )
 
     versions = annotate(db, documents)
+    placement_endorsements, include_uploaded_endorsement = _placement_endorsement_documents(db, application_rows)
+    placement_acceptances = _placement_acceptance_documents(application_rows)
+    document_types = set(REQUIRED_DOCUMENT_TYPES)
+    if not include_uploaded_endorsement:
+        document_types.discard(DocumentType.ENDORSEMENT_LETTER)
+    if placement_acceptances or DocumentType.ACCEPTANCE_LETTER.value not in latest:
+        document_types.discard(DocumentType.ACCEPTANCE_LETTER)
     from app.services import completion_service as completion
     completion_deployment_id = None
     if completion.tables_available(db):
@@ -628,7 +703,8 @@ async def get_student_detail(
                 ),
             }
             for kind in REQUIRED_DOCUMENT_TYPES
-        ],
+            if kind in document_types
+        ] + placement_endorsements + placement_acceptances,
         "documents": [
             {
                 **versions[document.id],

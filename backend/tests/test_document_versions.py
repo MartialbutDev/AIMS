@@ -103,19 +103,96 @@ class DocumentVersionTests(unittest.TestCase):
         return result
 
 
-    def test_orientation_upload_requires_coordinator_review(self):
+    def test_required_documents_shows_the_forwarded_placement_endorsement(self):
+        import asyncio
+        from app.api.v1.endpoints import coordinator
+        from app.services.placement_letter import SIGNERS
+
+        app = Application(
+            id="combined-app", student_id="s1", company_id="partner", position="Intern",
+            academic_year=YEAR, semester=SEMESTER, status=ApplicationStatus.ACCEPTED,
+            placement_letter={
+                "signed_file": "uploads/placement_letters/signed.pdf",
+                "signatures": {signer: {"at": "2026-01-01"} for signer in SIGNERS},
+                "sent_at": "2026-01-02", "faculty_letter_id": "group-letter",
+            },
+        )
+        self.db.add(app)
+        self.db.commit()
+
+        actor = self.db.get(User, "c1")
+        with patch.object(coordinator, "_current_term", return_value=(YEAR, SEMESTER)):
+            detail = asyncio.run(coordinator.get_student_detail("s1", self.db, actor))
+            rows = [item for item in detail["document_statuses"] if item["type"] == "endorsement_letter"]
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual((row["application_id"], row["status"], row["version_label"]),
+                             (app.id, "verified", "Sent to company"))
+            self.assertTrue(row["preview_path"].startswith("faculty-letters/group-letter/signed?version="))
+
+            app.placement_letter = {**app.placement_letter, "sent_at": None, "faculty_letter_id": None}
+            self.db.commit()
+            detail = asyncio.run(coordinator.get_student_detail("s1", self.db, actor))
+            row = next(item for item in detail["document_statuses"] if item["type"] == "endorsement_letter")
+            self.assertEqual(row["status"], "pending")
+            self.assertTrue(row["preview_path"].startswith("applications/combined-app/placement-letter/signed?version="))
+
+    def test_required_documents_uses_application_acceptance_status_and_pdf(self):
+        import asyncio
+        from app.api.v1.endpoints import coordinator
+
+        app = Application(
+            id="accepted-app", student_id="s1", company_id="partner", position="Intern",
+            academic_year=YEAR, semester=SEMESTER, status=ApplicationStatus.ACCEPTED,
+            acceptance_letter={"file": "uploads/acceptance_letters/letter.pdf", "group_copy": True},
+        )
+        self.db.add(app)
+        self.db.commit()
+        actor = self.db.get(User, "c1")
+
+        with patch.object(coordinator, "_current_term", return_value=(YEAR, SEMESTER)):
+            for status, label in (("pending", "Pending review"), ("verified", "Verified"),
+                                  ("rejected", "Returned for replacement"), ("missing", "Awaiting upload")):
+                app.acceptance_letter = (None if status == "missing"
+                                         else {"file": "uploads/acceptance_letters/letter.pdf",
+                                               "status": status, "group_copy": True})
+                self.db.commit()
+                detail = asyncio.run(coordinator.get_student_detail("s1", self.db, actor))
+                rows = [item for item in detail["document_statuses"] if item["type"] == "acceptance_letter"]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual((rows[0]["status"], rows[0]["version_label"]), (status, label))
+                expected_path = None if status == "missing" else "applications/accepted-app/acceptance-letter/file"
+                self.assertEqual(rows[0]["preview_path"], expected_path)
+
+    def test_orientation_upload_approves_matching_recipient_and_event(self):
         self.accept_placement()
         result = self.upload(
             'INTERNSHIP ORIENTATION CERTIFICATE\n'
             'This certifies that Alex M. Rivera attended the internship orientation for AY 2026-2027.',
             kind='orientation',
         )
-        self.assertEqual(result['status'], 'pending')
+        self.assertEqual(result['status'], 'verified')
+        self.assertEqual(self.current(DocumentType.ORIENTATION).id, result['document']['id'])
+
+    def test_orientation_upload_rejects_wrong_recipient_even_if_student_is_a_signer(self):
+        self.accept_placement()
+        result = self.upload(
+            'CERTIFICATE OF PARTICIPATION\nPresented to\nElena C. Reyes\n'
+            'For participation in OJT Orientation.\nSigned by Alex M. Rivera.',
+            kind='orientation',
+        )
+        self.assertEqual(result['status'], 'rejected')
         self.assertIsNone(self.current(DocumentType.ORIENTATION))
-        document_id = result['document']['id']
-        response = self.review(document_id)
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(self.current(DocumentType.ORIENTATION).id, document_id)
+
+    def test_orientation_upload_rejects_certificate_for_another_event(self):
+        self.accept_placement()
+        result = self.upload(
+            'CERTIFICATE OF PARTICIPATION\nPresented to Alex M. Rivera\n'
+            'For participating in the inter-school spelling contest.',
+            kind='orientation',
+        )
+        self.assertEqual(result['status'], 'rejected')
+        self.assertIsNone(self.current(DocumentType.ORIENTATION))
 
     def test_short_unrelated_caption_requires_reupload_for_each_mobile_type(self):
         from fastapi import HTTPException

@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 import re
 from typing import Any
-from app.services.student_document_feedback import WRONG_OWNER_DECISION
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / 'app/services/document_service.py').read_text(encoding='utf-8')
@@ -15,7 +14,8 @@ klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == '
 methods = [n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name in {'_name_match_bonus','_can_auto_verify','_determine_status','_identity_decision'}]
 service_class = ast.ClassDef(name='DocumentService', bases=[], keywords=[], body=[ast.Assign(targets=[ast.Name(id='AUTO_VERIFY_TYPES',ctx=ast.Store())],value=ast.Set(elts=[ast.Constant(value=v) for v in ['resume','application_letter','internship_plan']]))]+methods, decorator_list=[])
 module = ast.fix_missing_locations(ast.Module(body=functions+[service_class],type_ignores=[]))
-namespace = {'re':re,'VERIFY_THRESHOLD':80,'WRONG_OWNER_DECISION':WRONG_OWNER_DECISION}
+namespace = {'re':re,'VERIFY_THRESHOLD':80,'REJECT_THRESHOLD':55,
+             'WRONG_OWNER_DECISION':'wrong owner','WRONG_TYPE_DECISION':'wrong type'}
 exec(compile(module, '<isolated_document_service>', 'exec'),namespace)
 Service=namespace['DocumentService']
 
@@ -53,9 +53,9 @@ class OCRValidationTests(unittest.TestCase):
         info=self.match('JUAN MIGUEL DELA CRUZ')
         self.assertFalse(Service._can_auto_verify('resume',{'is_valid':True,'confidence':100},'X'*50,info))
 
-    def identity(self, text):
+    def identity(self, text, **options):
         info = self.match(text)
-        info.update(Service._identity_decision(text, info))
+        info.update(Service._identity_decision(text, info, **options))
         return info
 
     def test_explicit_different_owner_rejected(self):
@@ -70,11 +70,70 @@ class OCRValidationTests(unittest.TestCase):
         self.assertEqual(info['identity_status'], 'uncertain')
         self.assertEqual(Service._determine_status('resume', {'is_valid':True,'confidence':85}, text, info)[0], 'pending')
 
+    def test_corroborated_resume_heading_with_different_owner_is_rejected(self):
+        text = 'Elena Mae C. Reyes\nSOFTWARE DEVELOPER\nelena.reyes@example.com\n' + 'EDUCATION SKILLS CONTACT ' * 12
+        info = self.identity(text, check_resume_heading=True)
+        self.assertEqual(info['identity_status'], 'mismatched')
+        self.assertEqual(Service._determine_status('resume', {'is_valid':True,'confidence':85}, text, info)[0], 'rejected')
+
+    def test_resume_contact_after_wrapped_summary_corroborates_the_heading(self):
+        text = (
+            "Elena Mae C. Reyes\n"
+            "SOFTWARE DEVELOPER\nPROFESSIONAL SUMMARY\n"
+            + "Experience developing reliable software for clients.\n" * 8
+            + "elena.reyes@example.com\n"
+        )
+        self.assertEqual(self.identity(text, check_resume_heading=True)["identity_status"], "mismatched")
+
+    def test_resume_heading_without_corroboration_stays_uncertain(self):
+        text = 'SOFTWARE ENGINEER\njdoe@example.com\n' + 'EDUCATION SKILLS CONTACT ' * 12
+        self.assertEqual(self.identity(text, check_resume_heading=True)['identity_status'], 'uncertain')
+
+    def test_resume_heading_with_similar_name_is_not_rejected(self):
+        text = 'Juan Miguel Dela Crvz\njuan.miguel@example.com\n' + 'EDUCATION SKILLS CONTACT ' * 12
+        self.assertEqual(self.identity(text, check_resume_heading=True)['identity_status'], 'uncertain')
+
+    def test_different_application_letter_signer_is_rejected(self):
+        text = ("Dear Juan Miguel Dela Cruz,\n"
+                "I am writing to apply for an internship with your software development team. "
+                "My coursework and projects have prepared me to contribute during my placement.\n"
+                "Respectfully yours,\n\nElena Mae C. Reyes\nStudent Applicant")
+        info = self.identity(text, check_application_signer=True)
+        status, reason = Service._determine_status(
+            "application_letter", {"is_valid": True, "confidence": 100}, text, info,
+        )
+        self.assertEqual((status, reason), ("rejected", "wrong owner"))
+
+    def test_similar_application_letter_signer_stays_uncertain(self):
+        text = "Dear Hiring Manager,\nSincerely,\nJuan Miguel Dela Crvz"
+        self.assertEqual(self.identity(text, check_application_signer=True)["identity_status"], "uncertain")
+
+    def test_office_line_is_not_an_application_letter_signer(self):
+        text = "Dear Hiring Manager,\nBest regards,\nRecruitment Office"
+        self.assertEqual(self.identity(text, check_application_signer=True)["identity_status"], "uncertain")
+
     def test_exact_name_verified(self):
         text = 'Juan Miguel Santos Dela Cruz\n' + 'EDUCATION SKILLS CONTACT ' * 12
         info = self.identity(text)
         self.assertEqual(info['identity_status'], 'matched')
         self.assertEqual(Service._determine_status('resume', {'is_valid':True,'confidence':85}, text, info)[0], 'verified')
+
+    def test_internship_plan_name_mismatch_requires_coordinator_review(self):
+        text = 'Student Name: Kenneth Ampolitod\n' + 'INTERNSHIP PLAN OBJECTIVES ACTIVITIES ' * 8
+        info = self.identity(text)
+        self.assertEqual(info['identity_status'], 'mismatched')
+        result = {'is_valid': True, 'confidence': 100, 'found_sections': ['objectives', 'activities']}
+        status, reason = Service._determine_status('internship_plan', result, text, info)
+        self.assertEqual(status, 'pending')
+        self.assertIn('coordinator review', reason)
+
+    def test_wrong_document_type_is_still_rejected_for_internship_plan(self):
+        text = 'Student Name: Kenneth Ampolitod\n' + 'SHOPPING RECEIPT CASH TOTAL ' * 8
+        result = {'is_valid': False, 'confidence': 10, 'found_sections': []}
+        self.assertEqual(
+            Service._determine_status('internship_plan', result, text, self.identity(text)),
+            ('rejected', 'wrong type'),
+        )
 
     def test_official_mismatch_remains_pending(self):
         text = 'NAME: Kenneth Ampolitod\n' + 'EDUCATION SKILLS CONTACT ' * 12
