@@ -37,6 +37,45 @@ class DocumentTypeSuggestionTests(unittest.TestCase):
         self.assertEqual(response.json()['suggested_type'], 'orientation')
         self.assertEqual(response.json()['status'], 'suggested')
 
+    def test_split_titles_and_combined_endorsement(self):
+        for title, kind in (
+            ('Medical\nCertificate', 'medical_certificate'),
+            ('Internship\nTraining Plan', 'internship_plan'),
+            ('Parental Consent and Waiver', 'waiver'),
+            ('Letter of Intent & Endorsement', 'endorsement_letter'),
+            ('Internship Acceptance Letter', 'acceptance_letter'),
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.preview(title).json()['suggested_type'], kind)
+
+    def test_certificate_of_completion_title_checks_which_event_was_completed(self):
+        case = self.preview(
+            'CERTIFICATE OF COMPLETION',
+            body='Certificate of Completion\nPresented to Mila Rivera for completing OJT Orientation.',
+        ).json()
+        self.assertEqual(case['suggested_type'], 'orientation')
+        case = self.preview(
+            'CERTIFICATE OF COMPLETION',
+            body='This is to certify that Mila Rivera successfully completed her internship at the company.',
+        ).json()
+        self.assertEqual(case['suggested_type'], 'certificate_of_completion')
+
+    def test_untitled_official_documents_use_affirmative_wording(self):
+        for body, kind in (
+            ('I hereby give my permission for my child to participate in the practicum. I am the parent.', 'waiver'),
+            ('This agreement is entered into by and between the school and the company. The parties agree as follows for the internship.', 'internship_contract'),
+            ('This is to certify that Mila Rivera completed her internship with our company.', 'certificate_of_completion'),
+        ):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.preview('March 3', body=body).json()['suggested_type'], kind)
+
+    def test_competing_body_evidence_returns_ambiguous(self):
+        body = (
+            'Dear Hiring Manager,\nI am writing to apply for an internship at your company.\n'
+            'This agreement is entered into by and between the school and the company. The parties agree as follows.'
+        )
+        self.assertEqual(self.preview('March 3', body=body).json()['status'], 'ambiguous')
+
     def test_uncertain_or_conflicting_headers_do_not_guess(self):
         for header,status in [('Unknown document','uncertain'),('RESUME\nMEDICAL CERTIFICATE','ambiguous')]:
             result=self.preview(header).json();self.assertIsNone(result['suggested_type']);self.assertEqual(result['status'],status)

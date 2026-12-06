@@ -547,8 +547,16 @@ class DocumentService:
     ) -> bool:
 
         identification = validation_result.get('identification')
-        if identification and identification.get('status') != 'matched':
-            return False
+        if identification and identification.get("status") != "matched":
+            unlabeled_resume = (
+                document_type == "resume"
+                and identification.get("status") == "uncertain"
+                and not identification.get("candidates")
+                and name_info.get("resume_layout_owner")
+                and name_info.get("identity_status") == "matched"
+            )
+            if not unlabeled_resume:
+                return False
 
         if document_type not in cls.AUTO_VERIFY_TYPES:
             return False
@@ -895,7 +903,21 @@ class DocumentService:
                 and not ocr_error
             )
             resume_heading = None
-            if type_key == "resume" and file_type == "pdf" and can_check_unlabeled_owner:
+            identification = inspection["identification"]
+            found_sections = set(validation_result.get("found_sections", ()))
+            resume_structure_detected = (
+                "contact" in found_sections
+                and len(found_sections & {"education", "experience", "personal", "projects", "skills"}) >= 2
+            )
+            if (
+                type_key == "resume"
+                and file_type == "pdf"
+                and inspection["full_content_checked"]
+                and not ocr_error
+                and identification["status"] in {"matched", "uncertain"}
+                and not (set(identification.get("candidates", ())) - {"resume"})
+                and (identification["status"] == "matched" or resume_structure_detected)
+            ):
                 try:
                     resume_heading = OCRService.resume_contact_heading(saved_path)
                 except HTTPException:
@@ -909,11 +931,14 @@ class DocumentService:
                 else cls._identity_decision(
                     extracted_text,
                     name_info,
-                    check_resume_heading=type_key == "resume" and can_check_unlabeled_owner,
+                    check_resume_heading=type_key == "resume" and (can_check_unlabeled_owner or bool(resume_heading)),
                     check_application_signer=type_key == "application_letter" and can_check_unlabeled_owner,
                     resume_layout_heading=resume_heading,
                     require_owner_context=owner_context_required,
                 )
+            )
+            name_info["resume_layout_owner"] = bool(
+                resume_heading and name_info.get("candidate_name") == resume_heading
             )
 
             # --------------------------------------------

@@ -3,8 +3,11 @@ import re
 from app.utils.orientation_certificate import (
     ORIENTATION_EVENT, generic_certificate_heading, orientation_participation, qualified_certificate_heading,
 )
-from app.services.ocr_service import DocumentInputError, OCRService, ocr_budget
+from app.services.ocr_service import (
+    INTERNSHIP_PLAN_MAX_PDF_PAGES, DocumentInputError, OCRService, ocr_budget, pdf_page_limit,
+)
 from app.utils.untitled_documents import body_candidates
+from app.utils.document_keywords import validate_resume
 from app.utils.official_document_evidence import OFFICIAL_TYPES, official_evidence
 
 # Whole title lines only: references to other forms in prose are not titles.
@@ -32,10 +35,13 @@ TITLE_ALIASES = {
     'cor': ('CERTIFICATE OF REGISTRATION', 'STUDENT ACTUAL LOAD', 'REGISTRATION FORM'),
     'resume': ('RESUME', 'RÉSUMÉ', 'CURRICULUM VITAE', 'RESUME / CURRICULUM VITAE', 'CV'),
     'application_letter': ('LETTER OF INTENT', 'APPLICATION LETTER', 'LETTER OF APPLICATION'),
-    'endorsement_letter': ('ENDORSEMENT LETTER', 'LETTER OF ENDORSEMENT'),
-    'acceptance_letter': ('ACCEPTANCE LETTER', 'LETTER OF ACCEPTANCE'),
+    'endorsement_letter': ('ENDORSEMENT LETTER', 'LETTER OF ENDORSEMENT',
+                           'LETTER OF INTENT & ENDORSEMENT', 'LETTER OF INTENT AND ENDORSEMENT'),
+    'acceptance_letter': ('ACCEPTANCE LETTER', 'LETTER OF ACCEPTANCE',
+                          'INTERNSHIP ACCEPTANCE LETTER', 'CERTIFICATE OF ACCEPTANCE', 'OJT ACCEPTANCE LETTER'),
     'medical_certificate': ('MEDICAL CERTIFICATE', 'MEDICAL CLEARANCE'),
-    'waiver': ('WAIVER', 'WAIVER FORM', 'PARENTAL CONSENT'),
+    'waiver': ('WAIVER', 'WAIVER FORM', 'PARENTAL CONSENT', 'PARENTAL CONSENT AND WAIVER',
+               'PARENTAL CONSENT & WAIVER', 'WAIVER AND PARENTAL CONSENT', 'CONSENT AND WAIVER FORM'),
     'internship_plan': ('INTERNSHIP PLAN', 'OJT PLAN', 'INTERNSHIP TRAINING PLAN'),
     'internship_contract': ('INTERNSHIP CONTRACT', 'GROUP INTERNSHIP CONTRACT', 'INTERNSHIP AGREEMENT',
                             'INTERNSHIP TRAINING CONTRACT', 'INTERNSHIP TRAINING AGREEMENT', 'OJT CONTRACT'),
@@ -56,14 +62,25 @@ def identify_header(text: str, expected_type: str) -> dict:
     lines = [re.sub(r'\s+', ' ', line).strip(' :.-_').upper()
              for line in (text or '')[:2400].splitlines() if line.strip()][:18]
     candidates = set()
-    for line in lines:
+    for index, line in enumerate(lines):
         for kind, pattern in TITLES.items():
             if (re.fullmatch(r'(?:SUBJECT\s*:\s*|RE\s*:\s*)?' + pattern, line)
                 or _compact_title(line) in COMPACT_TITLES.get(kind, set())):
                 candidates.add(kind)
+        # OCR can break an exact title into consecutive lines. Only combine
+        # fragments that form a known whole title.
+        title_fragment = re.fullmatch(
+            r"(?:CERTIFICATE(?: OF)?|LETTER OF|INTERNSHIP(?: TRAINING)?|OJT|PRACTICUM|MEDICAL|CURRICULUM)",
+            line,
+        )
+        if title_fragment and index + 1 < len(lines):
+            joined = _compact_title(f"{line} {lines[index + 1]}")
+            candidates.update(kind for kind, aliases in COMPACT_TITLES.items() if joined in aliases)
     # Some CVs use the student's name as the title. Two section headings are
     # supporting evidence, but never override another explicit title.
-    if not candidates and 'EDUCATION' in lines and any(line in {'SKILLS', 'TECHNICAL SKILLS', 'WORK EXPERIENCE'} for line in lines):
+    if not candidates and 'EDUCATION' in lines and any(
+        line in {'SKILLS', 'TECHNICAL SKILLS', 'WORK EXPERIENCE'} for line in lines
+    ):
         candidates.add('resume')
     if candidates == {'unrelated_receipt'}:
         status = 'mismatch'
@@ -117,11 +134,19 @@ def confirm_orientation_context(identification: dict, header: str, content: str)
 
 def identify_from_body(identification: dict, text: str) -> dict:
     expected = identification['expected_type']
-    if (expected not in OFFICIAL_TYPES | {'document', 'application_letter', 'resume', 'internship_plan'}
+    if (expected not in OFFICIAL_TYPES | {'document', 'application_letter', 'resume', 'internship_plan', 'orientation'}
         or identification['candidates'] or identification.get('warning')):
         return identification
     evidence = official_evidence(text)
     candidates = body_candidates(text) | evidence.keys()
+    if expected in {'document', 'resume'} and 'resume' not in candidates:
+        resume = validate_resume(text)
+        if resume['is_valid'] and len(set(resume['core_hits']) & {'experience', 'projects', 'skills'}) >= 2:
+            candidates.add('resume')
+    if len(candidates) > 1:
+        return {**identification, 'method': 'content_structure', 'status': 'ambiguous',
+                'candidates': sorted(candidates),
+                'message': 'Several document types match the text. Review the document type before proceeding.'}
     if len(candidates) == 1:
         detected = next(iter(candidates))
         if expected in {'document', detected}:
@@ -135,8 +160,46 @@ def identify_from_body(identification: dict, text: str) -> dict:
     return identification
 
 
+def needs_classification_body(identification: dict, header: str) -> bool:
+    return not identification['candidates'] or (
+        identification['detected_type'] == 'certificate_of_completion' and generic_certificate_heading(header)
+    )
+
+
+def classify_document_body(identification: dict, header: str, content: str) -> dict:
+    detected = identification['detected_type']
+    expected = identification['expected_type']
+    if expected in {'document', 'orientation', 'certificate_of_completion'} and (
+        detected in {None, 'certificate_of_completion'}
+        and (not identification['candidates'] or detected == 'certificate_of_completion')
+        and (qualified_certificate_heading(header) or qualified_certificate_heading(content))
+        and (detected is None or generic_certificate_heading(header))
+    ):
+        orientation = confirm_orientation_context(
+            {**identification, 'expected_type': 'orientation', 'status': 'uncertain'}, header, content,
+        )
+        if orientation.get('content_confirmation') == 'orientation_event':
+            if 'certificate_of_completion' in official_evidence(content):
+                return {**identification, 'status': 'ambiguous', 'detected_type': None,
+                        'candidates': ['certificate_of_completion', 'orientation'],
+                        'message': 'The text describes both orientation and internship completion. Review the certificate type.'}
+            status = 'matched' if expected in {'document', 'orientation'} else 'mismatch'
+            return {**orientation, 'expected_type': expected, 'status': status,
+                    'message': orientation['message'] if status == 'matched' else
+                    'This orientation certificate does not match the selected internship completion certificate.'}
+
+    return identify_from_body(identification, content)
+
+
 @ocr_budget()
 def inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
+    if expected_type == "internship_plan" and file_type == "pdf":
+        with pdf_page_limit(INTERNSHIP_PLAN_MAX_PDF_PAGES):
+            return _inspect_upload(path, file_type, expected_type)
+    return _inspect_upload(path, file_type, expected_type)
+
+
+def _inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
     header_error = None
     try:
         header = OCRService.extract_header(path, file_type)
@@ -167,7 +230,6 @@ def inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
         text = ''
         error = 'OCR extraction failed; manual review required.'
     if error is None:
-        identification = confirm_orientation_context(identification, header, text)
-        identification = identify_from_body(identification, text)
+        identification = classify_document_body(identification, header, text)
     return {'text': text, 'identification': identification, 'ocr_error': error,
             'full_content_checked': error is None}

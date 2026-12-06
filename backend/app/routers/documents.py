@@ -45,7 +45,7 @@ from app.core.file_storage import stored_file
 from app.services.submission_recovery import Submission, SubmissionKey
 from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
 from app.services.ocr_service import DocumentInputError, OCRService, ocr_budget
-from app.services.document_identification import identify_header, identify_from_body
+from app.services.document_identification import classify_document_body, identify_header, needs_classification_body
 from app.utils.official_document_evidence import OFFICIAL_TYPES, official_evidence
 from app.services.document_version_service import annotate, awaiting_review, current_approved, review_times
 
@@ -361,10 +361,10 @@ async def identify_document_type(
                             'message': 'Could not read the header. Choose the document type manually.',
                             }
                 result = identify_header(header, 'document')
-                if not result['candidates']:
+                if needs_classification_body(result, header):
                     try:
                         body = await run_in_threadpool(OCRService.extract_text, str(path), file_type)
-                        result = identify_from_body(result, body or '')
+                        result = classify_document_body(result, header, body or '')
                     except DocumentInputError:
                         raise
                     except Exception:

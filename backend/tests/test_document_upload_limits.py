@@ -129,6 +129,40 @@ class DocumentLimitTests(unittest.TestCase):
             self.assertEqual(preview.status_code, 413, preview.text)
             recognize.assert_not_called()
 
+    def test_internship_plan_accepts_16_pages_and_rejects_17(self):
+        self.fixture.accept_placement()
+        title = "INTERNSHIP TRAINING PLAN"
+        details = (
+            "Student Name: Alex M. Rivera. Learning objectives include documenting the "
+            "internship workflow. The activities, schedule, hours, and responsibilities "
+            "are listed for review by the workplace supervisor."
+        )
+
+        def make_plan(pages):
+            with pymupdf.open() as pdf:
+                for number in range(pages):
+                    page = pdf.new_page()
+                    page.insert_textbox(pymupdf.Rect(35, 35, 555, 300),
+                                        f"{title}\n{details}\nPage {number + 1}")
+                return pdf.tobytes()
+
+        with patch.object(ocr_service.pytesseract, "image_to_string") as recognize:
+            count = self.fixture.db.query(Document).count()
+            oversized = self.upload("plan.pdf", make_plan(17), "internship_plan")
+            self.assertEqual(oversized.status_code, 413, oversized.text)
+            self.assertIn("16 pages", oversized.json()["detail"])
+            self.assertEqual(self.fixture.db.query(Document).count(), count)
+            self.assertEqual(list(self.folder.iterdir()), [])
+            boundary = make_plan(16)
+            accepted = self.upload("plan.pdf", boundary, "internship_plan")
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            self.assertIn(accepted.json()["status"], {"pending", "verified"})
+            self.assertEqual(self.fixture.db.query(Document).count(), count + 1)
+            other = self.upload("resume.pdf", boundary)
+            self.assertEqual(other.status_code, 413, other.text)
+            self.assertIn("6 pages", other.json()["detail"])
+            recognize.assert_not_called()
+
     def test_image_side_limit_applies_before_recognition(self):
         path = self.folder.parent / "wide.png"
         with Image.new("RGB", (10_001, 8)) as image:

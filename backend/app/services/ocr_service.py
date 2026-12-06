@@ -32,10 +32,12 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 MAX_PDF_PAGES = 6
+INTERNSHIP_PLAN_MAX_PDF_PAGES = 16
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_IMAGE_DIMENSION = 10_000
 OCR_DOCUMENT_SECONDS = 30
 OCR_TIMEOUT_MESSAGE = "Text recognition took too long. Upload a smaller file or a PDF with selectable text."
+_pdf_page_limit = ContextVar("pdf_page_limit", default=MAX_PDF_PAGES)
 _deadline: ContextVar[float | None] = ContextVar("ocr_deadline", default=None)
 
 
@@ -68,9 +70,19 @@ def ocr_budget():
         _deadline.reset(token)
 
 
+@contextmanager
+def pdf_page_limit(max_pages: int):
+    token = _pdf_page_limit.set(max_pages)
+    try:
+        yield
+    finally:
+        _pdf_page_limit.reset(token)
+
+
 def check_pdf_limits(document) -> None:
-    if document.page_count > MAX_PDF_PAGES:
-        raise DocumentLimitError(413, f"PDFs must contain no more than {MAX_PDF_PAGES} pages.")
+    max_pages = _pdf_page_limit.get()
+    if document.page_count > max_pages:
+        raise DocumentLimitError(413, f"PDFs must contain no more than {max_pages} pages.")
 
 
 @contextmanager
@@ -235,15 +247,31 @@ class OCRService:
         )), default=height)
         contacts = [box for value, _, box in lines
                     if box.y0 < references and re.search(contact_pattern, value)]
-        prominent = [
-            value for value, size, box in lines
-            if box.y0 < min(height * 0.28, references)
-            and size >= median(body_sizes) * 1.25
-            and re.fullmatch(name_pattern, value)
-            and value.casefold() not in {"resume", "résumé", "cv", "curriculum vitae"}
-            and any(-height * 0.02 <= contact.y0 - box.y0 <= height * 0.14 for contact in contacts)
-        ]
-        return prominent[0] if len(prominent) == 1 else None
+        minimum_heading_size = median(body_sizes) * 1.25
+        prominent = []
+        for value, size, box in lines:
+            if (
+                box.y0 >= min(height / 3, references)
+                or size < minimum_heading_size
+                or len(re.findall(r"[A-Za-z]{2,}", value)) < 2
+                or not re.fullmatch(name_pattern, value)
+                or value.casefold() == "curriculum vitae"
+            ):
+                continue
+            if any(
+                -height * 0.02 <= contact.y0 - box.y0 <= height * 0.14
+                or (
+                    contact.y0 <= height / 2
+                    and (contact.x1 <= box.x0 or contact.x0 >= box.x1)
+                )
+                for contact in contacts
+            ):
+                prominent.append((size, value))
+
+        prominent.sort(reverse=True)
+        if not prominent or (len(prominent) > 1 and prominent[0][0] < prominent[1][0] * 1.18):
+            return None
+        return prominent[0][1]
 
     @staticmethod
     @ocr_budget()

@@ -345,6 +345,23 @@ def validate_resume(text: str) -> Dict[str, Any]:
     if has_email or has_phone:
         found.add("contact")
 
+    # A two-column PDF can extract the sidebar heading on the same line
+    # as unrelated text from the adjacent column.
+    rows = text.splitlines()
+    for index, line in enumerate(rows):
+        heading = re.split(r"[ \t]{2,}", line.strip(), maxsplit=1)[0].rstrip(":")
+        if heading.casefold() not in {"expertise", "areas of expertise", "technical expertise"}:
+            continue
+        sidebar_entries = [
+            re.split(r"[ \t]{2,}", row.strip(), maxsplit=1)[0] for row in rows[index + 1:index + 6]
+        ]
+        if any(re.search(
+            r"\b(?:coding|programming|development|UI\s*/\s*UX|design|copywriting|marketing|react|python|sql|javascript|figma|excel)\b",
+            entry, re.I,
+        ) for entry in sidebar_entries):
+            found.add("skills")
+            break
+
     project_heading = re.search(r"^\s*(?:(?:academic|personal)\s+)?projects\s*:?\s*$", text, re.I | re.M)
     required = {
         "education",

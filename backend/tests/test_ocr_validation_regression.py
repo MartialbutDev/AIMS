@@ -105,6 +105,37 @@ class OCRValidationTests(unittest.TestCase):
                                      resume_layout_heading=heading, require_owner_context=True)
                 self.assertEqual((info["identity_status"], info["identity_source"]), ("mismatched", "résumé heading"))
 
+    def test_resume_name_in_upper_third_uses_contact_in_other_column(self):
+        from tempfile import TemporaryDirectory
+        import pymupdf
+        from app.services.ocr_service import OCRService
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "resume.pdf"
+            with pymupdf.open() as pdf:
+                page = pdf.new_page(width=600, height=840)
+                page.insert_text((260, 270), "Elena Mae Reyes", fontsize=23)
+                page.insert_text((54, 400), "contact@example.com", fontsize=10)
+                page.insert_text((260, 435), "Education and experience", fontsize=10)
+                pdf.save(path)
+            self.assertEqual(OCRService.resume_contact_heading(str(path)), "Elena Mae Reyes")
+
+    def test_expertise_with_skill_entries_is_a_resume_skills_section(self):
+        from app.utils.document_keywords import validate_resume
+        text = (
+            "Sample Student\ncontact@example.com\n"
+            "Education: Bachelor of Science in Information Technology.\n"
+            "Work Experience: Built web applications and documented project requirements.\n"
+            "Expertise          Professional Experience\n"
+            "Coding             Worked on a university project.\n"
+            "UI / UX\n"
+        )
+        result = validate_resume(text)
+        self.assertTrue(result["is_valid"], result)
+        self.assertIn("skills", result["found_sections"])
+        heading_only = validate_resume(text.replace("Coding", "General").replace("UI / UX", ""))
+        self.assertNotIn("skills", heading_only["found_sections"])
+
     def test_resume_reference_name_does_not_identify_the_owner(self):
         text = "Software Developer\nReferences\nStudent Name: Elena Mae Reyes\nelena.reyes@example.com"
         self.assertEqual(self.identity(text, check_resume_heading=True,

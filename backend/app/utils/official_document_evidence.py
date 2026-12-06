@@ -3,7 +3,10 @@ import re
 
 
 INTERNSHIP = r"\b(?:internships?|interns?|trainees?|ojt|practicum|on[- ]the[- ]job training)\b"
-OFFICIAL_TYPES = {"acceptance_letter", "endorsement_letter", "medical_certificate"}
+OFFICIAL_TYPES = {
+    "acceptance_letter", "endorsement_letter", "medical_certificate", "waiver",
+    "internship_contract", "certificate_of_completion",
+}
 
 
 def statement(prose: str, match: re.Match) -> str:
@@ -43,4 +46,29 @@ def official_evidence(text: str) -> dict[str, str]:
     finding = re.search(r"\b(?:(?:not )?(?:physically|medically|mentally) (?:fit|unfit|sound)|in good health|unfit for (?:work|training))\b", prose, re.I)
     if provider and examination and finding:
         evidence["medical_certificate"] = statement(prose, finding)
+    if re.search(INTERNSHIP, prose, re.I):
+        consent = re.search(
+            r"\b(?:I|we)\s+(?:(?:hereby|voluntarily)\s+)?"
+            r"(?:give (?:my |our )?(?:consent|permission)|consent|authorize|allow)\b",
+            prose, re.I,
+        )
+        guardian = re.search(r"\b(?:parent|guardian|my (?:child|son|daughter)|our child)\b", prose, re.I)
+        release = re.search(r"\b(?:waive (?:any |all )?(?:claims|liability)|release .{1,80} from liability)\b", prose, re.I)
+        if consent and (guardian or release):
+            evidence["waiver"] = statement(prose, consent)
+
+        parties = re.search(r"\b(?:made|entered into) (?:by and )?between\b", prose, re.I)
+        obligations = re.search(r"\b(?:agree as follows|parties (?:agree|shall)|terms and conditions)\b", prose, re.I)
+        if parties and obligations and re.search(r"\b(?:agreement|contract)\b", prose, re.I):
+            evidence["internship_contract"] = statement(prose, parties)
+    completion = re.search(
+        r"\b(?:successfully |satisfactorily )?completed (?:their |his |her |the |an? )?"
+        r"(?:required )?(?:[0-9]+[- ]hours? (?:of )?)?"
+        r"(?:internship|practicum|ojt|on[- ]the[- ]job training)\b"
+        r"(?![ :–—-]+orientation\b)",
+        prose, re.I,
+    )
+    issuer = re.search(r"\b(?:this is to certify|we hereby certify|certificate of completion)\b", prose, re.I)
+    if completion and issuer:
+        evidence["certificate_of_completion"] = statement(prose, completion)
     return evidence
