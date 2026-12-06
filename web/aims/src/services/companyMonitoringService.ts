@@ -108,19 +108,38 @@ export function removeCompanyAttendanceException(deploymentId: string, workday: 
   return apiRequest<void>(reminderExceptionPath(deploymentId, workday), { method: 'DELETE' })
 }
 
+export type HolidayKind = 'regular' | 'special_non_working' | 'special_working'
+export interface NationalHoliday {
+  workday: string
+  name: string
+  kind: HolidayKind
+}
+
+export interface HolidayEntry {
+  workday: string
+  name: string
+  is_working: boolean
+  national_kind: HolidayKind | null
+}
+
 export interface CompanyHolidaySchedule {
   company_id: string
   company_name: string
-  holidays: string[]
+  entries: HolidayEntry[]
 }
 
 export function getCompanyAttendanceHolidays(signal: AbortSignal) {
   return apiRequest<CompanyHolidaySchedule[]>('/api/v1/company/attendance/holidays', { signal })
 }
 
-export function updateCompanyAttendanceHoliday(companyId: string, date: string, method: 'PUT' | 'DELETE') {
+export function getPhilippineHolidayCalendar(signal: AbortSignal) {
+  return apiRequest<NationalHoliday[]>('/api/v1/company/attendance/holiday-calendar', { signal })
+}
+
+export function updateCompanyAttendanceHoliday(companyId: string, date: string, method: 'PUT' | 'DELETE',
+  details?: { name: string; is_working: boolean; use_calendar: boolean }) {
   return apiRequest<void>(
     `/api/v1/company/attendance/holidays/${encodeURIComponent(companyId)}/${encodeURIComponent(date)}`,
-    { method },
+    { method, body: details ? JSON.stringify(details) : undefined },
   )
 }

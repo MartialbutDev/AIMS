@@ -1,3 +1,4 @@
+import { CompanyImportDialog } from './CompanyImportDialog'
 import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { IntakeAvailability } from '../../components/CompanyIntakePanel'
 import { MoaFiles } from '../../components/MoaFiles'
@@ -234,6 +235,7 @@ export function CompaniesPage({
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<CompanyFilter>('all')
   const [dialog, setDialog] = useState<DialogMode>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [selected, setSelected] = useState<CareerCompany | null>(null)
   const [form, setForm] = useState<CompanyForm>(emptyForm)
   const [reloadKey, setReloadKey] = useState(0)
@@ -541,6 +543,9 @@ export function CompaniesPage({
         </div>
 
         <div className="cc-header-actions">
+          <button type="button" className="cc-button cc-button-secondary" aria-haspopup="dialog" onClick={() => setImportOpen(true)}>
+            <Icon name="file" size={17} /> Import Companies
+          </button>
           <button
             type="button"
             className="cc-button cc-button-secondary"
@@ -561,6 +566,7 @@ export function CompaniesPage({
         </div>
       </header>
       <CompanyRequestsPanel role="career-center" onAddPartner={openCreate} />
+      {importOpen && <CompanyImportDialog close={() => setImportOpen(false)} onImported={refresh} />}
 
       {error && (
         <div className="cc-alert cc-alert-error" role="alert">

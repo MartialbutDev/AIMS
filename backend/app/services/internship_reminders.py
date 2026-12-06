@@ -91,6 +91,7 @@ def _company_holidays_for_days(db, today, company_id=None):
     if not company_holidays_available(db):
         return set()
     query = db.query(CompanyAttendanceHoliday.company_id, CompanyAttendanceHoliday.workday).filter(
+        CompanyAttendanceHoliday.is_working.is_(False),
         CompanyAttendanceHoliday.workday.in_((today, today + timedelta(days=1))),
     )
     if company_id is not None:

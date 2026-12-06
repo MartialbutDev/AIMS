@@ -33,6 +33,7 @@ RULE = (0.65, 0.68, 0.73)
 SHADE = (0.91, 0.93, 0.96)
 FOOTER_INK = (0.47, 0.48, 0.51)
 NOON = time(12)
+LUNCH_END = time(13)
 ROWS_PER_PAGE = 31
 WEEKDAY_MARKS = ("M", "T", "W", "Th", "F", "Sa", "Su")
 CALENDAR_REMARKS = {
@@ -111,6 +112,55 @@ def record_values(day, record, calendar_remark=""):
             f"{hours:.2f}" if hours else "", *extra, remark)
 
 
+def scheduled_work_periods(planned):
+    if planned is None:
+        return ()
+    start, end = planned.clock_in_at, planned.clock_out_at
+    if start is None or end is None or end <= start:
+        return ()
+    if start < NOON and end > LUNCH_END:
+        return ((start, NOON), (LUNCH_END, end))
+    return ((start, end),)
+
+
+def late_undertime(workday, record, planned):
+    if record is None or record.time_in is None:
+        return ""
+
+    # Count only scheduled work before arrival or after departure.
+    late = undertime = 0
+    for start, end in scheduled_work_periods(planned):
+        late_end = min(record.time_in, end)
+        if late_end > start:
+            late += (datetime.combine(workday, late_end) - datetime.combine(workday, start)).total_seconds()
+        if record.time_out is not None:
+            undertime_start = max(start, record.time_in, record.time_out)
+            if undertime_start < end:
+                undertime += (datetime.combine(workday, end) - datetime.combine(workday, undertime_start)).total_seconds()
+
+    labels = []
+    for seconds, label in ((late, "late"), (undertime, "undertime")):
+        if seconds:
+            hours, minutes = divmod(int(seconds) // 60, 60)
+            duration = " ".join(filter(None, (f"{hours}h" if hours else "", f"{minutes}m" if minutes else "")))
+            labels.append(f"{duration or '<1m'} {label}")
+    return "\n".join(labels)
+
+
+def below_shift_target(workday, record, planned):
+    if record is None or record.time_out is None:
+        return False
+    periods = scheduled_work_periods(planned)
+    hours = record.total_hours
+    if not periods or hours is None or not isfinite(hours) or not 0 <= hours <= 24:
+        return False
+    scheduled_seconds = sum(
+        (datetime.combine(workday, end) - datetime.combine(workday, start)).total_seconds()
+        for start, end in periods
+    )
+    return hours < round(scheduled_seconds / 3600, 2)
+
+
 def write_text(page, box, value, *, size=8, bold=False, align="left", color=INK):
     if not value:
         return
@@ -135,14 +185,14 @@ def write_text(page, box, value, *, size=8, bold=False, align="left", color=INK)
         baseline += size * 1.08
 
 
-def table_row(page, y, height, values, *, shaded=False, header=False, late_column=None):
+def table_row(page, y, height, values, *, shaded=False, header=False, red_columns=()):
     x = MARGIN
     for index, (width, value) in enumerate(zip(COLUMN_WIDTHS, values)):
         box = (x, y, x + width, y + height)
         page.draw_rect(box, color=RULE, fill=SHADE if shaded else None, width=0.45)
-        late = index == late_column
-        write_text(page, box, value, size=8 if header else 7.5, bold=shaded or late,
-                   align="left" if index == 10 and not header else "center", color=LATE_INK if late else INK)
+        highlight = index in red_columns
+        write_text(page, box, value, size=8 if header else 7.5, bold=shaded or highlight,
+                   align="left" if index == 10 and not header else "center", color=LATE_INK if highlight else INK)
         x += width
     return y + height
 
@@ -184,19 +234,27 @@ def render_page(page, student_name, metadata, year, month, page_rows, *, exporte
     line(99, schedule_label(schedule), bold=True)
 
     y = table_row(page, 118, 25, HEADERS, shaded=True, header=True)
-    for day, record, remark, scheduled_start in page_rows:
+    for day, record, remark, planned in page_rows:
         values = record_values(day, record, remark)
-        late_column = None
+        red_columns = set()
+        scheduled_start = planned.clock_in_at if planned else None
         if record is not None and record.time_in and scheduled_start and record.time_in > scheduled_start:
-            late_column = 1 if record.time_in < NOON else 3
-            if not values[late_column]:
-                late_column = 7  # The attendance was entirely after the shift cutoff.
-        y = table_row(page, y, 17.5, values, late_column=late_column)
+            arrival = 1 if record.time_in < NOON else 3
+            red_columns.add(arrival if values[arrival] else 7)
+        shortfall = late_undertime(day, record, planned)
+        if shortfall:
+            values = (*values[:5], shortfall, *values[6:])
+            red_columns.add(5)
+        if below_shift_target(day, record, planned):
+            red_columns.add(6)
+            if not values[6]:
+                values = (*values[:6], "0.00", *values[7:])
+        y = table_row(page, y, 17.5, values, red_columns=red_columns)
     total = sum(recorded_hours(record) for _, record, _, _ in page_rows if record is not None)
     overtime_seconds = sum((getattr(record, 'overtime', None) or {}).get('seconds', 0) for _, record, _, _ in page_rows)
     overtime_total = f"{overtime_seconds / 3600:.2f}" if overtime_seconds else ""
     y = table_row(page, y, 13, ("TOTAL", "", "", "", "", "", f"{total:.2f}", "", "", overtime_total,
-                                 "Page total" if continuation else "Recorded hours"), shaded=True)
+                                 "Page total" if continuation else ""), shaded=True)
     line(y + 12, CERTIFICATION, size=8)
 
     middle = (MARGIN + width) / 2
@@ -222,7 +280,7 @@ def printed_name(user):
 
 def calendar_inputs(db, placements, months):
     if not placements:
-        return {}, set(), set(), {}
+        return {}, {}, set(), {}
     placement_ids = {row[0].id for row in placements}
     company_ids = {row[0].company_id for row in placements}
     first_year, first_month = min(key[:2] for key in months)
@@ -230,7 +288,7 @@ def calendar_inputs(db, placements, months):
     first_day = date(first_year, first_month, 1)
     last_day = date(last_year, last_month, monthrange(last_year, last_month)[1])
     exceptions = defaultdict(dict)
-    holidays = set()
+    holidays = {}
     absences = set()
     if exceptions_available(db):
         model = AttendanceScheduleException
@@ -239,8 +297,8 @@ def calendar_inputs(db, placements, months):
             exceptions[row.deployment_id][row.workday] = row
     if company_holidays_available(db):
         model = CompanyAttendanceHoliday
-        holidays = set(db.query(model.company_id, model.workday).filter(
-            model.company_id.in_(company_ids), model.workday.between(first_day, last_day)))
+        holidays = {(row.company_id, row.workday): row for row in db.query(model).filter(
+            model.company_id.in_(company_ids), model.workday.between(first_day, last_day))}
     if absence_requests_available(db):
         model = AttendanceAbsenceRequest
         absences = set(db.query(model.deployment_id, model.workday).filter(
@@ -290,11 +348,13 @@ def generate_dtr_pdf(db, student, records, term):
         if key is not None:
             last_attendance[key] = max(day, last_attendance.get(key, day))
     exceptions, holidays, absences, completion_ends = calendar_inputs(db, placements, months)
+    non_working = {key for key, holiday in holidays.items() if not holiday.is_working}
     today = datetime.now(LOCAL).date()
     with fitz.open() as pdf:
         for (year, month, key), entries in sorted(months.items(), key=lambda item: (*item[0][:2], item[0][2] or "")):
             metadata = ("", "", "", None)
             calendar = {}
+            holiday_labels = {}
             last_day = monthrange(year, month)[1]
             if key is not None:
                 deployment, company, position, schedule = by_id[key]
@@ -307,15 +367,19 @@ def generate_dtr_pdf(db, student, records, term):
                         workday = date(year, month, day)
                         if deployment.deployment_date <= workday <= end:
                             calendar[day] = scheduled_attendance_day(
-                                deployment, schedule, workday, exceptions.get(key, {}), holidays, absences,
+                                deployment, schedule, workday, exceptions.get(key, {}), non_working, absences,
                             )
+                            holiday = holidays.get((company.id, workday))
+                            if holiday is not None:
+                                holiday_labels[day] = holiday.name if not holiday.is_working else (
+                                    f"{holiday.name} (working)"
+                                )
             month_rows = []
             for day in range(1, last_day + 1):
                 planned = calendar.get(day)
-                remark = CALENDAR_REMARKS.get(planned.status, "") if planned else ""
-                scheduled_start = planned.clock_in_at if planned else None
+                remark = holiday_labels.get(day) or (CALENDAR_REMARKS.get(planned.status, "") if planned else "")
                 for record in entries.get(day, [None]):
-                    month_rows.append((date(year, month, day), record, remark, scheduled_start))
+                    month_rows.append((date(year, month, day), record, remark, planned))
             for index in range(0, len(month_rows), ROWS_PER_PAGE):
                 render_page(pdf.new_page(width=WIDTH, height=HEIGHT), student_name, metadata, year, month,
                             month_rows[index:index + ROWS_PER_PAGE],

@@ -471,6 +471,44 @@ class InternshipReminderTests(unittest.TestCase):
         self.assertEqual(self.client.delete(path).status_code, 204)
         self.assertEqual(self.tick(16, 7, 51), 1)
 
+    def test_named_working_holiday_keeps_shift_and_custom_closure_replaces_it(self):
+        today = date(2026, 12, 6)
+        self.enterContext(patch.object(company_monitoring, "_attendance_today", return_value=today))
+        dep = self.add_deployment()
+        self.add_schedule(dep.id)
+        calendar = "/company/attendance/holiday-calendar"
+        holiday = "/company/attendance/holidays/partner/2027-02-25"
+
+        self.fixture.as_user("s1", UserRole.STUDENT)
+        self.assertEqual(self.client.get(calendar).status_code, 403)
+        self.fixture.as_user("hte", UserRole.HTE_SUPERVISOR)
+        choices = {item["workday"]: item for item in self.client.get(calendar).json()}
+        self.assertEqual(choices["2027-02-25"]["kind"], "special_working")
+        self.assertEqual(choices["2026-12-25"]["kind"], "regular")
+        self.assertEqual(self.client.put(holiday, json={"use_calendar": True, "is_working": True}).status_code, 204)
+        workday = date(2027, 2, 25)
+        working = reminders.attendance_day_for_deployment(self.db, dep, workday)
+        self.assertEqual((working.status, working.clock_in_at), ("regular_shift", time(8)))
+        self.assertEqual(self.notices(), [])
+
+        path = "/company/attendance/holidays"
+        entries = {item["company_id"]: item["entries"] for item in self.client.get(path).json()}
+        self.assertEqual(entries["partner"], [{
+            "workday": workday.isoformat(), "name": "EDSA People Power Revolution Anniversary",
+            "is_working": True, "national_kind": "special_working",
+        }])
+        # Older clients cannot silently change an already configured working day.
+        self.assertEqual(self.client.put(holiday).status_code, 204)
+        self.assertEqual(self.client.put(holiday, json={"name": "  Company   Founding Day ", "is_working": False}).status_code, 204)
+        closed = reminders.attendance_day_for_deployment(self.db, dep, workday)
+        self.assertEqual(closed.status, "company_holiday")
+        self.assertTrue(closed.clock_in_block_reason)
+        self.assertEqual(self.db.get(CompanyAttendanceHoliday, ("partner", workday)).name, "Company Founding Day")
+        self.assertEqual([notice.user_id for notice in self.notices()], ["s1"])
+        self.assertEqual(self.client.put(holiday, json={"name": " ", "is_working": False}).status_code, 422)
+        self.assertEqual(self.client.put(holiday.replace("02-25", "02-24"),
+            json={"use_calendar": True, "is_working": True}).status_code, 422)
+
     def test_student_schedule_uses_local_day_and_matches_reminder_precedence(self):
         self.client.app.include_router(dtr.router, prefix="/dtr")
         path = "/dtr/today-schedule"

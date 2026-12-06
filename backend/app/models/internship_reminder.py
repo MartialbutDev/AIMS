@@ -42,6 +42,10 @@ class AttendanceScheduleException(Base):
 class CompanyAttendanceHoliday(Base):
     __tablename__ = "company_attendance_holidays"
 
+    name = Column(String(120), nullable=False, default="Holiday", server_default="Holiday")
+    is_working = Column(Boolean, nullable=False, default=False, server_default="false")
+    national_kind = Column(String(24), nullable=True)
+
     company_id = Column(String(36), ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True)
     workday = Column(Date, primary_key=True, index=True)
     recorded_by = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"))

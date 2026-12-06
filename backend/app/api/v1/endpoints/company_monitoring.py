@@ -21,6 +21,7 @@ from app.models.journal import Journal, JournalStatus
 from app.models.internship_reminder import AttendanceReminderSchedule, AttendanceScheduleException, CompanyAttendanceHoliday
 from app.models.user import User, UserRole
 from app.services.attendance_review import payload as attendance_payload
+from app.services.philippine_holidays import HOLIDAY_KIND, NATIONAL_HOLIDAYS
 from app.services.internship_reminders import (
     attendance_day_for_deployment, company_holidays_available, exceptions_available, local_time, schedule_available,
 )
@@ -206,10 +207,39 @@ def intern_response(deployment, student, company) -> Intern:
     )
 
 
+class NationalHoliday(BaseModel):
+    workday: date
+    name: str
+    kind: HOLIDAY_KIND
+
+
+class CompanyHoliday(BaseModel):
+    workday: date
+    name: str
+    is_working: bool
+    national_kind: HOLIDAY_KIND | None = None
+    model_config = {"from_attributes": True}
+
+
+class CompanyHolidayInput(BaseModel):
+    name: str = Field(default="Holiday", min_length=1, max_length=120)
+    is_working: bool = Field(default=False, strict=True)
+    use_calendar: bool = Field(default=False, strict=True)
+
+
 class CompanyHolidaySchedule(BaseModel):
     company_id: str
     company_name: str
     holidays: list[date]
+    entries: list[CompanyHoliday]
+
+
+@router.get("/attendance/holiday-calendar", response_model=list[NationalHoliday])
+def company_holiday_calendar(current_user: User = Depends(get_current_user)):
+    if current_user.role != UserRole.HTE_SUPERVISOR:
+        raise HTTPException(403, "HTE supervisor access required")
+    return [NationalHoliday(workday=day, name=name, kind=kind)
+            for day, (name, kind) in sorted(NATIONAL_HOLIDAYS.items()) if day >= _attendance_today()]
 
 
 @router.get("/attendance/holidays", response_model=list[CompanyHolidaySchedule])
@@ -221,17 +251,19 @@ def list_company_attendance_holidays(
     if not company_holidays_available(db):
         raise HTTPException(503, "Company holiday scheduling is unavailable.")
     companies = db.query(Company.id, Company.name).filter(Company.id.in_(assigned)).order_by(Company.name, Company.id)
-    holidays = db.query(CompanyAttendanceHoliday.company_id, CompanyAttendanceHoliday.workday).filter(
+    holidays = db.query(CompanyAttendanceHoliday).filter(
         CompanyAttendanceHoliday.company_id.in_(assigned),
         CompanyAttendanceHoliday.workday >= _attendance_today(),
     ).order_by(CompanyAttendanceHoliday.workday)
-    by_company: dict[str, list[date]] = {}
-    for company_id, workday in holidays:
-        by_company.setdefault(company_id, []).append(workday)
-    return [
-        CompanyHolidaySchedule(company_id=company_id, company_name=name, holidays=by_company.get(company_id, []))
-        for company_id, name in companies
-    ]
+    by_company: dict[str, list[CompanyHoliday]] = {}
+    for row in holidays:
+        by_company.setdefault(row.company_id, []).append(CompanyHoliday.model_validate(row))
+    result = []
+    for company_id, name in companies:
+        entries = by_company.get(company_id, [])
+        result.append(CompanyHolidaySchedule(company_id=company_id, company_name=name, entries=entries,
+                                           holidays=[item.workday for item in entries if not item.is_working]))
+    return result
 
 
 def _lock_company_holiday_schedule(db: Session, actor: User, company_id: str, workday: date):
@@ -285,14 +317,36 @@ def _notify_changed_workday(db, snapshots, workday):
 
 @router.put("/attendance/holidays/{company_id}/{workday}", status_code=204)
 def add_company_attendance_holiday(
-    company_id: str, workday: date, db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+    company_id: str, workday: date, body: CompanyHolidayInput | None = None,
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
 ):
     _lock_company_holiday_schedule(db, current_user, company_id, workday)
-    if db.get(CompanyAttendanceHoliday, (company_id, workday)) is None:
-        snapshots = _holiday_students(db, current_user, company_id, workday)
-        db.add(CompanyAttendanceHoliday(company_id=company_id, workday=workday, recorded_by=current_user.id))
-        db.flush()
-        _notify_changed_workday(db, snapshots, workday)
+    row = db.get(CompanyAttendanceHoliday, (company_id, workday))
+    if row is not None and body is None:
+        return Response(status_code=204)
+
+    draft = body or CompanyHolidayInput()
+    national_kind = None
+    name = " ".join(draft.name.split())
+    if draft.use_calendar:
+        official = NATIONAL_HOLIDAYS.get(workday)
+        if not official:
+            raise HTTPException(422, "Choose a listed Philippine holiday.")
+        name, national_kind = official
+    if not name:
+        raise HTTPException(422, "Enter a holiday name.")
+
+    changes_schedule = not draft.is_working if row is None else row.is_working != draft.is_working
+    snapshots = _holiday_students(db, current_user, company_id, workday) if changes_schedule else []
+    if row is None:
+        row = CompanyAttendanceHoliday(company_id=company_id, workday=workday)
+        db.add(row)
+    row.name = name
+    row.is_working = draft.is_working
+    row.national_kind = national_kind
+    row.recorded_by = current_user.id
+    db.flush()
+    _notify_changed_workday(db, snapshots, workday)
     db.commit()
     return Response(status_code=204)
 

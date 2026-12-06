@@ -3,15 +3,16 @@ from typing import Annotated, List
 from datetime import datetime, timezone, timedelta
 from app.services.direct_placement_service import moa_state
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import Field
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.services import company_intake as intake_service
 from app.services.excel_service import ExcelExportService
+from app.services import company_import
 from app.models.company import Company
 from app.models.company_intake import CompanyIntake
 from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent
@@ -137,19 +138,24 @@ def sync_notarization_date(company: Company) -> None:
         company.moa_notarized_year = company.moa_notarized_at.year
 
 
+def lock_company_names(db):
+    if db.bind.dialect.name == 'postgresql':
+        db.execute(text('SELECT pg_advisory_xact_lock(284025711)'))
+
+
 def check_duplicate_name(
     db: Session,
     name: str,
     exclude_id: str | None = None,
 ) -> None:
-    query = db.query(Company).filter(
-        func.lower(Company.name) == name.lower()
-    )
+    lock_company_names(db)
+    query = db.query(Company.name)
 
     if exclude_id is not None:
         query = query.filter(Company.id != exclude_id)
 
-    if query.first() is not None:
+    key = company_import.company_key(name)
+    if any(company_import.company_key(existing) == key for (existing,) in query):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A company with this name already exists.",
@@ -271,6 +277,59 @@ async def get_manageable_companies(
         .all()
     )
     return with_intakes(db, rows)
+
+
+def imported_company_names(db):
+    return {company_import.company_key(name) for (name,) in db.query(Company.name)}
+
+
+@router.post("/imports/preview")
+def preview_company_import(
+    response: Response,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_company_manager),
+):
+    response.headers["Cache-Control"] = "no-store"
+    rows, used_ocr = company_import.read_company_file(file.filename, file.file.read(company_import.MAX_BYTES + 1))
+    return {"rows": company_import.preview_rows(rows, imported_company_names(db), used_ocr), "used_ocr": used_ocr}
+
+
+@router.post("/imports")
+def commit_company_import(
+    selection: company_import.ImportSelection,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_company_manager),
+):
+    lock_company_names(db)
+    existing = imported_company_names(db)
+    names_in_batch = set()
+    pending = []
+    skipped = []
+    for row in selection.items:
+        name = company_import.company_key(row.cells[0])
+        if name in names_in_batch:
+            raise HTTPException(422, f"Row {row.row}: select one row per company name.")
+        names_in_batch.add(name)
+        if name in existing:
+            skipped.append(row.row)
+            continue
+        data, errors, _ = company_import.normalize(row)
+        if errors:
+            raise HTTPException(422, f"Row {row.row}: {' '.join(errors)}")
+        if not row.reviewed:
+            raise HTTPException(422, f"Row {row.row}: confirm that the imported fields have been reviewed.")
+        assert data is not None
+        # Keep the directory record visible to Career Center without opening applications.
+        # The existing MOA and term intake workflow controls public/student availability.
+        pending.append(Company(**data.model_dump(), is_active=True, is_moa_signed=False))
+    try:
+        db.add_all(pending)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"created": len(pending), "skipped": skipped}
 
 
 @router.post("/export")
