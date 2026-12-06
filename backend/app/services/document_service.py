@@ -177,6 +177,7 @@ class DocumentService:
         "medical_certificate": validate_medical_certificate,
         "internship_plan": validate_internship_plan,
         "internship_contract": validate_generic_document,
+        "internship_plan_contract": validate_generic_document,
         "insurance": validate_insurance,
         "endorsement_letter": validate_endorsement_letter,
         "acceptance_letter": validate_acceptance_letter,
@@ -217,6 +218,7 @@ class DocumentService:
         DocumentType.ACCEPTANCE_LETTER: "Acceptance Letter",
         DocumentType.CERTIFICATE_OF_COMPLETION: "Certificate of Completion",
         DocumentType.INTERNSHIP_CONTRACT: "Internship Contract",
+        DocumentType.INTERNSHIP_PLAN_CONTRACT: "Internship Plan & Internship Contract",
         DocumentType.REQUIREMENTS: "Other",
         DocumentType.DOCUMENT: "Document",
         DocumentType.TRANSCRIPT: "Transcript",
@@ -809,10 +811,10 @@ class DocumentService:
                 (file.filename or "").strip() or None
             )
 
-            if doc_type_enum == DocumentType.INTERNSHIP_CONTRACT and not (
+            if doc_type_enum == DocumentType.INTERNSHIP_PLAN_CONTRACT and not (
                 original_filename and original_filename.lower().endswith('.pdf')
             ):
-                raise HTTPException(422, "Upload the signed Internship Contract as a PDF.")
+                raise HTTPException(422, "Upload the signed Internship Plan & Internship Contract as one PDF.")
 
             # Use the same student lock as idempotent submissions, including clients that omit a key.
             db.query(User.id).filter(User.id == uploaded_by).with_for_update().one()
@@ -837,7 +839,7 @@ class DocumentService:
             inspection = inspect_upload(saved_path, file_type, type_key)
             extracted_text = inspection['text']
             ocr_error = inspection['ocr_error']
-            if type_key == "orientation" and ocr_error:
+            if type_key in {"orientation", "internship_plan_contract"} and ocr_error:
                 raise HTTPException(503, "Text recognition was unavailable. Please retry this upload.")
 
             # --------------------------------------------

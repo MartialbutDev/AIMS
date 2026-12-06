@@ -39,8 +39,7 @@ const PRE_DEPLOYMENT_TYPES: DocumentType[] = [
   { value: "orientation", label: "Orientation Certificate" },
   { value: "waiver", label: "Waiver / Consent" },
   { value: "medical_certificate", label: "Medical Certificate" },
-  { value: "internship_plan", label: "Internship Plan" },
-  { value: "internship_contract", label: "Internship Contract" },
+  { value: "internship_plan_contract", label: "Internship Plan & Internship Contract" },
 ];
 const OTHER_TYPES: DocumentType[] = [{ value: "requirements", label: "Other" }];
 
@@ -55,7 +54,8 @@ export default function UploadDocumentScreen() {
     { label: 'Other documents', items: OTHER_TYPES },
   ];
   const documentTypes = documentGroups.flatMap(group => group.items);
-  const presetType = typeof type === 'string' && documentTypes.some(item => item.value === type) ? type : '';
+  const requestedType = type === 'internship_plan' || type === 'internship_contract' ? 'internship_plan_contract' : type;
+  const presetType = typeof requestedType === 'string' && documentTypes.some(item => item.value === requestedType) ? requestedType : '';
 
   const {
     selectedFile,
@@ -82,8 +82,8 @@ export default function UploadDocumentScreen() {
   }
   const [selectedType, setSelectedType] = useState<string>(presetType);
   const fileError = selectedFile
-    ? selectedType === "internship_contract" && !/\.pdf$/i.test(selectedFile.name)
-      ? "Choose a signed PDF for the Internship Contract."
+    ? selectedType === "internship_plan_contract" && !/\.pdf$/i.test(selectedFile.name)
+      ? "Choose one signed PDF containing both the Internship Contract and Annex A."
       : uploadFileError(selectedFile)
     : "";
   const [pending, setPending] = useState<PendingUploads>({});
@@ -477,7 +477,7 @@ export default function UploadDocumentScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
             Select Document
           </Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginBottom: 12 }}>{selectedType === "internship_contract" ? "Choose the signed PDF · Up to 10 MB." : "Choose a clear, complete copy. PDF, JPG or PNG · Up to 10 MB."}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginBottom: 12 }}>{selectedType === "internship_plan_contract" ? "Choose one signed PDF with Annex A · Up to 16 pages and 10 MB." : "Choose a clear, complete copy. PDF, JPG or PNG · Up to 10 MB."}</Text>
 
           {selectedFile ? (
             <View>
@@ -500,7 +500,7 @@ export default function UploadDocumentScreen() {
                 Choose a document
               </Text>
               <Text style={[styles.pickerSubtitle, { color: colors.textSecondary }]}>
-                {selectedType === "internship_contract" ? "Supports: PDF" : "Supports: Images (JPG, PNG) and PDF"}
+                {selectedType === "internship_plan_contract" ? "Supports: PDF" : "Supports: Images (JPG, PNG) and PDF"}
               </Text>
               <View style={styles.pickerButtons}>
                 <TouchableOpacity

@@ -55,7 +55,7 @@ export function StudentJournalReview({ studentId, linkedJournal, back }: { stude
   const target = detail?.journal_entries_per_week ?? 5
   const received = entries.filter(entry => entry.status !== 'rejected').length
   const missing = Math.max(0, target - received)
-  const contracts = detail?.documents.filter(file => file.type === 'internship_contract') ?? []
+  const contracts = detail?.documents.filter(file => file.type === 'internship_contract' || file.type === 'internship_plan_contract') ?? []
   const contract = contracts.find(file => file.is_current_approved) ?? contracts.find(file => file.status === 'pending') ?? contracts[0]
 
   function reload() {

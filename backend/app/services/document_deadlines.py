@@ -25,6 +25,7 @@ DOCUMENTS = {
     "medical_certificate": "Medical Certificate",
     "internship_plan": "Internship Plan",
     "internship_contract": "Internship Contract",
+    "internship_plan_contract": "Internship Plan & Internship Contract",
     "acceptance_letter": "Company Acceptance Letter",
 }
 DUE_SOON_DAYS = 3
@@ -62,12 +63,29 @@ def term_deadlines(db, year, semester):
 
 
 def document_statuses(db, student_ids, kinds, year, semester):
+    legacy = {"internship_contract", "internship_plan"}
+    combined = "internship_plan_contract"
+    requested = set(kinds)
+    if requested & (legacy | {combined}):
+        requested.update(legacy | {combined})
     documents = db.query(Document).filter(
         Document.uploaded_by.in_(student_ids), Document.academic_year == year,
-        Document.semester == semester, Document.type.in_([DocumentType(kind) for kind in kinds - {"acceptance_letter"}]),
+        Document.semester == semester, Document.type.in_([DocumentType(kind) for kind in requested - {"acceptance_letter"}]),
     ).all()
     statuses = {(doc.uploaded_by, doc.type.value): doc.verification_status
                 for doc in effective_documents(db, documents)}
+    if requested & (legacy | {combined}):
+        for student_id in student_ids:
+            packet_status = statuses.get((student_id, combined))
+            if packet_status == "verified":
+                for kind in legacy:
+                    statuses[student_id, kind] = "verified"
+            elif all(statuses.get((student_id, kind)) == "verified" for kind in legacy):
+                statuses[student_id, combined] = "verified"
+            elif packet_status == "pending":
+                for kind in legacy:
+                    if statuses.get((student_id, kind)) != "verified":
+                        statuses[student_id, kind] = "pending"
     if "acceptance_letter" in kinds:
         applications = db.query(Application).filter(
             Application.student_id.in_(student_ids), Application.academic_year == year,
@@ -88,7 +106,8 @@ def status_for(statuses, student_id, kind):
 def actionable_documents(db, student_id, year, semester):
     statuses = document_statuses(db, [student_id], DOCUMENTS.keys(), year, semester)
     return {kind: label for kind, label in DOCUMENTS.items()
-            if status_for(statuses, student_id, kind) in ACTION_STATUSES}
+            if kind not in {"internship_plan", "internship_contract"}
+            and status_for(statuses, student_id, kind) in ACTION_STATUSES}
 
 
 def effective_rows(db, assignments, deadlines, year, semester):

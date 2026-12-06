@@ -24,6 +24,7 @@ export function documentUploadError(message: string) {
 
 export function documentTypeName(type: string) {
   if (type === "application_letter") return "Application Letter";
+  if (type === "internship_plan_contract") return "Internship Plan & Internship Contract";
   if (type === "orientation") return "Orientation Certificate";
   return type === "requirements" ? "Other" : type.replace(/_/g, " ");
 }

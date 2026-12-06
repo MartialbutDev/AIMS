@@ -13,11 +13,11 @@ import { filePath, studentApi, studentWrite, type StudentDocument, type StudentF
 import { Badge, Empty, FilePreview, Heading, Loading, Notice, StudentLink, Term } from './StudentUI'
 import { human, useStudentAction, useStudentLoad, type DocumentUploadOutcome } from './studentHooks'
 
-const studentDocumentType = (type: string) => type === 'orientation' ? 'Orientation Certificate' : formTypes[type as keyof typeof formTypes] ?? human(type)
+const studentDocumentType = (type: string) => type === 'internship_plan_contract' ? 'Internship Plan & Internship Contract' : type === 'orientation' ? 'Orientation Certificate' : formTypes[type as keyof typeof formTypes] ?? human(type)
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan_contract', 'internship_plan', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
@@ -32,7 +32,8 @@ const standardUploads = new Set<string>(uploadGroups.flatMap(group => [...group.
 
 export function StudentDocuments({ email }: { email: string }) {
   const [params] = useSearchParams()
-  const requestedType = params.get('type')
+  const linkedType = params.get('type')
+  const requestedType = linkedType === 'internship_plan' || linkedType === 'internship_contract' ? 'internship_plan_contract' : linkedType
   const legacyEndorsement = requestedType === 'endorsement_letter'
   const isUploadType = (value: string) => standardUploads.has(value) || (legacyEndorsement && value === 'endorsement_letter')
   const uploadOptions = useStudentLoad(() => studentApi<{ types: string[] }>('/documents/upload-options'))
@@ -55,7 +56,7 @@ export function StudentDocuments({ email }: { email: string }) {
   const lockedFileWarning = preDeploymentUploadWarning(detectedType, uploadOptions.data?.types)
   const typeAvailable = canUpload(type)
   const pendingFile = typeAvailable ? pending.data?.[type] : undefined
-  const contractFileInvalid = type === 'internship_contract' && !!file && !/\.pdf$/i.test(file.name)
+  const contractFileInvalid = type === 'internship_plan_contract' && !!file && !/\.pdf$/i.test(file.name)
   const uploadDisabled = !typeAvailable || !file || Boolean(pendingFile) || contractFileInvalid || !!lockedFileWarning || identifying || action.busy || pending.loading
   const input = useRef<HTMLInputElement>(null), typeLocked = useRef(params.has('type'))
   const [preview, setPreview] = useState<Pick<StudentDocument, 'id' | 'type' | 'original_filename'> | null>(null), [showHidden, setShowHidden] = useState(false)
@@ -104,7 +105,7 @@ export function StudentDocuments({ email }: { email: string }) {
       const result = await studentApi<{ suggested_type: string | null }>('/documents/identify', { method: 'POST', body, signal: AbortSignal.timeout(35000) })
       if (request === identifyRequest.current) {
         setDetectedType(result.suggested_type)
-        const suggested = Object.entries(formTypes).find(([key]) => key === result.suggested_type)?.[1]
+        const suggested = result.suggested_type ? studentDocumentType(result.suggested_type) : null
         if (suggested && result.suggested_type && canUpload(result.suggested_type)) { if (!typeLocked.current) setType(result.suggested_type!); setSuggestion(`Suggested type: ${suggested}.`) }
         else setSuggestion('Select the document type below.')
       }
@@ -161,7 +162,7 @@ export function StudentDocuments({ email }: { email: string }) {
         <select aria-label="Document type" value={typeAvailable ? type : ''} onChange={e => { typeLocked.current = true; setType(e.target.value) }} disabled={action.busy}>
           {!typeAvailable && <option value="" disabled>Select a document type</option>}
           {uploadGroups.map(group => {
-            const available = group.types.filter(canUpload)
+            const available = group.types.filter(canUpload).filter(value => value !== 'internship_plan' && value !== 'internship_contract')
             return available.length > 0 && <optgroup key={group.title} label={group.title}>
               {available.map(value => <option key={value} value={value}>{studentDocumentType(value)}</option>)}
             </optgroup>
@@ -173,9 +174,9 @@ export function StudentDocuments({ email }: { email: string }) {
       {pendingFile && <div role="status"><Badge value="Pending review" /></div>}
       {pending.error && <div><p role="status">Could not check pending uploads. AIMS will check when you submit.</p><button type="button" onClick={pending.refresh}>Refresh status</button></div>}
       {typeAvailable && !pendingFile && <>
-      <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept={type === 'internship_contract' ? '.pdf' : '.pdf,.jpg,.jpeg,.png'} disabled={action.busy} onChange={e => void choose(e.target.files?.[0])} />
-      <p className="student-upload-hint">{type === 'internship_contract' ? 'Signed PDF' : 'PDF, JPG or PNG'} · Up to 10 MB</p>
-      {contractFileInvalid && <p role="alert">Choose a signed PDF for the Internship Contract.</p>}
+      <input ref={input} className="student-file-input" type="file" aria-label="Choose document file" accept={type === 'internship_plan_contract' ? '.pdf' : '.pdf,.jpg,.jpeg,.png'} disabled={action.busy} onChange={e => void choose(e.target.files?.[0])} />
+      <p className="student-upload-hint">{type === 'internship_plan_contract' ? 'Signed PDF with Annex A, up to 16 pages' : 'PDF, JPG or PNG'} · Up to 10 MB</p>
+      {contractFileInvalid && <p role="alert">Choose one signed PDF containing both the Internship Contract and Internship Plan (Annex A).</p>}
       {file && <div className="student-upload-file"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB</span><div className="sw-actions"><button type="button" disabled={action.busy} onClick={() => setLocalPreview(true)}>View</button><button type="button" disabled={action.busy} onClick={() => input.current?.click()}>Change</button></div></div>}
       {identifying && <p role="status">Checking document type…</p>}{!identifying && !lockedFileWarning && suggestion && <p role="status" className="student-upload-hint">{suggestion}</p>}
       </>}

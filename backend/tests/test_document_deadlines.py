@@ -100,13 +100,14 @@ class DocumentDeadlineTests(unittest.TestCase):
         self.assertNotIn("resume", result["document_types"])
         self.assertNotIn("waiver", result["document_types"])
         self.assertNotIn("acceptance_letter", result["document_types"])
-        self.assertIn("internship_contract", result["document_types"])
-        self.assertIn("internship_plan", result["document_types"])
+        self.assertIn("internship_plan_contract", result["document_types"])
+        self.assertNotIn("internship_contract", result["document_types"])
+        self.assertNotIn("internship_plan", result["document_types"])
         self.assertIn(result["document_type"], result["document_types"])
         self.assertIn("acceptance_letter", self.client.get(URL + "/coordinator").json()["document_types"])
         self.assertEqual(self.client.get(URL + "/coordinator", params={"student_id": "s2"}).status_code, 404)
         self.assertEqual(self.save(student_id="s1").status_code, 409)
-        self.assertEqual(self.save(student_id="s1", document_type="internship_contract").status_code, 200)
+        self.assertEqual(self.save(student_id="s1", document_type="internship_plan_contract").status_code, 200)
 
     def test_deadlines_remind_without_deployment_and_pause_during_review(self):
         self.assertEqual(self.save().status_code, 200)

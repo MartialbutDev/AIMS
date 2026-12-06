@@ -36,7 +36,7 @@ function StudentContractTemplate({ form }: { form: Deployment['contract_template
       <p className="sw-preserve">{form.instructions}</p>
       <div className="sw-actions">
         <button className="primary-button" type="button" disabled={downloading} onClick={() => void download()}>{downloading ? 'Downloading…' : 'Download contract template'}</button>
-        <StudentLink to="documents?type=internship_contract">Upload signed PDF</StudentLink>
+        <StudentLink to="documents?type=internship_plan_contract">Upload signed PDF</StudentLink>
       </div>
       {error && <p role="alert">{error}</p>}
     </> : <p>Your coordinator will select the official template for this placement.</p>}

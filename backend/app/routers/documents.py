@@ -45,7 +45,7 @@ from app.core.file_storage import stored_file
 from app.services.submission_recovery import Submission, SubmissionKey
 from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
 from app.services.ocr_service import DocumentInputError, OCRService, ocr_budget
-from app.services.document_identification import classify_document_body, identify_header, needs_classification_body
+from app.services.document_identification import classify_document_body, identify_header, needs_classification_body, plan_contract_sections
 from app.utils.official_document_evidence import OFFICIAL_TYPES, official_evidence
 from app.services.document_version_service import annotate, awaiting_review, current_approved, review_times
 
@@ -361,10 +361,13 @@ async def identify_document_type(
                             'message': 'Could not read the header. Choose the document type manually.',
                             }
                 result = identify_header(header, 'document')
-                if needs_classification_body(result, header):
+                plan_or_contract = {"internship_plan", "internship_contract"}
+                if set(result["candidates"]) in ({"internship_contract"}, {"internship_plan"}, plan_or_contract) or needs_classification_body(result, header):
                     try:
                         body = await run_in_threadpool(OCRService.extract_text, str(path), file_type)
                         result = classify_document_body(result, header, body or '')
+                        if plan_contract_sections(body or '') == plan_or_contract:
+                            result = {**result, "detected_type": "internship_plan_contract"}
                     except DocumentInputError:
                         raise
                     except Exception:
@@ -372,7 +375,7 @@ async def identify_document_type(
             detected = result['detected_type']
             supported = {'resume', 'application_letter', 'orientation', 'waiver', 'medical_certificate',
                          'internship_plan', 'endorsement_letter',
-                         'acceptance_letter', 'certificate_of_completion', 'internship_contract'}
+                         'acceptance_letter', 'certificate_of_completion', 'internship_contract', 'internship_plan_contract'}
             if detected in supported:
                 return {'status': 'suggested', 'suggested_type': detected,
                         'message': 'Suggested from the document. Confirm the type before uploading.',

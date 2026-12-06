@@ -2,7 +2,7 @@
 
 from sqlalchemy import inspect
 
-from app.models.document import Document
+from app.models.document import Document, DocumentType
 from app.models.internship_deployment import DeploymentStatus, InternshipDeployment
 from app.models.internship_reminder import InternshipReminderReceipt
 from app.models.user import User, UserRole
@@ -23,7 +23,7 @@ def shared_documents(db, checklist):
 
 
 def notify_company_if_ready(db, student_id, academic_year, semester, *, document_type=None):
-    if document_type is not None and document_type not in DeploymentService.REQUIRED_DOCUMENTS:
+    if document_type is not None and document_type not in (*DeploymentService.REQUIRED_DOCUMENTS, DocumentType.INTERNSHIP_PLAN_CONTRACT):
         return
     # Serialize the final checklist checks across document and Acceptance Letter reviews.
     deployment = db.query(InternshipDeployment).filter_by(

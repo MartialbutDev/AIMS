@@ -54,6 +54,9 @@ class DeploymentService:
         DocumentType.INTERNSHIP_CONTRACT: "Internship Contract",
     }
 
+    LEGACY_PLAN_CONTRACT_TYPES = (DocumentType.INTERNSHIP_PLAN, DocumentType.INTERNSHIP_CONTRACT)
+    PLAN_CONTRACT_LABEL = "Internship Plan & Internship Contract"
+
     @staticmethod
     def application_blocker(db: Session, student_id: str, year: str, semester: str,
                             exclude_application_id: str | None = None) -> str | None:
@@ -111,7 +114,7 @@ class DeploymentService:
                 Document.uploaded_by == deployment.student_id,
                 Document.academic_year == deployment.academic_year,
                 Document.semester == deployment.semester,
-                Document.type.in_(list(checklist_documents)),
+                Document.type.in_((*checklist_documents, DocumentType.INTERNSHIP_PLAN_CONTRACT)),
             )
             .order_by(
                 Document.created_at.desc(),
@@ -122,6 +125,24 @@ class DeploymentService:
 
         latest = {document.type: document for document in effective_documents(db, documents)}
 
+        combined = latest.get(DocumentType.INTERNSHIP_PLAN_CONTRACT)
+        legacy_verified = all(
+            kind in latest and latest[kind].verification_status == "verified"
+            for kind in cls.LEGACY_PLAN_CONTRACT_TYPES
+        )
+        if (combined and combined.verification_status == "verified") or (
+            deployment.status == DeploymentStatus.PRE_DEPLOYMENT and not legacy_verified
+        ):
+            checklist_documents = {
+                kind: label for kind, label in checklist_documents.items()
+                if kind not in cls.LEGACY_PLAN_CONTRACT_TYPES
+            }
+            checklist_documents[DocumentType.INTERNSHIP_PLAN_CONTRACT] = cls.PLAN_CONTRACT_LABEL
+            required_documents = {
+                kind: label for kind, label in required_documents.items()
+                if kind not in cls.LEGACY_PLAN_CONTRACT_TYPES
+            }
+            required_documents[DocumentType.INTERNSHIP_PLAN_CONTRACT] = cls.PLAN_CONTRACT_LABEL
         checklist = []
 
         for document_type, label in checklist_documents.items():
@@ -212,7 +233,8 @@ class DeploymentService:
                 cleared = False
             check('direct', 'Direct placement has student acknowledgement, partnership clearance and valid coordinator assignment', cleared)
         checklist = cls.get_checklist(db, deployment)
-        named_checks = {DocumentType.ORIENTATION.value, DocumentType.INTERNSHIP_CONTRACT.value}
+        named_checks = {DocumentType.ORIENTATION.value, DocumentType.INTERNSHIP_CONTRACT.value,
+                        DocumentType.INTERNSHIP_PLAN_CONTRACT.value}
         other_documents_verified = True
         for item in checklist['items']:
             if not item['required']:

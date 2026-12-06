@@ -204,10 +204,11 @@ class DeploymentApprovalTests(unittest.TestCase):
         self.db.commit()
         self.assertTrue(DeploymentService.get_checklist(self.db, deployment)['documents_ready'])
 
-    def test_internship_contract_must_be_verified_before_deployment(self):
+    def test_combined_plan_contract_must_be_verified_before_deployment(self):
         deployment = self.regular()
         self.f.documents()
         contract = self.db.query(Document).filter_by(type=DocumentType.INTERNSHIP_CONTRACT).one()
+        contract.type = DocumentType.INTERNSHIP_PLAN_CONTRACT
         for semester, status, displayed in (('2', 'verified', 'missing'),
                                              ('1', 'pending', 'pending'),
                                              ('1', 'rejected', 'rejected')):
@@ -215,12 +216,12 @@ class DeploymentApprovalTests(unittest.TestCase):
             contract.verification_status = status
             self.db.commit()
             approval = self.snapshot().json()['items'][0]['approval']
-            item = next(row for row in approval['checklist']['items'] if row['document_type'] == 'internship_contract')
+            item = next(row for row in approval['checklist']['items'] if row['document_type'] == 'internship_plan_contract')
             self.assertTrue(item['required'])
             self.assertEqual(item['status'], displayed)
             result = self.confirm(deployment)
             self.assertEqual(result.status_code, 409, result.text)
-            self.assertIn('Internship Contract is verified', result.json()['detail']['blockers'])
+            self.assertIn('Internship Plan & Internship Contract is verified', result.json()['detail']['blockers'])
             self.assertEqual(deployment.status, DeploymentStatus.PRE_DEPLOYMENT)
 
         contract.verification_status = 'verified'

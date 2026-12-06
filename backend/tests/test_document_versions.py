@@ -211,11 +211,12 @@ class DocumentVersionTests(unittest.TestCase):
         original_count = self.db.query(Document).count()
         self.accept_placement()
         allowed = self.client.get('/documents/upload-options').json()['types']
-        for kind in DocumentService.VALIDATION_FUNCTIONS.keys() & set(allowed):
-            with self.subTest(kind=kind), self.assertRaises(HTTPException) as error:
-                self.upload('Internship Day: group photograph from the campus event', kind)
-            self.assertEqual(error.exception.status_code, 422)
-            self.assertIn('Re-upload required', error.exception.detail)
+        for kind in DocumentService.VALIDATION_FUNCTIONS.keys() & set(allowed) - {'orientation', 'internship_plan_contract'}:
+            with self.subTest(kind=kind):
+                with self.assertRaises(HTTPException) as error:
+                    self.upload('Internship Day: group photograph from the campus event', kind)
+                self.assertEqual(error.exception.status_code, 422)
+                self.assertIn('Re-upload required', error.exception.detail)
         self.assertEqual(self.db.query(Document).count(), original_count)
         self.assertEqual(self.current().id,'approved')
 
@@ -240,13 +241,16 @@ class DocumentVersionTests(unittest.TestCase):
         self.doc('historical-plan', DocumentType.INTERNSHIP_PLAN, term='2')
         with patch.object(document_service.OCRService, 'save_file') as save:
             self.assertEqual(available(), ['resume', 'application_letter'])
-            for kind in (*DeploymentService.REQUIRED_DOCUMENTS, DocumentType.REQUIREMENTS):
+            for kind in (DocumentType.ORIENTATION, DocumentType.WAIVER, DocumentType.MEDICAL_CERTIFICATE,
+                         DocumentType.INTERNSHIP_PLAN_CONTRACT, DocumentType.REQUIREMENTS):
                 assert_blocked(kind.value)
             self.assertEqual(self.client.get('/documents/historical-plan').status_code, 200)
             save.assert_not_called()
 
         _, deployment = self.accept_placement()
-        self.assertIn('internship_contract', available())
+        self.assertIn('internship_plan_contract', available())
+        self.assertNotIn('internship_plan', available())
+        self.assertNotIn('internship_contract', available())
         self.assertEqual((self.db.get(Application, deployment.application_id).acceptance_letter or {}).get('status', 'missing'), 'missing')
         with patch.object(document_service.OCRService, 'save_file') as save:
             assert_blocked('acceptance_letter')

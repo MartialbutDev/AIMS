@@ -42,6 +42,8 @@ REQUIRED_DOCUMENT_TYPES = (
     DocumentType.WAIVER,
     DocumentType.MEDICAL_CERTIFICATE,
     DocumentType.INTERNSHIP_PLAN,
+    DocumentType.INTERNSHIP_CONTRACT,
+    DocumentType.INTERNSHIP_PLAN_CONTRACT,
     DocumentType.ENDORSEMENT_LETTER,
     DocumentType.ACCEPTANCE_LETTER,
     DocumentType.CERTIFICATE_OF_COMPLETION,
@@ -663,6 +665,14 @@ async def get_student_detail(
     placement_endorsements, include_uploaded_endorsement = _placement_endorsement_documents(db, application_rows)
     placement_acceptances = _placement_acceptance_documents(application_rows)
     document_types = set(REQUIRED_DOCUMENT_TYPES)
+    from app.services.deployment_service import DeploymentService
+    legacy_types = set(DeploymentService.LEGACY_PLAN_CONTRACT_TYPES)
+    combined = latest.get(DocumentType.INTERNSHIP_PLAN_CONTRACT.value)
+    if combined or not all(kind.value in latest and latest[kind.value].verification_status == "verified"
+                           for kind in legacy_types):
+        document_types.difference_update(legacy_types)
+    else:
+        document_types.discard(DocumentType.INTERNSHIP_PLAN_CONTRACT)
     if not include_uploaded_endorsement:
         document_types.discard(DocumentType.ENDORSEMENT_LETTER)
     if placement_acceptances or DocumentType.ACCEPTANCE_LETTER.value not in latest:

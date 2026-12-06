@@ -160,6 +160,18 @@ def identify_from_body(identification: dict, text: str) -> dict:
     return identification
 
 
+def plan_contract_sections(text: str) -> set[str]:
+    kinds = ("internship_contract", "internship_plan")
+    found = set()
+    for line in text.upper().splitlines():
+        title = re.sub(r"\s+", " ", line.strip()).strip(" :.-")
+        title = re.sub(r"^ANNEX\s+[A-Z]\s*[:.\-]\s*", "", title)
+        for kind in kinds:
+            if re.fullmatch(TITLES[kind], title) or _compact_title(title) in COMPACT_TITLES[kind]:
+                found.add(kind)
+    return found
+
+
 def needs_classification_body(identification: dict, header: str) -> bool:
     return not identification['candidates'] or (
         identification['detected_type'] == 'certificate_of_completion' and generic_certificate_heading(header)
@@ -193,7 +205,7 @@ def classify_document_body(identification: dict, header: str, content: str) -> d
 
 @ocr_budget()
 def inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
-    if expected_type == "internship_plan" and file_type == "pdf":
+    if expected_type in {"internship_plan", "internship_plan_contract"} and file_type == "pdf":
         with pdf_page_limit(INTERNSHIP_PLAN_MAX_PDF_PAGES):
             return _inspect_upload(path, file_type, expected_type)
     return _inspect_upload(path, file_type, expected_type)
@@ -218,7 +230,10 @@ def _inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
         and _generic_certificate_header(header)):
         identification = {**identification, 'status': 'uncertain', 'detected_type': None,
                           'candidates': [], 'message': 'Generic certificate header detected; orientation event context is required.'}
-    if identification['status'] == 'mismatch':
+    combined = expected_type == "internship_plan_contract"
+    if identification['status'] == 'mismatch' and not (
+        combined and identification["detected_type"] in {"internship_contract", "internship_plan"}
+    ):
         return {'text': header, 'identification': identification, 'ocr_error': None,
                 'full_content_checked': False}
     try:
@@ -229,7 +244,20 @@ def _inspect_upload(path: str, file_type: str, expected_type: str) -> dict:
     except Exception:
         text = ''
         error = 'OCR extraction failed; manual review required.'
-    if error is None:
+    if error is None and combined:
+        sections = {"internship_contract", "internship_plan"}
+        found = plan_contract_sections(text)
+        identification = {
+            **identification, "status": "matched" if found == sections else "mismatch",
+            "detected_type": expected_type if found == sections else None, "candidates": sorted(found),
+            "message": (
+                "Internship Contract and Internship Plan sections found. Coordinator review required."
+                if found == sections else
+                "The file does not match the selected requirement. Include the signed Internship Contract "
+                "and Internship Plan (Annex A) in the same PDF."
+            ),
+        }
+    elif error is None:
         identification = classify_document_body(identification, header, text)
     return {'text': text, 'identification': identification, 'ocr_error': error,
             'full_content_checked': error is None}

@@ -30,7 +30,7 @@ import { SkeletonDocumentList } from "../../../src/components/common/Skeleton";
 
 const documentGroups = [
   { title: 'Application', types: ['resume', 'application_letter'] },
-  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan', 'internship_contract'] },
+  { title: 'Pre-deployment', types: ['orientation', 'waiver', 'medical_certificate', 'internship_plan_contract', 'internship_plan', 'internship_contract'] },
   { title: 'Placement and completion records', types: ['endorsement_letter', 'acceptance_letter', 'certificate_of_completion'] },
 ] as const;
 const groupFor = (type: string) => documentGroups.find(group => group.types.some(value => value === type))?.title || 'Other documents';
@@ -68,6 +68,7 @@ const TYPE_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   certificate_of_completion: "trophy-outline",
   requirements: "list-outline",
   internship_contract: "document-text-outline",
+  internship_plan_contract: "document-text-outline",
   document: "document-outline",
   transcript: "school-outline",
   user_id: "card-outline",

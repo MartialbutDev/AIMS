@@ -174,7 +174,7 @@ export default function PreDeploymentScreen() {
             <Text style={[styles.body, { color: colors.textSecondary }]}>3. Collect the required signatures and upload the signed contract as a PDF.</Text>
             <Text selectable style={[styles.body, { color: colors.textPrimary }]}>{contractTemplate.instructions}</Text>
             {!contractBusy ? button("Download contract template", () => void downloadContract()) : <ActivityIndicator accessibilityLabel="Downloading contract template" color={accent} />}
-            {button("Upload signed PDF", () => upload("internship_contract"))}
+            {button("Upload signed PDF", () => upload("internship_plan_contract"))}
             {!!contractError && <Text accessibilityRole="alert" style={[styles.body, { color: colors.error }]}>{contractError}</Text>}
           </> : <Text style={[styles.body, { color: colors.textSecondary }]}>Your coordinator will select the official template for this placement.</Text>}
         </View>}

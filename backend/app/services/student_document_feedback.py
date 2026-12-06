@@ -26,6 +26,7 @@ COPY = {
     'insurance': ('proof of insurance', 'Your coordinator will review your proof of insurance.', 'This file doesn’t appear to show insurance coverage. Upload your proof of coverage for the internship.'),
     'endorsement_letter': ('endorsement letter', 'Your coordinator will review your school-issued endorsement before forwarding your application.', 'This file doesn’t appear to be an endorsement letter. Upload the letter your school issued for this application.'),
     'acceptance_letter': ('acceptance letter', 'Your coordinator will review your company’s acceptance letter.', 'This file doesn’t confirm internship acceptance. Upload the letter from the company confirming it accepted you as an intern.'),
+    'internship_plan_contract': ('Internship Plan & Internship Contract', 'Your coordinator will review both sections of your signed PDF.', 'Upload one signed PDF containing the Internship Contract and Internship Plan (Annex A).'),
     'internship_contract': ('internship contract', 'Your coordinator will review your internship contract.', 'This file doesn’t appear to be an internship contract. Upload the contract for your placement.'),
     'certificate_of_completion': ('certificate of completion', 'Your coordinator will review your certificate of completion.', 'This file doesn’t confirm that you completed your internship. Upload the certificate issued for your completed internship.'),
     'transcript': ('transcript', 'Your coordinator will review your transcript.', 'This file doesn’t appear to be a transcript. Upload your transcript.'),

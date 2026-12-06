@@ -122,9 +122,13 @@ async def get_dean_analytics(
     assigned_ids = set().union(*by_coordinator.values()) if by_coordinator else set()
     required_types = tuple(DeploymentService.REQUIRED_DOCUMENTS)
     documents = reporting.term(db.query(Document),Document,year,semester).filter(Document.uploaded_by.in_(assigned_ids),
-        Document.type.in_(required_types)).order_by(Document.created_at.desc(),Document.id.desc()).all()
+        Document.type.in_((*required_types, DocumentType.INTERNSHIP_PLAN_CONTRACT))).order_by(Document.created_at.desc(),Document.id.desc()).all()
     latest = {}
-    for document in effective_documents(db, documents): latest.setdefault(document.uploaded_by,{}).setdefault(document.type,document.verification_status)
+    for document in effective_documents(db, documents):
+        latest.setdefault(document.uploaded_by, {})[document.type] = document.verification_status
+    for statuses in latest.values():
+        if statuses.get(DocumentType.INTERNSHIP_PLAN_CONTRACT) == "verified":
+            statuses.update(dict.fromkeys(DeploymentService.LEGACY_PLAN_CONTRACT_TYPES, "verified"))
     hours = reporting.approved_hours(db,assigned_ids,year,semester)
     deps = reporting.deployments(db,current_user,year,semester)
     official = set()

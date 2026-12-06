@@ -13,7 +13,7 @@ from app.models.coordinator_assignment import CoordinatorStudentAssignment as As
 from app.models.dean_coordinator_designation import DeanCoordinatorDesignation as Designation
 from app.models.application import Application, ApplicationStatus
 from app.models.company import Company
-from app.models.document import Document
+from app.models.document import Document, DocumentType
 from app.models.dtr import DTR, DTRStatus
 from app.models.journal import Journal, JournalStatus
 from app.models.internship_deployment import InternshipDeployment as Deployment, DeploymentStatus
@@ -110,6 +110,10 @@ def snapshot(db, actor, year, semester, *, assignments=None, additional_student_
     reviews = {id: Counter() for id in ids}
     for doc in effective_documents(db, documents):
         latest[(doc.uploaded_by, doc.type)] = doc.verification_status
+    for student_id in ids:
+        if latest.get((student_id, DocumentType.INTERNSHIP_PLAN_CONTRACT)) == "verified":
+            for kind in DeploymentService.LEGACY_PLAN_CONTRACT_TYPES:
+                latest[(student_id, kind)] = "verified"
     for doc in documents:
         if doc.verification_status == 'pending':
             reviews[doc.uploaded_by]['documents'] += 1

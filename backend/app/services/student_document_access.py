@@ -11,7 +11,9 @@ from app.services.deployment_service import DeploymentService
 
 APPLICATION_TYPES = (DocumentType.RESUME, DocumentType.APPLICATION_LETTER)
 PRE_DEPLOYMENT_TYPES = (
-    *DeploymentService.REQUIRED_DOCUMENTS,
+    *(kind for kind in DeploymentService.REQUIRED_DOCUMENTS
+      if kind not in DeploymentService.LEGACY_PLAN_CONTRACT_TYPES),
+    DocumentType.INTERNSHIP_PLAN_CONTRACT,
     DocumentType.REQUIREMENTS,
     DocumentType.DOCUMENT,
     DocumentType.TRANSCRIPT,
@@ -50,6 +52,8 @@ def require_student_upload_type(db: Session, student_id: str, year: str, semeste
         return
     if kind in (DocumentType.ACCEPTANCE_LETTER, DocumentType.CERTIFICATE_OF_COMPLETION):
         raise HTTPException(409, "Upload this document from its application or completion record.")
+    if kind in DeploymentService.LEGACY_PLAN_CONTRACT_TYPES:
+        raise HTTPException(422, "Submit the Internship Plan and Internship Contract together as one signed PDF.")
     if kind in available_student_upload_types(db, student_id, year, semester):
         return
     if kind in PRE_DEPLOYMENT_TYPES:

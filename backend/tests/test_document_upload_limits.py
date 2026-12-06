@@ -95,7 +95,7 @@ class DocumentLimitTests(unittest.TestCase):
                 self.assertEqual(result.json()["document"]["version_status"], "pending_replacement")
                 self.assertEqual(self.fixture.current(kind).id, old.id)
 
-    def test_internship_contract_is_identified_and_requires_coordinator_review(self):
+    def test_combined_contract_is_identified_and_requires_coordinator_review(self):
         self.fixture.accept_placement()
         with pymupdf.open() as pdf:
             page = pdf.new_page()
@@ -104,12 +104,15 @@ class DocumentLimitTests(unittest.TestCase):
                        "placement dates, training duties, work hours and responsibilities for the placement. "
                        "Copies are provided to the student and coordinator.")
             page.insert_textbox(pymupdf.Rect(35, 35, 555, 300), content)
+            pdf.new_page().insert_text((35, 55), "INTERNSHIP PLAN")
             payload = pdf.tobytes()
-        identified = self.client.post("/documents/identify", files={"file": ("contract.pdf", payload)})
+        with patch.object(ocr_service.pytesseract, "image_to_string", return_value="INTERNSHIP PLAN"):
+            identified = self.client.post("/documents/identify", files={"file": ("contract.pdf", payload)})
         self.assertEqual(identified.status_code, 200, identified.text)
-        kind = DocumentType.INTERNSHIP_CONTRACT
+        kind = DocumentType.INTERNSHIP_PLAN_CONTRACT
         self.assertEqual(identified.json()["suggested_type"], kind.value)
-        response = self.upload("contract.pdf", payload, kind.value)
+        with patch.object(ocr_service.pytesseract, "image_to_string", return_value="INTERNSHIP PLAN"):
+            response = self.upload("contract.pdf", payload, kind.value)
         self.assertEqual(response.status_code, 200, response.text)
         document = response.json()["document"]
         self.assertEqual((document["type"], response.json()["status"]), (kind.value, "pending"))
@@ -129,7 +132,7 @@ class DocumentLimitTests(unittest.TestCase):
             self.assertEqual(preview.status_code, 413, preview.text)
             recognize.assert_not_called()
 
-    def test_internship_plan_accepts_16_pages_and_rejects_17(self):
+    def test_combined_plan_and_contract_accepts_16_pages_and_rejects_17(self):
         self.fixture.accept_placement()
         title = "INTERNSHIP TRAINING PLAN"
         details = (
@@ -143,18 +146,18 @@ class DocumentLimitTests(unittest.TestCase):
                 for number in range(pages):
                     page = pdf.new_page()
                     page.insert_textbox(pymupdf.Rect(35, 35, 555, 300),
-                                        f"{title}\n{details}\nPage {number + 1}")
+                                        f"{'INTERNSHIP CONTRACT' if number == 0 else title}\n{details}\nPage {number + 1}")
                 return pdf.tobytes()
 
         with patch.object(ocr_service.pytesseract, "image_to_string") as recognize:
             count = self.fixture.db.query(Document).count()
-            oversized = self.upload("plan.pdf", make_plan(17), "internship_plan")
+            oversized = self.upload("plan.pdf", make_plan(17), "internship_plan_contract")
             self.assertEqual(oversized.status_code, 413, oversized.text)
             self.assertIn("16 pages", oversized.json()["detail"])
             self.assertEqual(self.fixture.db.query(Document).count(), count)
             self.assertEqual(list(self.folder.iterdir()), [])
             boundary = make_plan(16)
-            accepted = self.upload("plan.pdf", boundary, "internship_plan")
+            accepted = self.upload("plan.pdf", boundary, "internship_plan_contract")
             self.assertEqual(accepted.status_code, 200, accepted.text)
             self.assertIn(accepted.json()["status"], {"pending", "verified"})
             self.assertEqual(self.fixture.db.query(Document).count(), count + 1)
@@ -162,6 +165,18 @@ class DocumentLimitTests(unittest.TestCase):
             self.assertEqual(other.status_code, 413, other.text)
             self.assertIn("6 pages", other.json()["detail"])
             recognize.assert_not_called()
+
+    def test_combined_upload_needs_both_sections_and_blocks_separate_uploads(self):
+        self.fixture.accept_placement()
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((35, 55), "INTERNSHIP CONTRACT\nThe school and company approve these internship duties.")
+            payload = pdf.tobytes()
+        for kind in ("internship_plan", "internship_contract"):
+            response = self.upload("contract.pdf", payload, kind)
+            self.assertEqual(response.status_code, 422, response.text)
+        response = self.upload("contract.pdf", payload, "internship_plan_contract")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "rejected")
 
     def test_image_side_limit_applies_before_recognition(self):
         path = self.folder.parent / "wide.png"

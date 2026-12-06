@@ -47,6 +47,7 @@ function documentName(type: string): string {
     certificate_of_completion: 'Certificate of Completion',
     requirements: 'Other',
     internship_contract: 'Internship Contract',
+    internship_plan_contract: 'Internship Plan & Internship Contract',
   }
 
   return (
@@ -63,13 +64,14 @@ const wrongDocumentInstructions: Record<string, string> = {
   medical_certificate: 'Upload the complete medical certificate from your healthcare provider.',
   internship_plan: 'Upload the plan that lists your proposed internship activities.',
   internship_contract: 'Upload the signed internship contract for your placement.',
+  internship_plan_contract: 'Upload one signed PDF with the Internship Contract and Internship Plan (Annex A).',
   endorsement_letter: 'Upload the school-issued endorsement for this application.',
   acceptance_letter: 'Upload the company’s letter confirming your internship acceptance.',
   certificate_of_completion: 'Upload the certificate issued for your completed internship.',
 }
 
 const signedDocumentTypes = new Set([
-  'waiver', 'medical_certificate', 'internship_contract', 'endorsement_letter', 'acceptance_letter',
+  'waiver', 'medical_certificate', 'internship_contract', 'internship_plan_contract', 'endorsement_letter', 'acceptance_letter',
 ])
 
 function rejectionReasons(type: string) {
@@ -89,7 +91,7 @@ function rejectionReasons(type: string) {
     id: 'academic-year', label: 'Wrong academic year',
     feedback: 'This certificate is for a different academic year. Upload your internship orientation certificate for the current academic year.',
   })
-  if (['internship_plan', 'internship_contract', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'].includes(type)) reasons.push({
+  if (['internship_plan', 'internship_contract', 'internship_plan_contract', 'endorsement_letter', 'acceptance_letter', 'certificate_of_completion'].includes(type)) reasons.push({
     id: 'company', label: 'Wrong company',
     feedback: `This ${name} is for a different company. Upload the copy for your internship company.`,
   })

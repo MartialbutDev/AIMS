@@ -9,6 +9,7 @@ import { useState, useRef } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
@@ -34,6 +35,9 @@ export default function NewDTRScreen() {
 
 
   const [tasks, setTasks] = useState("");
+  const formScroll = useRef<ScrollView>(null);
+  const tasksInput = useRef<TextInput>(null);
+  const tasksOffset = useRef(0);
   const [imageIn, setImageIn] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [recorded, setRecorded] = useState<DTR | null>(null);
@@ -51,6 +55,12 @@ export default function NewDTRScreen() {
   const [isCapturing, setIsCapturing] = useState(false);
   const [captureToken, setCaptureToken] = useState<string | null>(null);
   const locationNeedsCaution = Boolean(location && assessLocationAccuracy(location.accuracy).caution);
+
+  function revealPlannedTasks() {
+    if (tasksInput.current?.isFocused()) {
+      formScroll.current?.scrollTo({ y: Math.max(0, tasksOffset.current - 12), animated: true });
+    }
+  }
 
 
   const formatDateForAPI = (d: Date) => {
@@ -207,7 +217,10 @@ export default function NewDTRScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.background} />
 
       <View style={styles.header}>
@@ -218,7 +231,14 @@ export default function NewDTRScreen() {
         <View style={styles.headerRight} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+      <ScrollView
+        ref={formScroll}
+        onLayout={revealPlannedTasks}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Clock-in time</Text>
           <Text style={{ color: colors.textSecondary, lineHeight: 21 }}>The server records your current date and time when submitted. Use a time-correction request for mistakes; past dates cannot be clocked in here.</Text>
@@ -293,9 +313,12 @@ export default function NewDTRScreen() {
           {location && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Capture location again" onPress={getCurrentLocation} disabled={isGettingLocation || isSubmitting} style={{ paddingVertical: 12 }}><Text style={{ color: colors.accent, fontWeight: '600' }}>Capture location again</Text></TouchableOpacity>}
         </View>
 
-        <View style={styles.section}>
+        <View style={styles.section} onLayout={({ nativeEvent }) => { tasksOffset.current = nativeEvent.layout.y; }}>
           <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Planned tasks</Text>
           <TextInput
+            ref={tasksInput}
+            accessibilityLabel="Planned tasks"
+            onFocus={() => requestAnimationFrame(revealPlannedTasks)}
             style={[styles.textArea, { backgroundColor: colors.card, color: colors.textPrimary, borderColor: colors.border }]}
             placeholder="List the tasks you plan to complete today..."
             placeholderTextColor={colors.textSecondary}
@@ -334,7 +357,7 @@ export default function NewDTRScreen() {
         ...attendanceResult('in', recorded),
         action: { label: 'View attendance', onPress: () => router.replace('/(student)/dtr') },
       }} />}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
