@@ -2,23 +2,7 @@ import type { StudentDocumentFeedback } from "../utils/documentFeedback";
 
 import * as SecureStore from "expo-secure-store";
 
-// ============================================================
-// API CONFIGURATION
-// ============================================================
-
-// Supports both:
-// EXPO_PUBLIC_API_URL=http://192.168.1.45:8000
-// EXPO_PUBLIC_API_URL=http://192.168.1.45:8000/api/v1
-
-const RAW_API_URL = (
-  process.env.EXPO_PUBLIC_API_URL || ""
-)
-  .trim()
-  .replace(/\/+$/, "");
-
-const API_BASE_URL = RAW_API_URL.endsWith("/api/v1")
-  ? RAW_API_URL
-  : `${RAW_API_URL}/api/v1`;
+import { API_URL } from "../config/env";
 
 const ONBOARDING_ENDPOINT = "/onboarding";
 
@@ -103,13 +87,6 @@ async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  if (!RAW_API_URL) {
-    throw new Error(
-      "EXPO_PUBLIC_API_URL is not configured. " +
-        "Set it to your FastAPI server address."
-    );
-  }
-
   const token = await SecureStore.getItemAsync(
     "access_token"
   );
@@ -122,7 +99,7 @@ async function request<T>(
   }
 
   const url =
-    `${API_BASE_URL}${ONBOARDING_ENDPOINT}${path}`;
+    `${API_URL}${ONBOARDING_ENDPOINT}${path}`;
 
   try {
     const response = await fetch(url, {

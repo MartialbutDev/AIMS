@@ -11,7 +11,7 @@ source = (ROOT / 'app/services/document_service.py').read_text(encoding='utf-8')
 tree = ast.parse(source)
 functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {'_name_tokens','_name_in_context','_edit_distance_one','_fuzzy_contains'}]
 klass = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'DocumentService')
-methods = [n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name in {'_name_match_bonus','_can_auto_verify','_determine_status','_identity_decision'}]
+methods = [n for n in klass.body if isinstance(n, ast.FunctionDef) and n.name in {'_name_match_bonus','_can_auto_verify','_determine_status','_identity_decision','_owner_candidate_decision'}]
 service_class = ast.ClassDef(name='DocumentService', bases=[], keywords=[], body=[ast.Assign(targets=[ast.Name(id='AUTO_VERIFY_TYPES',ctx=ast.Store())],value=ast.Set(elts=[ast.Constant(value=v) for v in ['resume','application_letter','internship_plan']]))]+methods, decorator_list=[])
 module = ast.fix_missing_locations(ast.Module(body=functions+[service_class],type_ignores=[]))
 namespace = {'re':re,'VERIFY_THRESHOLD':80,'REJECT_THRESHOLD':55,
@@ -84,6 +84,39 @@ class OCRValidationTests(unittest.TestCase):
             + "elena.reyes@example.com\n"
         )
         self.assertEqual(self.identity(text, check_resume_heading=True)["identity_status"], "mismatched")
+
+    def test_prominent_resume_heading_can_use_an_unrelated_email_or_phone(self):
+        from tempfile import TemporaryDirectory
+        import pymupdf
+        from app.services.ocr_service import OCRService
+
+        for contact in ("contact@example.com", "+63 912 345 6789"):
+            with self.subTest(contact=contact), TemporaryDirectory() as directory:
+                path = Path(directory) / "resume.pdf"
+                with pymupdf.open() as pdf:
+                    page = pdf.new_page()
+                    page.insert_text((54, 58), "Elena Mae Reyes", fontsize=22)
+                    page.insert_text((54, 85), contact, fontsize=10)
+                    page.insert_text((54, 345), "EDUCATION AND SKILLS", fontsize=10)
+                    pdf.save(path)
+                heading = OCRService.resume_contact_heading(str(path))
+                self.assertEqual(heading, "Elena Mae Reyes")
+                info = self.identity(f"{heading}\n{contact}", check_resume_heading=True,
+                                     resume_layout_heading=heading, require_owner_context=True)
+                self.assertEqual((info["identity_status"], info["identity_source"]), ("mismatched", "résumé heading"))
+
+    def test_resume_reference_name_does_not_identify_the_owner(self):
+        text = "Software Developer\nReferences\nStudent Name: Elena Mae Reyes\nelena.reyes@example.com"
+        self.assertEqual(self.identity(text, check_resume_heading=True,
+                                       require_owner_context=True)["identity_status"], "uncertain")
+
+    def test_application_recipient_name_alone_cannot_pass_identity(self):
+        text = "Dear Juan Miguel Dela Cruz,\nI am applying for an internship."
+        info = self.identity(text, check_application_signer=True, require_owner_context=True)
+        self.assertEqual(info["identity_status"], "uncertain")
+        info["owner_context_required"] = True
+        self.assertFalse(Service._can_auto_verify("application_letter", {"is_valid": True, "confidence": 100},
+                                                  text * 4, info))
 
     def test_resume_heading_without_corroboration_stays_uncertain(self):
         text = 'SOFTWARE ENGINEER\njdoe@example.com\n' + 'EDUCATION SKILLS CONTACT ' * 12

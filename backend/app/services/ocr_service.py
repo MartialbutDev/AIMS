@@ -3,6 +3,7 @@
 
 import logging
 import os
+import re
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -205,6 +206,44 @@ class OCRService:
             except Image.DecompressionBombError as exc:
                 raise DocumentLimitError(413, "Image exceeds the allowed dimensions.") from exc
         raise ValueError('Unsupported header file type')
+
+    @staticmethod
+    def resume_contact_heading(file_path: str) -> str | None:
+        """Find a prominent first-page heading alongside contact details."""
+        from statistics import median
+
+        with open_readable_pdf(file_path) as document:
+            page = document[0]
+            blocks = page.get_text("dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)["blocks"]
+            lines = []
+            for block in blocks:
+                for line in block.get("lines", ()):
+                    spans = [span for span in line["spans"] if span["text"].strip()]
+                    if spans:
+                        lines.append(("".join(span["text"] for span in spans).strip(),
+                                      max(span["size"] for span in spans),
+                                      fitz.Rect(line["bbox"]) * page.rotation_matrix))
+            height = page.rect.height
+
+        body_sizes = [size for _, size, box in lines if box.y0 > height * 0.32]
+        if not body_sizes:
+            return None
+        name_pattern = r"[A-Za-z][A-Za-z .,'-]{3,75}"
+        contact_pattern = r"[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}|(?<!\d)(?:\+?\d[ ()-]*){9,15}(?!\d)"
+        references = min((box.y0 for value, _, box in lines if re.fullmatch(
+            r"(?:character |professional )?references?[:.]?", value, flags=re.IGNORECASE,
+        )), default=height)
+        contacts = [box for value, _, box in lines
+                    if box.y0 < references and re.search(contact_pattern, value)]
+        prominent = [
+            value for value, size, box in lines
+            if box.y0 < min(height * 0.28, references)
+            and size >= median(body_sizes) * 1.25
+            and re.fullmatch(name_pattern, value)
+            and value.casefold() not in {"resume", "résumé", "cv", "curriculum vitae"}
+            and any(-height * 0.02 <= contact.y0 - box.y0 <= height * 0.14 for contact in contacts)
+        ]
+        return prominent[0] if len(prominent) == 1 else None
 
     @staticmethod
     @ocr_budget()

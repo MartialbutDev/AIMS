@@ -184,6 +184,17 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(result['status'], 'rejected')
         self.assertIsNone(self.current(DocumentType.ORIENTATION))
 
+    def test_orientation_upload_sends_partial_recipient_to_review(self):
+        self.accept_placement()
+        result = self.upload(
+            'CERTIFICATE OF PARTICIPATION\nPresented to Alex Riveraa\n'
+            'For participation in OJT Orientation.',
+            kind='orientation',
+        )
+        self.assertEqual(result['status'], 'pending')
+        self.assertIn('Possible student name in certificate recipient', result['document']['validation_message'])
+        self.assertIsNone(self.current(DocumentType.ORIENTATION))
+
     def test_orientation_upload_rejects_certificate_for_another_event(self):
         self.accept_placement()
         result = self.upload(

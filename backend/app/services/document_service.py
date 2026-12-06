@@ -371,12 +371,48 @@ class DocumentService:
     # ========================================================
 
     @staticmethod
+    def _owner_candidate_decision(candidate: str | None, name_info: dict, source: str) -> dict:
+        result = {"identity_status": "uncertain", "candidate_name": candidate, "identity_source": source}
+        parts = name_info.get("registered_name_parts")
+        if not parts or not re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", candidate or ""):
+            return result
+
+        first, middle, last = parts
+        words = re.findall(r"[A-Z]+", candidate.upper())
+        if not 2 <= len([word for word in words if len(word) > 1]) <= 5:
+            return result
+        role_words = {
+            "ADMISSIONS", "APPLICANT", "CAREER", "CENTER", "COLLEGE", "COMPANY",
+            "DEPARTMENT", "DESIGNER", "DEVELOPER", "DIRECTOR", "ENGINEER", "HUMAN",
+            "INTERN", "MANAGER", "OFFICE", "PROFILE", "RECRUITMENT", "RESOURCES",
+            "SIGNATURE", "STUDENT", "SUPERVISOR", "TEAM", "THANK", "TRAINING", "UNIVERSITY",
+        }
+        if role_words.intersection(words):
+            return {**result, "candidate_name": None}
+
+        allowed = [
+            name for optional_middle in ([], middle, [token[0] for token in middle])
+            for name in (first + optional_middle + last, last + first + optional_middle)
+        ]
+        if words in allowed:
+            result["identity_status"] = "matched"
+        elif not any(
+            registered == word or (len(registered) >= 4 and _edit_distance_one(registered, word))
+            for registered in first + last for word in words
+        ):
+            result["identity_status"] = "mismatched"
+        return result
+
+    @classmethod
     def _identity_decision(
+        cls,
         extracted_text: str,
         name_info: dict,
         *,
         check_resume_heading: bool = False,
         check_application_signer: bool = False,
+        resume_layout_heading: str | None = None,
+        require_owner_context: bool = False,
     ) -> dict:
 
         registered_tokens = name_info.get("registered_name_tokens", [])
@@ -385,15 +421,24 @@ class DocumentService:
             # Corroborate the heading with a contact email near the top so a job
             # title or section heading alone cannot trigger a rejection.
             lines = [line.strip() for line in extracted_text.splitlines() if line.strip()][:20]
+            references_index = next((index for index, line in enumerate(lines) if re.fullmatch(
+                r"(?:character |professional )?references?[:.]?", line, flags=re.IGNORECASE,
+            )), len(lines))
+            lines = lines[:references_index]
             heading = lines[0] if lines else ""
             if heading.casefold() in {"resume", "résumé", "cv", "curriculum vitae"}:
                 lines = lines[1:]
                 heading = lines[0] if lines else ""
             words = {word for word in _name_tokens(heading) if len(word) >= 3}
-            if 2 <= len(words) <= 5 and re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", heading):
+            if resume_layout_heading:
+                candidate = resume_layout_heading
+            elif 2 <= len(words) <= 5 and re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", heading):
                 handles = re.findall(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "\n".join(lines[1:]))
                 corroborated = any(sum(word in handle.upper() for word in words) >= 2 for handle in handles)
-                if corroborated:
+                known_owner = handles and cls._owner_candidate_decision(
+                    heading, name_info, "résumé heading",
+                )["identity_status"] == "matched"
+                if corroborated or known_owner:
                     candidate = heading
         elif check_application_signer and registered_tokens:
             # A printed name immediately after the closing belongs to the sender.
@@ -405,31 +450,17 @@ class DocumentService:
                 if re.fullmatch(closing, closing_line, flags=re.IGNORECASE)
             ]
             if len(signers) == 1:
-                name = signers[0]
-                words = _name_tokens(name)
-                role_words = {
-                    "ADMISSIONS", "APPLICANT", "CAREER", "CENTER", "COLLEGE", "COMPANY",
-                    "DEPARTMENT", "DIRECTOR", "HUMAN", "INTERN", "MANAGER", "OFFICE",
-                    "RECRUITMENT", "RESOURCES", "SIGNATURE", "STUDENT", "SUPERVISOR",
-                    "TEAM", "THANK", "TRAINING", "UNIVERSITY",
-                }
-                if (
-                    2 <= len(words) <= 5
-                    and re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", name)
-                    and not (set(words) & role_words)
-                    and (name.isupper() or name[0].isupper() and any(char.isupper() for char in name[1:]))
-                ):
-                    candidate = name
+                signer = signers[0]
+                if signer[0].isupper() and any(letter.isupper() for letter in signer[1:]):
+                    candidate = signer
 
-        if candidate and not any(
-            registered == word
-            or (len(registered) >= 4 and _edit_distance_one(registered, word))
-            for registered in registered_tokens for word in _name_tokens(candidate)
-        ):
-            return {"identity_status": "mismatched", "candidate_name": candidate}
+        if candidate:
+            source = "résumé heading" if check_resume_heading else "letter closing"
+            return cls._owner_candidate_decision(candidate, name_info, source)
 
         if (
-            name_info.get("first_exact")
+            not require_owner_context
+            and name_info.get("first_exact")
             and name_info.get("last_exact")
             and name_info.get("name_in_context")
         ):
@@ -441,6 +472,8 @@ class DocumentService:
         lines = (extracted_text or "").splitlines()[:25]
 
         for line in lines:
+            if require_owner_context and re.fullmatch(r"(?:character |professional )?references?[:.]?", line.strip(), re.IGNORECASE):
+                break
             match = re.match(
                 r"^\s*(?:FULL\s+NAME|APPLICANT\s+NAME|"
                 r"STUDENT\s+NAME|NAME)\s*[:：]\s*"
@@ -453,6 +486,8 @@ class DocumentService:
                 continue
 
             candidate = match.group(1).strip()
+            if require_owner_context:
+                return cls._owner_candidate_decision(candidate, name_info, "labeled name")
             words = _name_tokens(candidate)
 
             if not 2 <= len(words) <= 5:
@@ -483,29 +518,20 @@ class DocumentService:
             "candidate_name": None,
         }
 
-    @staticmethod
-    def _orientation_recipient_matches(extracted_text: str, name_info: dict) -> bool:
-        parts = name_info.get("registered_name_parts")
-        if not parts:
-            return False
-
-        first, middle, last = parts
+    @classmethod
+    def _orientation_recipient_decision(cls, extracted_text: str, name_info: dict) -> dict:
         recipient_names = {
-            tuple(re.findall(r"[A-Z]+", re.split(
+            re.split(
                 r"\s+(?:FOR|IN RECOGNITION|HAS|ATTENDED|PARTICIPATED|COMPLETED)\b", line, maxsplit=1,
-            )[0]))
+            )[0].strip()
             for line in re.findall(
                 r"\b(?:PRESENTED TO|AWARDED TO|GIVEN TO|CERTIF(?:Y|IES|IED) THAT|(?:STUDENT|RECIPIENT|PARTICIPANT) NAME\s*[:：])"
                 r"\s*([A-Z][A-Z .,'-]*(?:[A-Z])[^\n]*)",
                 extracted_text.upper(),
             )
         }
-        allowed = {
-            tuple(name)
-            for optional_middle in ([], middle, [token[0] for token in middle])
-            for name in (first + optional_middle + last, last + first + optional_middle)
-        }
-        return len(recipient_names) == 1 and recipient_names <= allowed
+        candidate = next(iter(recipient_names)) if len(recipient_names) == 1 else None
+        return cls._owner_candidate_decision(candidate, name_info, "certificate recipient")
 
     # ========================================================
     # AUTOMATIC VERIFICATION ELIGIBILITY
@@ -535,6 +561,9 @@ class DocumentService:
 
         if int(validation_result.get("confidence", 0)) < VERIFY_THRESHOLD:
             return False
+
+        if name_info.get("owner_context_required"):
+            return name_info.get("identity_status") == "matched"
 
         if not name_info.get("first_exact", False):
             return False
@@ -567,8 +596,11 @@ class DocumentService:
         if document_type == "orientation":
             if identification.get("status") != "matched" or not orientation_participation(extracted_text):
                 return "rejected", WRONG_TYPE_DECISION
-            if not cls._orientation_recipient_matches(extracted_text, name_info):
+            identity = name_info if name_info.get("identity_source") == "certificate recipient" else cls._orientation_recipient_decision(extracted_text, name_info)
+            if identity["identity_status"] == "mismatched":
                 return "rejected", WRONG_OWNER_DECISION
+            if identity["identity_status"] != "matched":
+                return "pending", "Confirm the certificate recipient during coordinator review."
             return "verified", "Orientation certificate content and registered recipient name matched."
 
         if (
@@ -862,12 +894,25 @@ class DocumentService:
                 and inspection["full_content_checked"]
                 and not ocr_error
             )
+            resume_heading = None
+            if type_key == "resume" and file_type == "pdf" and can_check_unlabeled_owner:
+                try:
+                    resume_heading = OCRService.resume_contact_heading(saved_path)
+                except HTTPException:
+                    # The document already passed the normal text extraction path.
+                    resume_heading = None
+
+            owner_context_required = type_key in {"resume", "application_letter"}
+            name_info["owner_context_required"] = owner_context_required
             name_info.update(
-                cls._identity_decision(
+                cls._orientation_recipient_decision(extracted_text, name_info) if type_key == "orientation"
+                else cls._identity_decision(
                     extracted_text,
                     name_info,
                     check_resume_heading=type_key == "resume" and can_check_unlabeled_owner,
                     check_application_signer=type_key == "application_letter" and can_check_unlabeled_owner,
+                    resume_layout_heading=resume_heading,
+                    require_owner_context=owner_context_required,
                 )
             )
 
@@ -927,20 +972,19 @@ class DocumentService:
             if ocr_error:
                 message_parts.append(ocr_error)
 
+            if name_info.get("identity_status") == "uncertain" and name_info.get("identity_source") and name_info.get("candidate_name"):
+                candidate = name_info["candidate_name"]
+                if re.fullmatch(r"[A-Za-z][A-Za-z .,'-]{3,75}", candidate):
+                    message_parts.append(f"Possible student name in {name_info['identity_source']}: {candidate}. Confirm during review.")
+
             if name_info.get("identity_status") == "mismatched":
                 message_parts.append(
                     "Document owner name differs from "
                     "the signed-in student."
                 )
 
-            elif (
-                name_info.get("first_exact")
-                and name_info.get("last_exact")
-                and name_info.get("name_in_context")
-            ):
-                message_parts.append(
-                    "Student name matched exactly."
-                )
+            elif name_info.get("identity_status") == "matched":
+                message_parts.append("Registered student name matched.")
 
             elif (
                 name_info.get("first_match")
