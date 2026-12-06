@@ -14,6 +14,7 @@ export function AttendanceConfirmation({ deploymentId, entries, active, refreshi
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [week, setWeek] = useState(monday), [selected, setSelected] = useState<string[]>([]), [reasons, setReasons] = useState<Record<string,string>>({}), [busy, setBusy] = useState(false), [error, setError] = useState(''), [preview, setPreview] = useState<{ path: string; name: string } | null>(null)
+  const [overtime, setOvertime] = useState<Record<string, 'approved' | 'declined'>>({})
   const saving = useRef(false)
   const end = new Date(`${week}T00:00:00`); end.setDate(end.getDate()+7)
   const visible = entries.filter(row => row.date.slice(0,10) >= week && new Date(row.date.slice(0,10)+'T00:00:00') < end)
@@ -22,10 +23,17 @@ export function AttendanceConfirmation({ deploymentId, entries, active, refreshi
     saving.current = true; setBusy(true); setError(''); setNotice('')
     try {
       const row = entries.find(item => item.id === id)
-      const body = row ? { decision, reason: reasons[row.id] || '', revision: row.attendance_revision ?? 1, expected_status: row.company_status || 'awaiting' } : { week_start: week, items: visible.filter(row => selected.includes(row.id)).map(row => ({ id: row.id, revision: row.attendance_revision ?? 1 })), reason: 'Weekly attendance reviewed against workplace attendance' }
+      const body = row ? { decision, reason: reasons[row.id] || '', revision: row.attendance_revision ?? 1, expected_status: row.company_status || 'awaiting', overtime_decision: row.overtime ? overtime[row.id] : undefined } : { week_start: week, items: visible.filter(row => selected.includes(row.id)).map(row => ({ id: row.id, revision: row.attendance_revision ?? 1 })), reason: 'Weekly attendance reviewed against workplace attendance' }
       await apiRequest(`/api/v1/company/interns/${encodeURIComponent(deploymentId)}/attendance/${row ? `${encodeURIComponent(row.id)}/decision` : 'weekly-confirmation'}`, { method: 'POST', body: JSON.stringify(body) })
       setSelected([])
-      if (row) setReasons(current => ({ ...current, [row.id]: '' }))
+      if (row) {
+        setReasons(current => ({ ...current, [row.id]: '' }))
+        setOvertime(current => {
+          const next = { ...current }
+          delete next[row.id]
+          return next
+        })
+      }
       setNotice(row ? (decision === 'confirmed' ? 'Attendance confirmed.' : 'Attendance disputed.') : 'Selected attendance entries confirmed.')
       refresh()
     } catch (e) { setError(e instanceof Error ? e.message : 'Attendance decision could not be saved. Refresh records before retrying.') }
@@ -36,7 +44,7 @@ export function AttendanceConfirmation({ deploymentId, entries, active, refreshi
   return <>
     <button type="button" className="stake-navy-button" aria-haspopup="dialog" disabled={refreshing} onClick={() => setOpen(true)}>{title}</button>
     {open && <FormDialog title={title} wide className="attendance-confirmation-dialog" busy={disabled} close={() => {
-      setOpen(false); setSelected([]); setReasons({}); setError(''); setNotice('')
+      setOpen(false); setSelected([]); setReasons({}); setOvertime({}); setError(''); setNotice('')
     }}>
     <section className="attendance-confirmation" aria-label="Workplace attendance review" aria-busy={disabled}>
     {active && <p className="ac-intro">Check selfies and locations before confirming. Confirmed entries go to the coordinator for final approval.</p>}
@@ -67,11 +75,26 @@ export function AttendanceConfirmation({ deploymentId, entries, active, refreshi
             <textarea maxLength={1000} value={reasons[row.id] || ''} disabled={disabled} onChange={e => setReasons(old => ({ ...old, [row.id]: e.target.value }))} placeholder="Explain any attendance discrepancy" />
             <span className="ac-hint">Required to dispute an entry. Use at least 5 characters.</span>
           </label>
+          {row.overtime && <label className="ac-field">Overtime decision
+            <select value={overtime[row.id] || ''} disabled={disabled} onChange={event => {
+              const value = event.target.value as '' | 'approved' | 'declined'
+              setOvertime(current => {
+                const next = { ...current }
+                if (value) next[row.id] = value
+                else delete next[row.id]
+                return next
+              })
+            }}>
+              <option value="">Choose a decision</option>
+              <option value="approved">Confirm overtime</option>
+              <option value="declined">Decline overtime</option>
+            </select>
+          </label>}
           <div className="ac-decision-actions">
-            <button type="button" className="ac-primary" disabled={disabled} onClick={() => void save(row.id)}><Icon name="check" size={16} />Confirm attendance</button>
+            <button type="button" className="ac-primary" disabled={disabled || (!!row.overtime && !overtime[row.id])} onClick={() => void save(row.id)}><Icon name="check" size={16} />Confirm attendance</button>
             <button type="button" className="ac-dispute" disabled={disabled || (reasons[row.id] || '').trim().length < 5} onClick={() => void save(row.id, 'disputed')}><Icon name="close" size={16} />Dispute attendance</button>
           </div>
-          <label className="ac-weekly-choice"><input type="checkbox" disabled={disabled || row.company_status === 'disputed'} checked={selected.includes(row.id)} onChange={e => setSelected(old => e.target.checked ? [...old, row.id] : old.filter(id => id !== row.id))} /><span>Reviewed for weekly confirmation</span></label>
+          {!row.overtime && <label className="ac-weekly-choice"><input type="checkbox" disabled={disabled || row.company_status === 'disputed'} checked={selected.includes(row.id)} onChange={e => setSelected(old => e.target.checked ? [...old, row.id] : old.filter(id => id !== row.id))} /><span>Reviewed for weekly confirmation</span></label>}
         </div>}
       </article>
     })}</div>

@@ -3,7 +3,7 @@ import { InternshipStartPanel } from "../../components/InternshipStartPanel"
 import { AcceptanceLetterPanel } from '../../components/AcceptanceLetterPanel'
 import { PlacementLetter } from './PlacementLetter'
 import { FacultyLettersPage } from '../shared/FacultyLettersPage'
-import { AttendanceEvidence } from '../../components/AttendanceEvidence'
+import { AttendanceEvidence, type AttendanceReviewFields } from '../../components/AttendanceEvidence'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../components/Icons'
@@ -26,7 +26,7 @@ type ReviewFilter = 'all' | 'pending' | 'completed'
 type ReviewItem = CoordinatorReviewQueue[ReviewTab][number]
 type ApplicationPanel = { key: string; letterId?: string; items: CoordinatorReviewApplication[] }
 type Preview = { url: string; contentType: string; title: string }
-type Decision = { kind: ReviewTab; id: string; status: string; name: string }
+type Decision = { kind: ReviewTab; id: string; status: string; name: string; review?: AttendanceReviewFields }
 
 const EMPTY_QUEUE: CoordinatorReviewQueue = {
   applications: [], dtrs: [], journals: [],
@@ -73,6 +73,8 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [decision, setDecision] = useState<Decision | null>(null)
+  const [overtimeDecision, setOvertimeDecision] = useState<'' | 'approved' | 'declined'>('')
+  const needsOvertimeDecision = decision?.status === 'approved' && decision.review?.overtime?.company_decision === 'approved'
   const [expandedId, setExpandedId] = useState<string | null>(focusApplication ?? null)
   const [openLetterId, setOpenLetterId] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -148,13 +150,15 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
   const activityCategory = tab === 'dtrs' ? 'attendance' : tab
 
   function requestDecision(kind: ReviewTab, item: ReviewItem, status: string) {
-    setDecision({ kind, id: item.id, status, name: item.student_name })
+    setDecision({ kind, id: item.id, status, name: item.student_name,
+      review: kind === 'dtrs' ? queue.dtrs.find(record => record.id === item.id) : undefined })
+    setOvertimeDecision('')
     setError('')
     setNotice('')
   }
 
   async function confirmDecision() {
-    if (!decision || busy) return
+    if (!decision || busy || (needsOvertimeDecision && !overtimeDecision)) return
     const { kind, id, status } = decision
     setBusy(id)
     setError('')
@@ -163,7 +167,7 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
       if (kind === 'applications') {
         await reviewCoordinatorApplication(id, status as ApplicationReviewStatus)
       } else if (kind === 'dtrs') {
-        await reviewCoordinatorDtr(id, status as RecordReviewStatus)
+        await reviewCoordinatorDtr(id, status as RecordReviewStatus, overtimeDecision || undefined, decision.review?.attendance_revision)
       } else {
         await reviewCoordinatorJournal(id, status as RecordReviewStatus)
       }
@@ -367,10 +371,17 @@ export function ApplicationsPage({ companyId, focusApplication, focusDtr, attend
           <span className="co-overline">CONFIRM REVIEW ACTION</span>
           <h2 id="co-review-confirm-title">{label(decision.status)} {decision.kind === 'applications' ? 'application' : decision.kind === 'dtrs' ? 'DTR' : 'journal'}?</h2>
           <p id="co-review-confirm-description">This will update the record for <strong>{decision.name}</strong> to <strong>{label(decision.status)}</strong>. Please verify the supporting records before continuing.</p>
+          {needsOvertimeDecision && <label>Final overtime decision
+            <select value={overtimeDecision} disabled={!!busy} onChange={event => setOvertimeDecision(event.target.value as typeof overtimeDecision)}>
+              <option value="">Choose a decision</option>
+              <option value="approved">Approve overtime</option>
+              <option value="declined">Decline overtime</option>
+            </select>
+          </label>}
           {decision.status === 'endorsed' && <p>Confirm the letter names the student and company. For a combined letter, confirm you sent the signed copy to the company before recording this action.</p>}
           <div className="co-review-confirm-actions">
             <button type="button" className="co-button co-button-outline" disabled={!!busy} onClick={() => setDecision(null)}>Cancel</button>
-            <button type="button" className={`co-button ${decision.status === 'rejected' ? 'co-review-confirm-danger' : 'co-button-primary'}`} disabled={!!busy} onClick={() => void confirmDecision()}>{busy ? 'Saving…' : `Confirm ${label(decision.status)}`}</button>
+            <button type="button" className={`co-button ${decision.status === 'rejected' ? 'co-review-confirm-danger' : 'co-button-primary'}`} disabled={!!busy || (needsOvertimeDecision && !overtimeDecision)} onClick={() => void confirmDecision()}>{busy ? 'Saving…' : `Confirm ${label(decision.status)}`}</button>
           </div>
         </section>
       </div>}

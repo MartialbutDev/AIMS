@@ -294,6 +294,8 @@ export function reviewCoordinatorApplication(
 export function reviewCoordinatorDtr(
   id: string,
   status: RecordReviewStatus,
+  overtimeDecision?: 'approved' | 'declined',
+  revision?: number,
 ): Promise<{
   id: string
   status: string
@@ -302,7 +304,7 @@ export function reviewCoordinatorDtr(
     `/api/v1/coordinator/review-queue/dtrs/${encodeURIComponent(id)}`,
     {
       method: 'PUT',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, overtime_decision: overtimeDecision, attendance_revision: revision }),
     },
   )
 }

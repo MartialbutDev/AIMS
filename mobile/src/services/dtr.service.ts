@@ -8,6 +8,11 @@ import { Alert } from 'react-native';
 export interface DTR {
   break_periods?: { id: string; started_at: string; ended_at: string | null }[];
   break_seconds?: number;
+  overtime?: {
+    seconds: number;
+    company_decision: 'approved' | 'declined' | null;
+    coordinator_decision: 'approved' | 'declined' | null;
+  } | null;
   on_break?: boolean;
   company_status?: string;
   company_feedback?: string | null;

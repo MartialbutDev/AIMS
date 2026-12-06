@@ -27,7 +27,7 @@ def fully_approved(row):
 
 def payload(row):
     result={key:getattr(row,key) for key in ('company_status','company_reviewed_by','company_reviewed_at','company_feedback',
-        'attendance_revision','evidence_in','evidence_out','attendance_history','break_periods','break_seconds','on_break')}
+        'attendance_revision','overtime','scheduled_end_at','evidence_in','evidence_out','attendance_history','break_periods','break_seconds','on_break')}
     result['company_reviewer_name']=next((event.get('actor_name') for event in reversed(row.attendance_history or []) if event.get('actor_id')==row.company_reviewed_by and event.get('action') in ('confirmed','disputed')),None)
     if result['company_reviewed_at']:result['company_reviewed_at']=result['company_reviewed_at'].replace(tzinfo=timezone.utc)
     return result
@@ -67,7 +67,7 @@ def notify(db,row,title):
             data={'source':'attendance_review','dtr_id':row.id,'student_id':row.student_id,
                   'deployment_id':dep.id},exclude_actor=False)
 
-def confirm_company(db,user,row,decision,reason,expected_revision,expected_status='awaiting'):
+def confirm_company(db,user,row,decision,reason,expected_revision,expected_status='awaiting',overtime_decision=None):
     company_access(db,user,row,True)
     if row.attendance_revision!=expected_revision or row.status not in (DTRStatus.SUBMITTED,DTRStatus.REJECTED,DTRStatus.APPROVED):raise HTTPException(409,'Attendance changed or clock-out is incomplete; refresh')
     if row.company_status!=expected_status:raise HTTPException(409,'Company review changed; refresh before deciding')
@@ -75,13 +75,18 @@ def confirm_company(db,user,row,decision,reason,expected_revision,expected_statu
     if row.company_status==decision:raise HTTPException(409,'This company decision is already recorded')
     if not row.time_out or not row.image_in_path or not row.image_out_path:raise HTTPException(409,'Both attendance photos and clock-out are required')
     if decision=='disputed' and len(reason.strip())<5:raise HTTPException(422,'Explain why attendance is disputed')
+    if row.overtime and decision == 'confirmed':
+        if overtime_decision not in ('approved', 'declined'):
+            raise HTTPException(422, 'Review overtime separately before confirming attendance')
+        row.overtime = {**row.overtime, 'company_decision': overtime_decision, 'coordinator_decision': None}
+        history(row, user, 'company_overtime_' + overtime_decision, reason)
     row.company_status=decision;row.company_reviewed_by=user.id;row.company_reviewed_at=now()
     row.company_review_revision=row.attendance_revision if decision=='confirmed' else None;row.company_feedback=reason.strip() or None
     row.coordinator_reviewed_by=None;row.coordinator_review_revision=None;row.approved_date=None
     row.status=DTRStatus.SUBMITTED
     history(row,user,decision,reason);notify(db,row,'Company attendance '+decision)
 
-def final_review(db,user,row,status):
+def final_review(db,user,row,status,overtime_decision=None,expected_revision=None):
     if role(user)!='coordinator' or not user.is_active:raise HTTPException(403,'Assigned coordinator final approval required')
     ensure_coordinator_student_access(db,user,row.student_id,academic_year=row.academic_year,semester=row.semester,mode='write')
     deployment(db,row,True)
@@ -91,7 +96,23 @@ def final_review(db,user,row,status):
     if status=='approved' and not (row.company_status=='confirmed' and row.company_reviewed_by and row.company_reviewed_at and row.company_review_revision==row.attendance_revision):
         raise HTTPException(409,'Company confirmation is required before coordinator approval')
     if status not in ('approved','rejected'):raise HTTPException(422,'Choose approved or rejected')
-    if status=='approved' and (not row.total_hours or not math.isfinite(row.total_hours) or not 0<row.total_hours<=24):raise HTTPException(409,'Attendance hours are invalid')
+    if status == 'approved':
+        if row.total_hours is None or not math.isfinite(row.total_hours) or not 0 <= row.total_hours <= 24 or (not row.total_hours and not row.overtime):
+            raise HTTPException(409, 'Attendance hours are invalid')
+        if row.overtime:
+            if expected_revision != row.attendance_revision:
+                raise HTTPException(409, 'Attendance changed; refresh before reviewing overtime')
+            company_decision = row.overtime.get('company_decision')
+            if company_decision == 'approved' and overtime_decision not in ('approved', 'declined'):
+                raise HTTPException(422, 'Choose a final overtime decision')
+            if company_decision not in ('approved', 'declined') or (company_decision == 'declined' and overtime_decision == 'approved'):
+                raise HTTPException(409, 'Company overtime approval is required')
+            overtime_decision = 'declined' if company_decision == 'declined' else overtime_decision
+            row.overtime = {**row.overtime, 'coordinator_decision': overtime_decision}
+            history(row, user, 'coordinator_overtime_' + overtime_decision)
+    elif row.overtime:
+        row.overtime = {**row.overtime, 'coordinator_decision': 'declined'}
+        history(row, user, 'coordinator_overtime_declined')
     row.coordinator_reviewed_by=user.id;row.coordinator_review_revision=row.attendance_revision;row.approved_date=now()
     row.status=DTRStatus(status);history(row,user,'coordinator_'+status)
 

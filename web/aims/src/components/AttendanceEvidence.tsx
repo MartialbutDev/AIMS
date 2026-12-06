@@ -1,4 +1,20 @@
+export interface OvertimeReview {
+  seconds: number
+  company_decision: 'approved' | 'declined' | null
+  coordinator_decision: 'approved' | 'declined' | null
+}
+
+export function OvertimeSummary({ overtime }: { overtime: OvertimeReview }) {
+  const decision = overtime.coordinator_decision === 'approved' ? 'Approved by coordinator'
+    : overtime.coordinator_decision === 'declined' || overtime.company_decision === 'declined' ? 'Declined'
+    : overtime.company_decision === 'approved' ? 'Awaiting coordinator review' : 'Awaiting company review'
+  const minutes = Math.floor(overtime.seconds / 60)
+  const seconds = overtime.seconds % 60
+  return <p><strong>Overtime · {minutes > 0 ? `${minutes} min` : `${seconds} sec`}</strong> · {decision}. Excluded from internship credit.</p>
+}
+
 export interface AttendanceReviewFields {
+  overtime?: OvertimeReview | null
   break_periods?: { id: string; started_at: string; ended_at: string | null }[]
   break_seconds?: number
   on_break?: boolean
@@ -13,10 +29,11 @@ export interface AttendanceReviewFields {
   attendance_history?: { actor_id: string; actor_role: string; action: string; reason?: string; at: string }[]
 }
 
-export function AttendanceEvidence({ record }: { record: AttendanceReviewFields }) {
+export function AttendanceEvidence({ record, showOvertime = true }: { record: AttendanceReviewFields; showOvertime?: boolean }) {
   return <div style={{ display: 'grid', gap: 8, whiteSpace: 'normal', maxWidth: 560 }}>
     <strong>{record.on_break ? 'On break · working time paused' : `Break time excluded: ${Math.round((record.break_seconds || 0) / 60 * 10) / 10} min`}</strong>
     {Boolean(record.break_periods?.length) && <details><summary>Recorded breaks</summary>{record.break_periods?.map(period => <p key={period.id}>{new Date(period.started_at).toLocaleTimeString()} – {period.ended_at ? new Date(period.ended_at).toLocaleTimeString() : 'On break'}</p>)}</details>}
+    {showOvertime && record.overtime && <OvertimeSummary overtime={record.overtime} />}
     <strong>Company: {record.company_status === 'confirmed' ? 'Confirmed attendance' : record.company_status === 'disputed' ? 'Disputed — not credited' : 'Awaiting confirmation'}</strong>
     {record.company_reviewed_at && <small>Reviewed {new Date(record.company_reviewed_at).toLocaleString()} · {record.company_reviewer_name || 'Company supervisor'}</small>}
     {record.company_feedback && <p>Company feedback: {record.company_feedback}</p>}

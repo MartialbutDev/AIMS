@@ -39,7 +39,7 @@ from app.services.notification_service import NotificationService
 from app.services.deployment_service import DeploymentService
 from app.services.internship_reminders import AttendanceDayStatus, attendance_day_for_deployment, student_attendance_today
 from app.services import attendance_review as attendance
-from app.services.attendance_breaks import net_hours, instant, LOCAL
+from app.services.attendance_breaks import attendance_hours, instant, LOCAL
 from pydantic import BaseModel
 from uuid import UUID
 from typing import Literal
@@ -255,8 +255,10 @@ def record_break(dtr_id: str, body: BreakRequest, db=Depends(get_db), current_us
     return _to_response(row, _student_name(current_user))
 
 def _require_clock_in_day(db: Session, deployment, workday: date):
-    if reason := attendance_day_for_deployment(db, deployment, workday).clock_in_block_reason:
+    schedule = attendance_day_for_deployment(db, deployment, workday)
+    if reason := schedule.clock_in_block_reason:
         raise HTTPException(status_code=409, detail=reason)
+    return schedule
 
 
 @router.post("/capture")
@@ -349,7 +351,7 @@ def create_dtr(
     date_obj, time_in_obj = server_time.date(), server_time.time().replace(microsecond=0)
     if date_obj < deployment.deployment_date:
         raise HTTPException(status_code=403, detail="DTR date precedes official deployment")
-    _require_clock_in_day(db, deployment, date_obj)
+    schedule = _require_clock_in_day(db, deployment, date_obj)
 
     existing = (
         db.query(DTR)
@@ -423,6 +425,7 @@ def create_dtr(
         semester=semester,
         date=date_obj,
         time_in=time_in_obj,
+        scheduled_end_at=schedule.clock_out_at,
         time_out=time_out_obj,
         total_hours=total_hours,
         tasks_completed=tasks_completed,
@@ -594,7 +597,7 @@ def record_time_out(
             detail="Time in must be before time out",
         )
 
-    total_hours = net_hours(dtr, dtr.time_in, time_out_obj)
+    dtr.total_hours = attendance_hours(dtr, dtr.time_in, time_out_obj)
 
     capture_id,evidence=attendance.validate_capture(db,current_user,capture_token,'out',dtr.id,image_out,latitude,longitude,accuracy,location_captured_at)
     dtr.capture_out_id=capture_id
@@ -615,7 +618,6 @@ def record_time_out(
     dtr.latitude = latitude
     dtr.longitude = longitude
     dtr.location_address = location_address
-    dtr.total_hours = total_hours
     dtr.status = DTRStatus.SUBMITTED
     dtr.submitted_date = datetime.utcnow()
     dtr.updated_at = func.now()
@@ -961,8 +963,10 @@ async def update_dtr_status(dtr_id: str, update_data: DTRUpdate, db: Session=Dep
     row=db.query(DTR).filter_by(id=dtr_id).with_for_update().first()
     if not row: raise HTTPException(404,"DTR entry not found")
     updates=update_data.model_dump(exclude_unset=True)
-    if set(updates)!={'status'}: raise HTTPException(403,"Use the audited time-correction workflow for attendance edits")
-    attendance.final_review(db,current_user,row,getattr(update_data.status,'value',update_data.status))
+    if 'status' not in updates or set(updates) - {'status', 'overtime_decision', 'attendance_revision'}:
+        raise HTTPException(403, "Use the audited time-correction workflow for attendance edits")
+    attendance.final_review(db, current_user, row, getattr(update_data.status, 'value', update_data.status),
+                            update_data.overtime_decision, update_data.attendance_revision)
     db.commit();db.refresh(row)
     _fire_dtr_notification(db,row,row.status.value)
     return _to_response(row,_student_name(db.get(User,row.student_id)))

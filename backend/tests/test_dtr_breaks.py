@@ -2,11 +2,13 @@ import io
 import json
 import unittest
 import uuid
-from datetime import datetime
+from datetime import datetime, time
 from unittest.mock import patch
 from openpyxl import load_workbook
 from app.api.v1.endpoints import dtr_corrections
 from app.models.dtr import DTR
+from app.models.internship_reminder import AttendanceReminderSchedule
+from app.services.dtr_pdf import record_values
 from app.models.notification import Notification
 from app.core.config import settings
 from app.schemas.dtr import DTRUpdate
@@ -131,3 +133,63 @@ class DTRBreakTests(unittest.TestCase):
         self.db.expire_all(); row=self.db.get(DTR,identifier)
         self.assertEqual(row.total_hours,6); self.assertEqual(row.break_seconds,3600)
         self.assertTrue(review.fully_approved(row))
+
+    def test_after_shift_overtime_requires_two_decisions_and_does_not_earn_credit(self):
+        schedule = AttendanceReminderSchedule(
+            deployment_id=self.h.dep.id, workdays=[0], clock_in_at=time(8), clock_out_at=time(17),
+        )
+        self.db.add(schedule)
+        self.db.commit()
+        with patch.object(review, 'local_now', return_value=datetime(2026, 11, 9, 8)):
+            identifier = self.day_with_break()
+        schedule.clock_out_at = time(18)
+        self.db.commit()
+        pause = str(uuid.uuid4())
+        self.assertEqual(self.change(identifier, 'start', pause, 16, 45).status_code, 200)
+        self.assertEqual(self.change(identifier, 'end', pause, 17, 15).status_code, 200)
+        result = self.clock_out(identifier)
+        self.assertEqual(result.status_code, 200, result.text)
+        body = result.json()
+        self.assertEqual(body['time_out'], '18:00:00')
+        self.assertEqual(body['total_hours'], 7.75)
+        self.assertEqual(body['overtime']['seconds'], 2700)
+        self.assertEqual(body['overtime']['start'], '17:15:00')
+
+        self.h.as_user('hte')
+        row = self.db.get(DTR, identifier)
+        weekly = f'/company/interns/{self.h.dep.id}/attendance/weekly-confirmation'
+        self.assertEqual(self.client.post(weekly, json={'week_start': '2026-11-09',
+            'items': [{'id': identifier, 'revision': 1}]}).status_code, 409)
+        self.assertEqual(self.h.company(row).status_code, 422)
+        company = f'/company/interns/{self.h.dep.id}/attendance/{identifier}/decision'
+        reply = self.client.post(company, json={'decision': 'confirmed', 'revision': 1,
+            'expected_status': 'awaiting', 'overtime_decision': 'approved'})
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reporting_scope.approved_hours(self.db, {'s1'}, '2026-2027', '1')['s1'], 0)
+
+        self.h.as_user('c1')
+        self.assertEqual(self.client.put(f'/dtr/{identifier}', json={'status': 'approved'}).status_code, 409)
+        reply = self.client.put(f'/dtr/{identifier}', json={'status': 'approved',
+            'attendance_revision': 1, 'overtime_decision': 'approved'})
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()['overtime']['coordinator_decision'], 'approved')
+        self.assertEqual(reporting_scope.approved_hours(self.db, {'s1'}, '2026-2027', '1')['s1'], 7.75)
+        row = self.db.get(DTR, identifier)
+        self.assertEqual(record_values(9, row)[4:], ('4:45 PM', '', '7.75', '5:15 PM', '6:00 PM', '0.75', 'OT approved'))
+
+        self.client.app.include_router(dtr_corrections.router)
+        self.h.as_user('s1')
+        request = self.client.post(f'/dtr-corrections/{identifier}',
+            json={'time_in': '08:00', 'time_out': '17:30', 'reason': 'Corrected actual clock-out'})
+        self.assertEqual(request.status_code, 201, request.text)
+        for actor in ('hte', 'c1'):
+            self.h.as_user(actor)
+            reply = self.client.post(f"/dtr-corrections/{request.json()['id']}/decision",
+                json={'approve': True, 'reason': 'Verified corrected times'})
+            self.assertEqual(reply.status_code, 200, reply.text)
+        self.db.refresh(row)
+        self.assertEqual(row.attendance_revision, 2)
+        self.assertEqual(row.overtime['seconds'], 900)
+        self.assertIsNone(row.overtime['company_decision'])
+        self.assertIsNone(row.overtime['coordinator_decision'])
+        self.assertFalse(review.fully_approved(row))

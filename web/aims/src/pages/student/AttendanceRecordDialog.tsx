@@ -1,4 +1,4 @@
-import { AttendanceEvidence } from '../../components/AttendanceEvidence'
+import { AttendanceEvidence, OvertimeSummary } from '../../components/AttendanceEvidence'
 import { FormDialog } from '../../components/FormDialog'
 import type { Dtr } from '../../services/studentService'
 import { useAttendanceBreak } from './AttendanceBreakControls'
@@ -61,9 +61,10 @@ export function AttendanceRecordDialog({ record, today, mayEdit, busy, close, cl
         <div><dt>Clocked in at</dt><dd>{clockIn || 'Time unavailable'}</dd></div>
         <div><dt>Clock-out</dt><dd>{clockOutTime || 'Clock-out not yet recorded'}</dd></div>
         <div><dt>Break time{record.on_break && <small>Completed breaks</small>}</dt><dd>{breakTime || 'Time unavailable'}</dd></div>
-        <div><dt>Worked time <small>Breaks excluded</small></dt><dd>{duration || 'Available after clock-out'}</dd></div>
+        <div><dt>{record.overtime ? 'Regular work' : 'Worked time'} <small>Breaks excluded</small></dt><dd>{duration || 'Available after clock-out'}</dd></div>
       </dl>
       <small className="student-attendance-timezone">Philippine time</small>
+      {record.overtime && <OvertimeSummary overtime={record.overtime} />}
       {(record.feedback || showCompanyFeedback) && <section className="sw-notice student-attendance-feedback" aria-label="Review feedback">
         <strong>Review feedback</strong>
         {showCompanyFeedback && <p>{record.company_feedback}</p>}
@@ -90,7 +91,7 @@ export function AttendanceRecordDialog({ record, today, mayEdit, busy, close, cl
             <button type="button" className="outline-button" onClick={() => preview('in')}>View clock-in photo</button>
             {record.time_out && <button type="button" className="outline-button" onClick={() => preview('out')}>View clock-out photo</button>}
           </div>
-          <AttendanceEvidence record={record} />
+          <AttendanceEvidence record={record} showOvertime={false} />
           <AttendanceLocation latitude={record.latitude} longitude={record.longitude} address={record.location_address} />
           {record.tasks_completed && <p>{record.tasks_completed}</p>}
         </div>

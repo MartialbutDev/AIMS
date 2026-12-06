@@ -2,7 +2,7 @@
 
 from datetime import datetime, time, timezone
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -43,6 +43,8 @@ class DTRUpdate(BaseModel):
 
     status: Optional[DTRStatus] = None
     feedback: Optional[str] = None
+    overtime_decision: Literal['approved', 'declined'] | None = None
+    attendance_revision: int | None = Field(default=None, ge=1)
 
 
 class DTRResponse(DTRBase):
@@ -57,6 +59,8 @@ class DTRResponse(DTRBase):
     semester: Optional[str] = None
 
     total_hours: Optional[float] = None
+    scheduled_end_at: time | None = None
+    overtime: dict | None = None
     break_periods: list[dict] = Field(default_factory=list)
     break_seconds: int = 0
     on_break: bool = False

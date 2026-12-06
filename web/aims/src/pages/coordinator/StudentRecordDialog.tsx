@@ -1,5 +1,5 @@
 import { AttendanceAbsences } from '../shared/AttendanceAbsences'
-import { AttendanceEvidence } from '../../components/AttendanceEvidence'
+import { AttendanceEvidence, type AttendanceReviewFields } from '../../components/AttendanceEvidence'
 import { ActivityBadges, ActivityViewed } from '../../components/ActivityIndicators'
 import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -31,7 +31,7 @@ function initialDraft(category: StudentRecordCategory, detail: CoordinatorStuden
 }
 
 interface PreviewFile { url: string; contentType: string; title: string }
-interface RecordDecision { id: string; label: string; status: RecordReviewStatus }
+interface RecordDecision { id: string; label: string; status: RecordReviewStatus; review?: AttendanceReviewFields }
 export function StudentRecordDialog({ detail: initialDetail, category, onClose, onRefresh }: { detail: CoordinatorStudentDetail; category: StudentRecordCategory; onClose: () => void; onRefresh: (detail: CoordinatorStudentDetail) => void }) {
   const [detail, setDetail] = useState(initialDetail)
   const [recordsLoading, setRecordsLoading] = useState(true), [recordsError, setRecordsError] = useState(''), [recordRetry, setRecordRetry] = useState(0)
@@ -40,6 +40,8 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
   const fileRequest = useRef(0)
   const [view, setView] = useState<'records' | 'preview' | 'reminder' | 'review'>('records')
   const [decision, setDecision] = useState<RecordDecision | null>(null)
+  const [overtimeDecision, setOvertimeDecision] = useState<'' | 'approved' | 'declined'>('')
+  const needsOvertimeDecision = decision?.status === 'approved' && decision.review?.overtime?.company_decision === 'approved'
   const [files, setFiles] = useState<PreviewFile[]>([])
   const [loadingFile, setLoadingFile] = useState(false)
   const [fileError, setFileError] = useState('')
@@ -107,6 +109,7 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
 
   function openReview(next: RecordDecision) {
     setDecision(next)
+    setOvertimeDecision('')
     setSendError('')
     setNotice('')
     setView('review')
@@ -114,11 +117,11 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
 
   async function submitReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!decision || sending || recordsLoading || recordsError) return
+    if (!decision || sending || recordsLoading || recordsError || (needsOvertimeDecision && !overtimeDecision)) return
     setSending(true)
     setSendError('')
     try {
-      await reviewCoordinatorDtr(decision.id, decision.status)
+      await reviewCoordinatorDtr(decision.id, decision.status, overtimeDecision || undefined, decision.review?.attendance_revision)
       if (!mounted.current) return
       setNotice(`${decision.label} ${decision.status}.`)
       setDecision(null)
@@ -132,11 +135,11 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
     }
   }
 
-  function reviewActions(id: string, label: string, approvalBlocked = false) {
+  function reviewActions(id: string, label: string, review: AttendanceReviewFields, approvalBlocked = false) {
     const disabled = recordsLoading || Boolean(recordsError) || loadingFile
     return <div className="sr-review-actions">
       <div className="sr-form-actions">
-        <button type="button" className="sr-send" disabled={disabled || approvalBlocked} onClick={() => openReview({ id, label, status: 'approved' })}>Approve</button>
+        <button type="button" className="sr-send" disabled={disabled || approvalBlocked} onClick={() => openReview({ id, label, status: 'approved', review })}>Approve</button>
         <button type="button" className="sr-reject" disabled={disabled} onClick={() => openReview({ id, label, status: 'rejected' })}>Reject</button>
       </div>
       {approvalBlocked && <p>Company confirmation is required before approval.</p>}
@@ -155,6 +158,13 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
       {view === 'reminder' && <form className="sr-reminder-form" onSubmit={event => void submit(event)}><div className="sr-recipient"><strong>To: {fullName}</strong><span>In-app notification · Opens the student’s {category === 'dtr' ? 'DTR' : category} section</span></div>{historyError && <p className="sr-error" role="alert">{historyError} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry history</button></p>}{history && !history.can_send && <p className="sr-error" role="alert">An active administrator-approved designation for the current term is required to send reminders.</p>}<label>Reminder reason<select value={draft.reason} disabled={sending} onChange={event => setDraft(current => ({ ...current, reason: event.target.value as ReminderDraft['reason'] }))}><option value="missing">Missing requirement</option><option value="rejected">Correction after rejection</option><option value="overdue">Overdue submission</option></select></label><label>Title<input required minLength={2} maxLength={120} disabled={sending} value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} /></label><label>Message<textarea required minLength={5} maxLength={2000} rows={7} disabled={sending} value={draft.message} onChange={event => setDraft(current => ({ ...current, message: event.target.value }))} /></label><p className="sr-hint">Review the exact documents or dates before sending. Missing and overdue dates are based on the schedule you confirm with the student.</p><label>Requested submission date (optional)<input type="date" disabled={sending} value={draft.deadline || ''} onChange={event => setDraft(current => ({ ...current, deadline: event.target.value || null }))} /></label>{draft.deadline && <p className="sr-hint">“Requested submission date: {draft.deadline}” will be included in the notification.</p>}{sendError && <p className="sr-error" role="alert">{sendError}</p>}<div className="sr-form-actions"><button type="button" disabled={sending} onClick={() => setView('records')}>Cancel</button><button type="submit" className="sr-send" disabled={sending || !history?.can_send}>{sending ? 'Sending…' : 'Send reminder'}</button></div></form>}
       {view === 'review' && decision && <form className="sr-reminder-form" onSubmit={event => void submitReview(event)}>
         <p>{decision.status === 'approved' ? 'Approve' : 'Reject'} {decision.label}?</p>
+        {needsOvertimeDecision && <label>Final overtime decision
+          <select value={overtimeDecision} disabled={sending} required onChange={event => setOvertimeDecision(event.target.value as typeof overtimeDecision)}>
+            <option value="">Choose a decision</option>
+            <option value="approved">Approve overtime</option>
+            <option value="declined">Decline overtime</option>
+          </select>
+        </label>}
         {sendError && <p className="sr-error" role="alert">{sendError}</p>}
         <div className="sr-form-actions">
           <button type="button" disabled={sending} onClick={() => { setDecision(null); setView('records') }}>Cancel</button>
@@ -184,11 +194,11 @@ export function StudentRecordDialog({ detail: initialDetail, category, onClose, 
               <dl className="sr-dtr-metrics">
                 <div><dt>Clock-in</dt><dd>{record.time_in || '—'}</dd></div>
                 <div><dt>Clock-out</dt><dd>{record.time_out || '—'}</dd></div>
-                <div><dt>Worked time</dt><dd>{record.total_hours == null ? '—' : `${record.total_hours} h`}</dd></div>
+                <div><dt>{record.overtime ? 'Regular work' : 'Worked time'}</dt><dd>{record.total_hours == null ? '—' : `${record.total_hours} h`}</dd></div>
               </dl>
               {record.company_status === 'disputed' && <p className="sr-dtr-company-note">Company disputed attendance</p>}
               {record.status === 'submitted' && record.time_out &&
-                reviewActions(record.id, `DTR for ${date}`, record.company_status !== 'confirmed')}
+                reviewActions(record.id, `DTR for ${date}`, record, record.company_status !== 'confirmed')}
               <details className="sr-dtr-evidence">
                 <summary>Review details &amp; evidence</summary>
                 <div className="sr-dtr-evidence-body">

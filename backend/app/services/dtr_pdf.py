@@ -24,17 +24,18 @@ COLUMN_WIDTHS = (34, 42, 46, 42, 46, 53, 39, 49, 49, 46, 89)
 HEADERS = ("Day", "AM\nArrival", "AM\nDeparture", "PM\nArrival", "PM\nDeparture",
            "Late /\nUndertime", "Total", "Overtime\nArrival", "Overtime\nDeparture", "Overtime\nTotal", "Remarks")
 CERTIFICATION = (
-    "I certify on my honor that this is a true and correct report of the hours I worked.\n"
+    "I certify on my honor that this is a true and correct report of the hours I worked. "
     "I recorded my arrival and departure times daily as I arrived at and left the office."
 )
 INK = (0.09, 0.12, 0.18)
+LATE_INK = (0.68, 0.09, 0.13)
 RULE = (0.65, 0.68, 0.73)
 SHADE = (0.91, 0.93, 0.96)
 FOOTER_INK = (0.47, 0.48, 0.51)
 NOON = time(12)
 ROWS_PER_PAGE = 31
+WEEKDAY_MARKS = ("M", "T", "W", "Th", "F", "Sa", "Su")
 CALENDAR_REMARKS = {
-    "day_off": "Rest day",
     "holiday": "Holiday",
     "company_holiday": "Holiday",
     "approved_absence": "On leave",
@@ -82,19 +83,32 @@ def attendance_remark(record):
 
 
 def record_values(day, record, calendar_remark=""):
-    day = str(day)
+    day = f"{day.day} ({WEEKDAY_MARKS[day.weekday()]})" if isinstance(day, date) else str(day)
     if record is None:
         return (day,) + ("",) * 9 + (calendar_remark,)
+    overtime = getattr(record, 'overtime', None)
     start, end = record.time_in, record.time_out
+    if overtime:
+        end = time.fromisoformat(overtime['regular_end']) if overtime['regular_end'] else None
+        if end is None:
+            start = None
     pause = noon_break(record)
     am_in = start if start and start < NOON else None
-    am_out = pause[0] if pause else end if end and end < NOON else None
-    pm_in = pause[1] if pause else start if start and start >= NOON else None
+    am_out = pause[0] if pause and end and pause[1] < end else end if end and end < NOON else None
+    pm_in = pause[1] if pause and end and pause[1] < end else start if start and start >= NOON else None
     pm_out = end if end and end >= NOON else None
     remark = "\n".join(filter(None, (calendar_remark, attendance_remark(record))))
     hours = recorded_hours(record)
+    extra = ("", "", "")
+    if overtime:
+        label = 'OT approved' if overtime['coordinator_decision'] == 'approved' else (
+            'OT declined' if 'declined' in (overtime['company_decision'], overtime['coordinator_decision']) else 'OT pending'
+        )
+        remark = "\n".join(filter(None, (remark, label)))
+        extra = (clock(time.fromisoformat(overtime['start'])), clock(time.fromisoformat(overtime['end'])),
+                 f"{overtime['seconds'] / 3600:.2f}")
     return (day, clock(am_in), clock(am_out), clock(pm_in), clock(pm_out), "",
-            f"{hours:.2f}" if hours else "", "", "", "", remark)
+            f"{hours:.2f}" if hours else "", *extra, remark)
 
 
 def write_text(page, box, value, *, size=8, bold=False, align="left", color=INK):
@@ -121,13 +135,14 @@ def write_text(page, box, value, *, size=8, bold=False, align="left", color=INK)
         baseline += size * 1.08
 
 
-def table_row(page, y, height, values, *, shaded=False, header=False):
+def table_row(page, y, height, values, *, shaded=False, header=False, late_column=None):
     x = MARGIN
     for index, (width, value) in enumerate(zip(COLUMN_WIDTHS, values)):
         box = (x, y, x + width, y + height)
         page.draw_rect(box, color=RULE, fill=SHADE if shaded else None, width=0.45)
-        write_text(page, box, value, size=8 if header else 7.5, bold=shaded,
-                   align="left" if index == 10 and not header else "center")
+        late = index == late_column
+        write_text(page, box, value, size=8 if header else 7.5, bold=shaded or late,
+                   align="left" if index == 10 and not header else "center", color=LATE_INK if late else INK)
         x += width
     return y + height
 
@@ -135,15 +150,12 @@ def table_row(page, y, height, values, *, shaded=False, header=False):
 def details_grid(page, student_name, position, office, month, year):
     right = MARGIN + sum(COLUMN_WIDTHS)
     middle = (MARGIN + right) / 2
-    for left, edge, title, fields in (
-        (MARGIN, middle, "Employee Details", (("Name", student_name), ("Office", office))),
-        (middle, right, "Reporting Period", (("Position", position), ("Month/Year", f"{month_name[month]} {year}"))),
+    for left, edge, fields in (
+        (MARGIN, middle, (("Name", student_name), ("Office", office))),
+        (middle, right, (("Position", position), ("Month/Year", f"{month_name[month]} {year}"))),
     ):
-        box = (left, 64, edge, 78)
-        page.draw_rect(box, color=RULE, fill=SHADE, width=0.5)
-        write_text(page, box, title, bold=True)
         for index, (label, value) in enumerate(fields):
-            y = 78 + index * 15
+            y = 64 + index * 15
             box = (left, y, left + 88, y + 15)
             value_box = (left + 88, y, edge, y + 15)
             page.draw_rect(box, color=RULE, width=0.5)
@@ -169,13 +181,22 @@ def render_page(page, student_name, metadata, year, month, page_rows, *, exporte
     line(14, company or "Company not recorded", size=12, bold=True, align="center")
     line(33, "Daily Time Record", size=19, bold=True, align="center")
     details_grid(page, student_name, position, office, month, year)
-    line(113, schedule_label(schedule), bold=True)
+    line(99, schedule_label(schedule), bold=True)
 
-    y = table_row(page, 132, 25, HEADERS, shaded=True, header=True)
-    for day, record, remark in page_rows:
-        y = table_row(page, y, 17.5, record_values(day, record, remark))
-    total = sum(recorded_hours(record) for _, record, _ in page_rows if record is not None)
-    y = table_row(page, y, 13, ("TOTAL", "", "", "", "", "", f"{total:.2f}", "", "", "", "Page total" if continuation else "Recorded hours"), shaded=True)
+    y = table_row(page, 118, 25, HEADERS, shaded=True, header=True)
+    for day, record, remark, scheduled_start in page_rows:
+        values = record_values(day, record, remark)
+        late_column = None
+        if record is not None and record.time_in and scheduled_start and record.time_in > scheduled_start:
+            late_column = 1 if record.time_in < NOON else 3
+            if not values[late_column]:
+                late_column = 7  # The attendance was entirely after the shift cutoff.
+        y = table_row(page, y, 17.5, values, late_column=late_column)
+    total = sum(recorded_hours(record) for _, record, _, _ in page_rows if record is not None)
+    overtime_seconds = sum((getattr(record, 'overtime', None) or {}).get('seconds', 0) for _, record, _, _ in page_rows)
+    overtime_total = f"{overtime_seconds / 3600:.2f}" if overtime_seconds else ""
+    y = table_row(page, y, 13, ("TOTAL", "", "", "", "", "", f"{total:.2f}", "", "", overtime_total,
+                                 "Page total" if continuation else "Recorded hours"), shaded=True)
     line(y + 12, CERTIFICATION, size=8)
 
     middle = (MARGIN + width) / 2
@@ -189,6 +210,8 @@ def render_page(page, student_name, metadata, year, month, page_rows, *, exporte
         write_text(page, (left, signature_y + 2, right, signature_y + 16),
                    role, align="center")
 
+    if overtime_seconds:
+        line(HEIGHT - 56, "Overtime is shown separately and is excluded from internship credit.", size=7)
     write_text(page, (MARGIN, HEIGHT - 33, width, HEIGHT - 18),
                f"{exported_on:%d %B %Y}", size=7, color=FOOTER_INK)
 
@@ -271,7 +294,7 @@ def generate_dtr_pdf(db, student, records, term):
     with fitz.open() as pdf:
         for (year, month, key), entries in sorted(months.items(), key=lambda item: (*item[0][:2], item[0][2] or "")):
             metadata = ("", "", "", None)
-            remarks = {}
+            calendar = {}
             last_day = monthrange(year, month)[1]
             if key is not None:
                 deployment, company, position, schedule = by_id[key]
@@ -283,12 +306,16 @@ def generate_dtr_pdf(db, student, records, term):
                     for day in range(1, last_day + 1):
                         workday = date(year, month, day)
                         if deployment.deployment_date <= workday <= end:
-                            status = scheduled_attendance_day(
+                            calendar[day] = scheduled_attendance_day(
                                 deployment, schedule, workday, exceptions.get(key, {}), holidays, absences,
-                            ).status
-                            remarks[day] = CALENDAR_REMARKS.get(status, "")
-            month_rows = [(day, record, remarks.get(day, "")) for day in range(1, last_day + 1)
-                          for record in entries.get(day, [None])]
+                            )
+            month_rows = []
+            for day in range(1, last_day + 1):
+                planned = calendar.get(day)
+                remark = CALENDAR_REMARKS.get(planned.status, "") if planned else ""
+                scheduled_start = planned.clock_in_at if planned else None
+                for record in entries.get(day, [None]):
+                    month_rows.append((date(year, month, day), record, remark, scheduled_start))
             for index in range(0, len(month_rows), ROWS_PER_PAGE):
                 render_page(pdf.new_page(width=WIDTH, height=HEIGHT), student_name, metadata, year, month,
                             month_rows[index:index + ROWS_PER_PAGE],

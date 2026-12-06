@@ -107,10 +107,12 @@ class DtrExportTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
         with pymupdf.open(stream=response.content, filetype='pdf') as pdf:
             contents = '\n'.join(page.get_text() for page in pdf)
-            for value in ('Daily Time Record', 'Employee Details', 'Reporting Period', 'Company',
+            for value in ('Daily Time Record', 'Name', 'Office', 'Position', 'Month/Year', 'Company',
                           'Work Schedule: Mon, Tue, Wed, Thu, Fri, 8:00 AM to 5:00 PM',
                           '12:00 PM', '1:00 PM', '5:00 PM', '8.00', 's1 Fixture'):
                 self.assertIn(value, contents)
+            self.assertNotIn('Employee Details', contents)
+            self.assertNotIn('Reporting Period', contents)
             self.assertNotIn('Rejected', contents)
             self.assertNotIn('HYPERLINK', contents)
             self.assertNotIn('Approved hours credited for the term', contents)
@@ -163,13 +165,25 @@ class DtrExportTests(unittest.TestCase):
                                              reason='Private test reason', status='approved'))
         self.db.add(AttendanceScheduleException(deployment_id=deployment.id, workday=start + timedelta(days=2),
                                                kind='shift_change', clock_in_at=time(9), clock_out_at=time(18)))
-        self.db.get(DTR, 'time0').date = datetime.combine(start + timedelta(days=3), time())
-        self.db.get(DTR, 'time1').date = datetime.combine(start + timedelta(days=5), time())
+        late = self.db.get(DTR, 'time0')
+        late.date = datetime.combine(start + timedelta(days=2), time())
+        late.time_in = time(9, 5)
+        on_time = self.db.get(DTR, 'time1')
+        on_time.date = datetime.combine(start + timedelta(days=3), time())
+        on_time.time_in = time(8)
         self.db.commit()
         response = self.get('?format=pdf&approved_only=true')
         self.assertEqual(response.status_code, 200)
         with pymupdf.open(stream=response.content, filetype='pdf') as pdf:
             rendered = chr(10).join(page.get_text() for page in pdf)
-        for remark in ('Holiday', 'On leave', 'Shift changed', 'Rest day'):
+            spans = [span for page in pdf for block in page.get_text('dict')['blocks']
+                     for line in block.get('lines', []) for span in line['spans']]
+        for remark in ('Holiday', 'On leave', 'Shift changed'):
             self.assertIn(remark, rendered)
+        self.assertNotIn('Rest day', rendered)
         self.assertNotIn('Private test reason', rendered)
+        for offset, mark in enumerate(('M', 'T', 'W', 'Th', 'F', 'Sa', 'Su')):
+            self.assertIn(f"{(start + timedelta(days=offset)).day} ({mark})", rendered)
+        colors = {span['text']: span['color'] for span in spans if span['text'] in ('9:05 AM', '8:00 AM')}
+        self.assertGreater(colors['9:05 AM'] >> 16, (colors['9:05 AM'] >> 8) & 255)
+        self.assertLess(colors['8:00 AM'] >> 16, (colors['8:00 AM'] >> 8) & 255)

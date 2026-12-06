@@ -10,11 +10,11 @@ def instant(value):
         raise ValueError('Timezone required')
     return parsed.astimezone(timezone.utc)
 
-def net_work_seconds(row, time_in, time_out):
+def worked_intervals(row, time_in, time_out):
     start = datetime.combine(row.date.date(), time_in, tzinfo=LOCAL)
     end = datetime.combine(row.date.date(), time_out, tzinfo=LOCAL)
     previous = start
-    seconds = 0
+    intervals = []
     try:
         for period in row.break_periods or []:
             if not period.get('ended_at'):
@@ -22,13 +22,41 @@ def net_work_seconds(row, time_in, time_out):
             began, ended = instant(period['started_at']), instant(period['ended_at'])
             if not start <= began <= ended <= end or began < previous:
                 raise ValueError('Break outside attendance or overlapping')
-            seconds += int((ended - began).total_seconds())
+            intervals.append((previous, began))
             previous = ended
     except (KeyError, TypeError, ValueError):
         raise HTTPException(422, 'Attendance times must include all recorded breaks in order')
-    if end <= start or seconds > (end - start).total_seconds():
+    if end <= start:
         raise HTTPException(422, 'Invalid attendance duration')
-    return (end - start).total_seconds() - seconds
+    intervals.append((previous, end))
+    return intervals
+
+
+def net_work_seconds(row, time_in, time_out):
+    return sum((end - start).total_seconds() for start, end in worked_intervals(row, time_in, time_out))
+
+
+def attendance_hours(row, time_in, time_out):
+    """Store regular hours for credit and retain the unpaid-break-adjusted overtime separately."""
+    intervals = worked_intervals(row, time_in, time_out)
+    boundary = row.scheduled_end_at
+    if boundary is None:
+        row.overtime = None
+        return round(sum((end - start).total_seconds() for start, end in intervals) / 3600, 2)
+    cutoff = datetime.combine(row.date.date(), boundary, tzinfo=LOCAL)
+    regular_intervals = [(start, min(end, cutoff)) for start, end in intervals if min(end, cutoff) > start]
+    regular = sum((end - start).total_seconds() for start, end in regular_intervals)
+    extra = [(max(start, cutoff), end) for start, end in intervals if end > max(start, cutoff)]
+    seconds = sum((end - start).total_seconds() for start, end in extra)
+    row.overtime = {
+        'seconds': int(seconds),
+        'regular_end': regular_intervals[-1][1].astimezone(LOCAL).time().isoformat() if regular_intervals else None,
+        'start': extra[0][0].astimezone(LOCAL).time().isoformat(),
+        'end': extra[-1][1].astimezone(LOCAL).time().isoformat(),
+        'company_decision': None,
+        'coordinator_decision': None,
+    } if seconds else None
+    return round(regular / 3600, 2)
 
 
 def net_hours(row, time_in, time_out):
@@ -39,7 +67,8 @@ def approved_demo_seconds(records):
     seconds = 0
     for record in records:
         try:
-            seconds += net_work_seconds(record, record.time_in, record.time_out)
+            worked = net_work_seconds(record, record.time_in, record.time_out)
+            seconds += max(0, worked - (getattr(record, 'overtime', None) or {}).get('seconds', 0))
         except HTTPException:
             # Legacy or inconsistent clock times cannot count toward a minute-based target.
             continue

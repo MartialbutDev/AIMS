@@ -1,5 +1,5 @@
 from app.services import attendance_review as attendance
-from app.services.attendance_breaks import net_hours
+from app.services.attendance_breaks import attendance_hours, net_hours
 """Audited corrections of existing attendance entries."""
 import uuid
 from datetime import datetime, time, timezone
@@ -126,13 +126,18 @@ def decide(correction_id:str, body:Decision, db=Depends(get_db), user=Depends(ge
         attendance.history(dtr,user,'time_correction_approved',body.reason)
         dtr.time_in=time.fromisoformat(row.proposed["time_in"])
         dtr.time_out=time.fromisoformat(row.proposed["time_out"])
-        dtr.total_hours=net_hours(dtr,dtr.time_in,dtr.time_out)
-        dtr.status=DTRStatus.APPROVED
-        dtr.approved_date=datetime.now(timezone.utc).replace(tzinfo=None)
+        dtr.total_hours = attendance_hours(dtr, dtr.time_in, dtr.time_out)
+        if dtr.overtime:
+            # The correction confirms the timestamps, not the resulting overtime.
+            dtr.company_status = 'awaiting'
+            dtr.company_reviewed_by = dtr.company_reviewed_at = dtr.company_review_revision = None
+            dtr.coordinator_reviewed_by = dtr.coordinator_review_revision = dtr.approved_date = None
+            dtr.status = DTRStatus.SUBMITTED
+        else:
+            dtr.status = DTRStatus.APPROVED
+            dtr.approved_date = datetime.now(timezone.utc).replace(tzinfo=None)
     row.status=("coordinator_review" if role=="hte_supervisor" else "approved") if body.approve else "declined"
     row.history=row.history+[{"actor":user.id,"action":row.status,"reason":body.reason,"at":datetime.now(timezone.utc).isoformat()}]
     enqueue(db,recipients(db,row),"dtr","DTR correction "+row.status.replace("_"," "),body.reason,data={"source":"dtr_correction","correction_id":row.id,"dtr_id":dtr.id,"student_id":row.student_id},exclude_actor=False)
     db.commit()
     return payload(row)
-
-

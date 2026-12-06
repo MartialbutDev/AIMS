@@ -814,6 +814,11 @@ class RecordReviewInput(BaseModel):
     status: Literal["approved", "rejected"]
 
 
+class DtrReviewInput(RecordReviewInput):
+    overtime_decision: Literal["approved", "declined"] | None = None
+    attendance_revision: int | None = None
+
+
 def _visible_student_ids(db: Session, actor: User) -> list[str]:
     if actor.role == UserRole.ADMIN:
         rows = db.query(User.id).filter(User.role == UserRole.STUDENT).all()
@@ -986,7 +991,7 @@ async def review_application(
 @router.put("/review-queue/dtrs/{dtr_id}")
 async def review_dtr(
     dtr_id: str,
-    review: RecordReviewInput,
+    review: DtrReviewInput,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("coordinator")),
 ):
@@ -1021,7 +1026,7 @@ async def review_dtr(
         )
 
     from app.services.attendance_review import final_review
-    final_review(db,current_user,entry,review.status)
+    final_review(db, current_user, entry, review.status, review.overtime_decision, review.attendance_revision)
     entry.updated_at = func.now()
 
     db.commit()

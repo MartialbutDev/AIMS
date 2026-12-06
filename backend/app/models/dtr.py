@@ -71,6 +71,8 @@ class DTR(Base):
     time_out = Column(Time, nullable=True)
 
     total_hours = Column(Float, nullable=True)
+    scheduled_end_at = Column(Time, nullable=True)
+    overtime = Column(JSON, nullable=True)
     break_periods = Column(JSON, nullable=False, default=list, server_default="[]")
     break_seconds = Column(Integer, nullable=False, default=0, server_default="0")
 

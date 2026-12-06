@@ -60,6 +60,8 @@ class Attendance(BaseModel):
     break_periods: list[dict] = Field(default_factory=list)
     break_seconds: int = 0
     on_break: bool = False
+    overtime: dict | None = None
+    scheduled_end_at: time | None = None
     status: str
     tasks_completed: str | None
     company_status: str = 'awaiting'
@@ -530,6 +532,7 @@ class AttendanceDecision(BaseModel):
     reason: str = Field(default='',max_length=1000)
     revision: int = Field(ge=1)
     expected_status: Literal['awaiting','disputed']
+    overtime_decision: Literal['approved','declined'] | None = None
 
 class WeeklyItem(BaseModel):
     id: str
@@ -547,7 +550,7 @@ def review_attendance(deployment_id: str,dtr_id: str,body: AttendanceDecision,db
     if not row:raise HTTPException(404,'Attendance not found')
     dep=company_access(db,current_user,row,True)
     if dep.id!=deployment_id:raise HTTPException(404,'Attendance not found')
-    confirm_company(db,current_user,row,body.decision,body.reason,body.revision,body.expected_status)
+    confirm_company(db,current_user,row,body.decision,body.reason,body.revision,body.expected_status,body.overtime_decision)
     db.commit()
     return {'id':row.id,'status':row.status.value,**payload(row)}
 
@@ -563,6 +566,8 @@ def confirm_week(deployment_id: str,body: WeeklyAttendanceDecision,db=Depends(ge
         versions={item.id:item.revision for item in body.items}
         for row in rows:
             dep=company_access(db,current_user,row,True)
+            if row.overtime:
+                raise HTTPException(409, 'Review attendance with overtime individually')
             if row.company_status=='disputed':raise HTTPException(409,'Resolve disputed attendance individually')
             if dep.id!=deployment_id or not body.week_start<=row.date.date()<body.week_start+timedelta(days=7):raise HTTPException(409,'Every selected entry must belong to this intern and review week')
         for row in rows:confirm_company(db,current_user,row,'confirmed',body.reason,versions[row.id])
