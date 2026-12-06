@@ -117,7 +117,7 @@ def archived_journal(id:str,journal_id:str,db:Session=Depends(get_db),actor:User
 
 @router.get('/{id}/documents/{document_id}/file')
 def archived_document(id:str,document_id:str,db:Session=Depends(get_db),actor:User=Depends(get_current_user)):
-    if actor.role not in (UserRole.STUDENT,UserRole.COORDINATOR,UserRole.ADMIN): raise HTTPException(403,'Private school documents are unavailable to this role')
+    if actor.role not in (UserRole.STUDENT,UserRole.COORDINATOR): raise HTTPException(403,'Private school documents are unavailable to this role')
     obj=service.deployment(db,actor,id);case=service.case_for(db,obj)
     records=(case.checklist_snapshot or {}).get('records',{}).get('documents',[]) if case and case.status=='completed' else []
     if document_id not in {r['id'] for r in records}: raise HTTPException(404,'Archived document not found')

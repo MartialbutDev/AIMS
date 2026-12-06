@@ -11,7 +11,8 @@ export function notificationDestination(data: Record<string, unknown> | null | u
   if (data?.source === 'completion' && root === 'company' && data.action === 'acknowledged' && typeof data.deployment_id === 'string') {
     return '/company/interns?' + new URLSearchParams({ deployment: data.deployment_id })
   }
-  if (data?.source === 'completion' && ['student','coordinator','company','dean','admin','career-center'].includes(root)) {
+  if (data?.source === 'completion' && root === 'admin') return null
+  if (data?.source === 'completion' && ['student','coordinator','company','dean','career-center'].includes(root)) {
     return `/${root}/completion` + (typeof data.deployment_id === 'string' ? '?' + new URLSearchParams({ deployment: data.deployment_id }) : '')
   }
   if (data?.source === 'overdue_document_summary' && root === 'coordinator') {

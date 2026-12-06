@@ -27,7 +27,6 @@ const ALLOWED_SECTIONS: Record<UserRole, string[]> = {
   student: ['dashboard', 'onboarding', 'companies', 'applications', 'direct-placements', 'documents', 'forms', 'pre-deployment', 'attendance', 'journals', 'reports', 'completion', 'profile', 'settings', 'help-center'],
   admin: [
     'dashboard',
-    'completion',
     'users',
     'activity-history',
     'coordinators',

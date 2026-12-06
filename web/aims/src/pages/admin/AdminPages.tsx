@@ -32,7 +32,6 @@ import { HelpCenterPage } from '../shared/UtilityPages'
 
 import { AdminDashboardPage } from './AdminDashboardPage'
 import { UsersPage } from './UsersPage'
-import { CompletionPage } from '../shared/CompletionPage'
 import { CoordinatorManagement } from './CoordinatorManagement'
 import { NotificationsPage } from './NotificationsPage'
 import { SettingsPage } from './SettingsPage'
@@ -245,10 +244,6 @@ export function AdminPages({
   let content
 
   switch (section) {
-    case 'completion':
-      content = <CompletionPage role="admin" />
-      break
-
     // ========================================
     // DASHBOARD
     // ========================================

@@ -43,7 +43,6 @@ const NAV_BY_ROLE = {
     { label: 'Users', slug: 'users', icon: 'users' },
     { label: 'Activity history', slug: 'activity-history', icon: 'clock' },
     { label: 'Coordinator designations', slug: 'coordinators', icon: 'badge' },
-    { label: 'Completion & archive', slug: 'completion', icon: 'archive' },
     { label: 'Announcements', slug: 'announcements', icon: 'bell' },
   ],
 

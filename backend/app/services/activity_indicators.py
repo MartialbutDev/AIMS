@@ -87,7 +87,10 @@ def summary(db, actor):
         journals = [r for r in journals if company_record(r, 'submitted_date') and value(r.status) != 'draft']
     register('attendance', attendance); register('journals', journals)
     register('deployment', deployments)
-    register('completion', [r for r in db.query(InternshipCompletionCase).filter(InternshipCompletionCase.deployment_id.in_([d.id for d in deployments]))] if available(InternshipCompletionCase) else [], owner='deployment_id')
+    completion_cases = db.query(InternshipCompletionCase).filter(
+        InternshipCompletionCase.deployment_id.in_([deployment.id for deployment in deployments])
+    ) if role != 'admin' and available(InternshipCompletionCase) else []
+    register('completion', completion_cases, owner='deployment_id')
     # Completion rows identify a deployment; expose only the already authorized student's ID.
     dep_students = {d.id: d.student_id for d in deployments}
     absence_rows = db.query(AttendanceAbsenceRequest).filter(
@@ -123,7 +126,7 @@ def summary(db, actor):
         'attendance': 'Awaiting school review' if role == 'student' else 'Pending review',
         'journals': 'Awaiting school review' if role == 'student' else 'Pending review',
         'onboarding': 'Awaiting review' if role == 'student' else 'Pending review',
-        'completion': 'Needs your attention' if role == 'student' else 'Awaiting final review' if role in {'dean','admin','career_center'} else 'Pending confirmation' if role == 'hte_supervisor' else 'Pending review',
+        'completion': 'Needs your attention' if role == 'student' else 'Awaiting final review' if role in {'dean','career_center'} else 'Pending confirmation' if role == 'hte_supervisor' else 'Pending review',
         'placements': 'Awaiting placement review' if role == 'dean' else 'Pending partnership review' if role == 'career_center' else 'Needs your attention',
         'corrections': 'Awaiting review' if role == 'student' else 'Pending review',
         'signing': 'Awaiting your signature',

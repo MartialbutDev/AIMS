@@ -11,6 +11,7 @@ from app.models.document import Document
 from app.models.document_review import DocumentReview
 from app.models.notification import Notification
 from app.models.user import UserRole
+from app.utils.document_keywords import validate_application_letter
 
 class DocumentTypeSuggestionTests(unittest.TestCase):
     def setUp(self):
@@ -25,6 +26,22 @@ class DocumentTypeSuggestionTests(unittest.TestCase):
         result = self.preview('March 3', body='Dear HR Manager,\nI am writing to apply for an internship at your company.').json()
         self.assertEqual(result['suggested_type'], 'application_letter')
         self.assertNotIn('method', result)
+
+    def test_formal_student_intern_request_outweighs_resume_keywords(self):
+        body = (
+            'Dear Hiring Manager,\nI am writing to formally apply as a Student Intern in your technical team.\n'
+            'My education, experience, technical skills and academic projects prepared me for this internship.\n'
+            'I attached my resume for your review.\nSincerely,\nAlex Rivera'
+        )
+        self.assertEqual(self.preview('March 3', body=body).json()['suggested_type'], 'application_letter')
+        self.assertTrue(validate_application_letter(body)['is_valid'])
+
+    def test_apply_for_a_non_internship_job_does_not_suggest_application_letter(self):
+        body = (
+            'Dear Hiring Manager,\nI am writing to formally apply for a permanent developer position.\n'
+            'My internship ended last month.\nSincerely,\nAlex Rivera'
+        )
+        self.assertIsNone(self.preview('March 3', body=body).json()['suggested_type'])
 
     def test_clear_titles_suggest_supported_types(self):
         for title,kind in [('CURRICULUM VITAE','resume'),('APPLICATION LETTER','application_letter'),('LETTER OF INTENT','application_letter'),('WAIVER','waiver'),('MEDICAL CERTIFICATE','medical_certificate'),('INTERNSHIP PLAN','internship_plan'),('ENDORSEMENT LETTER','endorsement_letter'),('ACCEPTANCE LETTER','acceptance_letter'),('CERTIFICATE OF COMPLETION','certificate_of_completion')]:

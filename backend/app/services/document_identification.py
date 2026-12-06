@@ -139,7 +139,8 @@ def identify_from_body(identification: dict, text: str) -> dict:
         return identification
     evidence = official_evidence(text)
     candidates = body_candidates(text) | evidence.keys()
-    if expected in {'document', 'resume'} and 'resume' not in candidates:
+    # Qualifications in application letters can contain the same keywords as résumés.
+    if expected in {'document', 'resume'} and not candidates & {'resume', 'application_letter'}:
         resume = validate_resume(text)
         if resume['is_valid'] and len(set(resume['core_hits']) & {'experience', 'projects', 'skills'}) >= 2:
             candidates.add('resume')

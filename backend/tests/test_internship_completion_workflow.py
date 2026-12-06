@@ -274,6 +274,21 @@ class CompletionTests(unittest.TestCase):
         self.as_user('s2',UserRole.STUDENT)
         self.assertEqual(self.client.get(path).status_code,404)
 
+    def test_admin_cannot_view_completion_records_or_downloads(self):
+        (Path(self.tmp.name) / 'fixture.pdf').write_bytes(self.pdf)
+        self.completed()
+        self.as_user('admin', UserRole.ADMIN)
+        for path in (
+            '/completion',
+            '/completion/career-directory',
+            self.base,
+            self.base + '/certificate',
+            self.base + '/journals/journal/file',
+            self.base + '/documents/' + DocumentType.WAIVER.value + '/file',
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 403)
+
     def test_tampered_company_certificate_blocks_acknowledgment(self):
         self.request();self.company()
         service.certificate_path(self.db.query(Case).one().company_confirmation).write_bytes(b'changed')
@@ -289,7 +304,7 @@ class CompletionTests(unittest.TestCase):
             data=json.loads(n.data or '{}')
             if data.get('source')=='completion':
                 self.assertNotIn('1.25',n.message);self.assertNotIn('Private academic',n.message)
-                self.assertNotIn(n.user_id,{'s2','c2','hte2','dean2'})
+                self.assertNotIn(n.user_id,{'s2','c2','hte2','dean2','admin'})
                 self.assertTrue(data.get('route','').endswith('/completion') or data.get('web_path','').endswith('/completion'))
         released=[n for n in self.db.query(Notification) if json.loads(n.data or '{}').get('action')=='grade_released']
         self.assertEqual(released,[])

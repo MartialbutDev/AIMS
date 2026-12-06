@@ -4,7 +4,7 @@ import re
 
 _APPLICATION_INTENT = (
     r"(?:am (?:applying|seeking|interested in applying|submitting my application)|"
-    r"(?:am writing|write) to (?:apply|express my (?:interest|intent|intention)|submit my application)|"
+    r"(?:am writing|write) to (?:(?:formally )?apply|express my (?:interest|intent|intention)|submit my application)|"
     r"would like to (?:apply|express my (?:interest|intent|intention))|"
     r"(?:wish|intend|hope) to apply|seek|hereby submit my application)"
 )
@@ -19,7 +19,8 @@ def has_application_intent(text: str) -> bool:
     prose = ' '.join(application_text.split())
     return bool(re.search(
         rf"\bI {_APPLICATION_INTENT}\b[^.!?]{{0,110}}\b"
-        r"(?:internships?|O\.?J\.?T\b|practicum|on[- ]the[- ]job training|(?:student )?intern (?:position|role))\b",
+        r"(?:internships?|O\.?J\.?T\b|practicum|on[- ]the[- ]job training|"
+        r"(?:student )?intern (?:position|role)|as (?:an? )?(?:student )?intern)\b",
         prose, re.I,
     ))
 

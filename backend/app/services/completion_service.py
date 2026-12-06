@@ -53,7 +53,7 @@ def scoped(db, actor):
     if actor.role == UserRole.HTE_SUPERVISOR:
         companies = db.query(CompanyAccess.company_id).filter(CompanyAccess.supervisor_id == actor.id, CompanyAccess.is_active.is_(True))
         return query.filter(Deployment.company_id.in_(companies))
-    if actor.role in (UserRole.ADMIN, UserRole.CAREER_CENTER): return query
+    if actor.role == UserRole.CAREER_CENTER: return query
     if actor.role == UserRole.COORDINATOR:
         keys = coordinator_assignment_keys(db, actor)
         return query.filter(tuple_(Deployment.student_id, Deployment.academic_year, Deployment.semester).in_(keys))
@@ -237,7 +237,7 @@ def event(db, obj, case, actor, action, reason='', details=None):
     if action in {'requested','company_confirmed','returned','completed','reopened'}: recipients |= supervisors
     if action == 'acknowledged': recipients = supervisors
     if action == 'student_certificate_submitted': recipients = supervisors | coordinators
-    if action in {'completed','reopened'}: recipients |= scope.deans[obj.student_id] | scope.roles['career_center'] | scope.roles['admin']
+    if action in {'completed','reopened'}: recipients |= scope.deans[obj.student_id] | scope.roles['career_center']
     recipients.discard(actor.id)
     # Private remarks stay out of notifications.
     title, message = {
@@ -371,7 +371,7 @@ def serialize(db,obj,actor,detail=False):
     if detail:
         result['student_certificate_submitted'] = bool(student_certificate(db, case))
         result['checklist']=case.checklist_snapshot if case and case.status=='completed' else checklist(db,obj,case)
-        if result['checklist'] and actor.role not in (UserRole.STUDENT,UserRole.COORDINATOR,UserRole.ADMIN):
+        if result['checklist'] and actor.role not in (UserRole.STUDENT,UserRole.COORDINATOR):
             result['checklist']=json.loads(json.dumps(result['checklist']))
             result['checklist'].get('records',{}).pop('documents',None)
         confirmation=dict(case.company_confirmation or {}) if case else {}
