@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import type { IntakeOption } from '../services/companyIntakeService'
+import { Icon } from './Icons'
 
 const searchKey = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
 const terms = (option: IntakeOption) => [option.label, ...(option.aliases ?? [])].map(searchKey)
@@ -86,7 +87,7 @@ export function IntakeOptionPicker({ label, item, options, values, query, onQuer
         <span>{value}</span>
         <button type="button" disabled={disabled} aria-label={'Remove ' + value}
           onClick={() => onChange(values.filter((_, position) => position !== index))}>
-          <span aria-hidden="true">\u00d7</span>
+          <Icon name="close" size={16} />
         </button>
       </li>)}
     </ul>}
