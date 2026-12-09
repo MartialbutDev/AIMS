@@ -40,6 +40,14 @@ export async function downloadIntakeEvidence(id: string, eventId: string, filena
   link.href = url; link.download = filename; link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
+export interface IntakeOption {
+  label: string
+  aliases?: readonly string[]
+}
+
+export const loadSkillOptions = (signal?: AbortSignal) =>
+  apiRequest<IntakeOption[]>('/api/v1/companies/internship-skill-options', { signal })
+
 export const loadMyIntakes = () => apiRequest<CompanyIntake[]>('/api/v1/companies/my-intakes')
 
 export function saveCompanySkills(companyId: string, skillsWanted: string[]) {

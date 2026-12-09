@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { intakeLabel, loadMyIntakes, saveCompanyPositions, saveCompanySkills, saveIntakeCapacity, type CompanyIntake, type IntakeSummary } from '../services/companyIntakeService'
+import { intakeLabel, loadMyIntakes, loadSkillOptions, saveCompanyPositions, saveCompanySkills, saveIntakeCapacity, type CompanyIntake, type IntakeOption, type IntakeSummary } from '../services/companyIntakeService'
+import { IntakeOptionPicker } from './IntakeOptionPicker'
 import './company-intake.css'
 
 export function IntakeAvailability({ value }: { value?: IntakeSummary | null }) {
@@ -8,26 +9,40 @@ export function IntakeAvailability({ value }: { value?: IntakeSummary | null }) 
 
 type CompanyListField = 'skills_wanted' | 'internship_positions'
 
-function CompanyListForm({ record, field, onSaved }: {
+const positionOptions: IntakeOption[] = [
+  'Web Development Intern', 'IT Support Intern', 'Data Analyst Intern',
+  'Software Development Intern', 'UI/UX Design Intern', 'Network Support Intern',
+  'Quality Assurance Intern', 'Cybersecurity Intern', 'Database Intern',
+  'Graphic Design Intern', 'Digital Marketing Intern', 'Content Writing Intern',
+  'Technical Documentation Intern', 'Administrative Intern',
+].map(label => ({ label }))
+
+function CompanyListForm({ record, field, options, onSaved }: {
   record: CompanyIntake
   field: CompanyListField
+  options: readonly IntakeOption[]
   onSaved: (values: string[]) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [draft, setDraft] = useState<string[] | null>(null)
+  const [query, setQuery] = useState('')
+  const values = draft ?? record[field] ?? []
   const editingPositions = field === 'internship_positions'
   const label = editingPositions ? 'Internship positions' : 'Skills wanted'
   const item = editingPositions ? 'position' : 'skill'
   const maxItems = editingPositions ? 20 : 12
   const maxLength = editingPositions ? 120 : 60
-  const recordedValues = (record[field] ?? []).join('\n')
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const values = String(new FormData(event.currentTarget).get('values') ?? '')
-      .split(/\r?\n/).map(value => value.trim()).filter(Boolean)
     setSaved(false)
+    if (query.trim()) {
+      setError('Select a suggestion or add your typed ' + item + ' before saving.')
+      return
+    }
     if (values.length > maxItems || values.some(value => value.length > maxLength || (editingPositions && value.length < 2))) {
       setError(`Enter up to ${maxItems} ${item}s with ${editingPositions ? '2 to ' : 'up to '}${maxLength} characters each.`)
       return
@@ -39,6 +54,7 @@ function CompanyListForm({ record, field, onSaved }: {
         ? (await saveCompanyPositions(record.company_id, values)).internship_positions
         : (await saveCompanySkills(record.company_id, values)).skills_wanted
       onSaved(updated)
+      setDraft(null)
       setSaved(true)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : `Could not save ${item}s.`)
@@ -47,20 +63,19 @@ function CompanyListForm({ record, field, onSaved }: {
     }
   }
   return <form className="intake-skills" onSubmit={event => void save(event)} aria-busy={busy}>
-    <label>{label}
-      <textarea key={recordedValues} name="values" rows={4} defaultValue={recordedValues}
-        placeholder={editingPositions ? 'Software Developer Intern\nIT Support Intern' : 'Technical writing\nMicrosoft Excel'} disabled={busy}
-        onChange={() => { setSaved(false); setError('') }} />
-    </label>
-    <p className="intake-hint">Enter one {item} per line. {editingPositions ? 'Students choose from this list when applying.' : 'Leave blank to clear the list.'}</p>
+    <IntakeOptionPicker label={label} item={item} options={options} values={values} query={query}
+      maxItems={maxItems} minLength={editingPositions ? 2 : 1} maxLength={maxLength} disabled={busy}
+      onQueryChange={text => { setQuery(text); setSaved(false); setError('') }}
+      onChange={items => { setDraft(items); setSaved(false); setError('') }} />
     <button className="outline-button" type="submit" disabled={busy}>{busy ? 'Saving…' : `Save ${item}s`}</button>
     {error && <p role="alert" className="intake-error">{error}</p>}
     {saved && <p role="status" className="intake-success">{editingPositions ? 'Positions updated.' : 'Skills updated.'}</p>}
   </form>
 }
 
-function CompanyIntakeCard({ record, onSaved, onSkillsSaved, onPositionsSaved }: {
+function CompanyIntakeCard({ record, skillOptions, onSaved, onSkillsSaved, onPositionsSaved }: {
   record: CompanyIntake
+  skillOptions: readonly IntakeOption[]
   onSaved: (value: CompanyIntake) => void
   onSkillsSaved: (skills: string[]) => void
   onPositionsSaved: (positions: string[]) => void
@@ -97,13 +112,21 @@ function CompanyIntakeCard({ record, onSaved, onSkillsSaved, onPositionsSaved }:
       {error && <p role="alert" className="intake-error">{error}</p>}
       {message && <p role="status" className="intake-success">{message}</p>}
     </form>
-    <CompanyListForm record={record} field="internship_positions" onSaved={onPositionsSaved} />
-    <CompanyListForm record={record} field="skills_wanted" onSaved={onSkillsSaved} />
+    <CompanyListForm record={record} field="internship_positions" options={positionOptions} onSaved={onPositionsSaved} />
+    <CompanyListForm record={record} field="skills_wanted" options={skillOptions} onSaved={onSkillsSaved} />
   </article>
 }
 
 export function CompanyIntakeOverview({ revision, onLoaded }: { revision: number; onLoaded?: (values: CompanyIntake[]) => void }) {
   const [result, setResult] = useState<{ revision: number; records: CompanyIntake[]; error: string } | null>(null)
+  const [skillOptions, setSkillOptions] = useState<IntakeOption[]>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadSkillOptions(controller.signal).then(options => {
+      if (!controller.signal.aborted) setSkillOptions(options)
+    }).catch(() => { /* Custom entries remain available if the vocabulary could not load. */ })
+    return () => controller.abort()
+  }, [])
   const loading = result?.revision !== revision
   const records = !loading ? result!.records : []
   const error = !loading ? result!.error : ''
@@ -126,7 +149,7 @@ export function CompanyIntakeOverview({ revision, onLoaded }: { revision: number
   return <section className="intake-panel"><h2>Intern slots</h2>
     {error && <p role="alert" className="intake-error">{error}</p>}
     {loading ? <p role="status">Loading capacity…</p> : <div className="intake-overview">
-      {records.map(record => <CompanyIntakeCard key={record.company_id} record={record} onSaved={update}
+      {records.map(record => <CompanyIntakeCard key={record.company_id} record={record} skillOptions={skillOptions} onSaved={update}
         onSkillsSaved={skills => updateList(record.company_id, 'skills_wanted', skills)}
         onPositionsSaved={positions => updateList(record.company_id, 'internship_positions', positions)} />)}
     </div>}

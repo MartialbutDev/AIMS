@@ -55,6 +55,18 @@ class CompanyIntakeTests(unittest.TestCase):
         self.db.commit()
         return dict(company_id='partner', position='Internship', resume_id='intake-resume', application_letter_id='intake-letter')
 
+    def test_skill_options_include_search_aliases_for_supervisors(self):
+        path = '/companies/internship-skill-options'
+        self.actor('s1')
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.actor('hte')
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.text)
+        vocabulary = {option['label']: option['aliases'] for option in response.json()}
+        self.assertIn('JS', vocabulary['JavaScript'])
+        self.assertIn('ms excel', vocabulary['Microsoft Excel'])
+        self.assertIn('Git', vocabulary)
+
     def test_save_and_reopen_persist_term_confirmation_and_audit(self):
         response=self.save(); self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()['capacity'],3); self.assertEqual(response.json()['version'],2)

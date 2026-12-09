@@ -18,6 +18,7 @@ from app.models.user import UserRole
 from app.schemas.company import CompanyPositionsInput, CompanySkillsInput
 from app.schemas.company_intake import CompanyCapacityInput, CompanyIntakeInput
 from app.services import company_intake as service
+from app.services.internship_matching import SKILL_ALIASES
 
 router = APIRouter(prefix='/companies', tags=['Company internship intake'])
 MAX_FILE = 5 * 1024 * 1024
@@ -31,6 +32,13 @@ def folder(create=False):
     except OSError:
         raise HTTPException(503, 'Supporting document storage is unavailable. Try again later.') from None
     return root
+
+
+@router.get('/internship-skill-options')
+def skill_options(user=Depends(get_current_user)):
+    if user.role != UserRole.HTE_SUPERVISOR:
+        raise HTTPException(403, 'Company supervisor access required.')
+    return [{'label': label, 'aliases': aliases} for label, aliases in SKILL_ALIASES.items()]
 
 
 @router.get('/my-intakes')
