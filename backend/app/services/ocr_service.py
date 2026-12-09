@@ -249,7 +249,28 @@ class OCRService:
                     if box.y0 < references and re.search(contact_pattern, value)]
         minimum_heading_size = median(body_sizes) * 1.25
         prominent = []
-        for value, size, box in lines:
+        header_lines = sorted(
+            ((value, size, box) for value, size, box in lines if box.y0 < min(height / 3, references)),
+            key=lambda line: (line[2].y0, line[2].x0),
+        )
+        consumed = set()
+        for index, (value, size, box) in enumerate(header_lines):
+            if index in consumed:
+                continue
+            if "," in value and index + 1 < len(header_lines) and re.fullmatch(name_pattern, value):
+                following, next_size, next_box = header_lines[index + 1]
+                combined = f"{value} {following}"
+                if (
+                    abs(box.x0 - next_box.x0) <= size * 0.2
+                    and abs(size - next_size) <= size * 0.08
+                    and 0.65 * size <= next_box.y0 - box.y0 <= 1.35 * size
+                    and following.isupper()
+                    and "," not in following
+                    and re.fullmatch(name_pattern, combined)
+                    and len(re.findall(r"[A-Za-z]+", combined)) <= 6
+                ):
+                    value = combined
+                    consumed.add(index + 1)
             if (
                 box.y0 >= min(height / 3, references)
                 or size < minimum_heading_size

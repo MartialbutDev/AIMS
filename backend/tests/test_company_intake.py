@@ -101,6 +101,104 @@ class CompanyIntakeTests(unittest.TestCase):
         for query in ['?academic_year=2026-2027','?academic_year=bad&semester=1']:
             self.assertEqual(self.client.get(self.path+query).status_code,422)
 
+    def supervisor_capacity(self, capacity, version, **term):
+        return self.client.put(self.path + '/capacity', json={
+            'academic_year': '2026-2027', 'semester': '1', 'capacity': capacity,
+            'expected_version': version, **term,
+        })
+
+    def test_students_can_apply_only_for_a_company_published_position(self):
+        path = '/companies/partner/positions'
+        self.actor('hte2')
+        self.assertEqual(self.client.put(path, json={'internship_positions': ['Network Intern']}).status_code, 403)
+        self.actor('hte')
+        self.assertEqual(self.client.put(path, json={'internship_positions': []}).status_code, 200)
+        self.actor('s1')
+        body = self.application_body()
+        response = self.client.post('/applications/', json=body)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertIn('has not published', response.json()['detail'])
+        self.actor('hte')
+        offered = self.client.put(path, json={'internship_positions': [' Network Intern ', 'QA Intern', 'network intern']})
+        self.assertEqual(offered.status_code, 200, offered.text)
+        self.assertEqual(offered.json()['internship_positions'], ['Network Intern', 'QA Intern'])
+        self.actor('s1')
+        self.assertEqual(self.client.get('/companies/partner').json()['internship_positions'], ['Network Intern', 'QA Intern'])
+        self.assertEqual(self.client.post('/applications/', json=body).status_code, 409)
+        applied = self.client.post('/applications/', json={**body, 'position': 'Network Intern'})
+        self.assertEqual(applied.status_code, 201, applied.text)
+        self.actor('hte')
+        self.assertEqual(self.client.put(path, json={'internship_positions': ['QA Intern']}).status_code, 200)
+        self.db.expire_all()
+        self.assertEqual(self.db.get(Application, applied.json()['id']).position, 'Network Intern')
+
+    def test_linked_supervisor_can_publish_and_clear_company_skills(self):
+        path = '/companies/partner/skills'
+        payload = {'skills_wanted': [' Python ', 'SQL', 'python']}
+        for identifier in ['s1', 'c1', 'career', 'hte2']:
+            self.actor(identifier)
+            self.assertEqual(self.client.put(path, json=payload).status_code, 403)
+        self.actor('hte')
+        self.assertEqual(self.client.put(path, json={'skills_wanted': ['A' * 61]}).status_code, 422)
+        self.assertEqual(self.client.put(path, json={'skills_wanted': ['Bad\nline']}).status_code, 422)
+        self.assertEqual(self.client.put(path, json={**payload, 'capacity': 1}).status_code, 422)
+        response = self.client.put(path, json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['skills_wanted'], ['Python', 'SQL'])
+        self.assertEqual(self.client.get(self.path).json()['skills_wanted'], ['Python', 'SQL'])
+        self.assertEqual(self.policy().capacity, 50)
+        self.actor('s1')
+        student = self.client.get('/companies/partner')
+        self.assertEqual(student.status_code, 200, student.text)
+        self.assertEqual(student.json()['skills_wanted'], ['Python', 'SQL'])
+        items = self.client.get('/companies/?q=partner').json()
+        self.assertEqual(items[0]['skills_wanted'], ['Python', 'SQL'])
+        self.actor('hte')
+        self.assertEqual(self.client.put(path, json={'skills_wanted': []}).json()['skills_wanted'], [])
+
+    def test_supervisor_can_set_capacity_only_for_a_linked_company_and_current_term(self):
+        for identifier in ['s1', 'c1', 'dean1', 'career', 'admin', 'hte2']:
+            self.actor(identifier)
+            self.assertEqual(self.supervisor_capacity(2, 1).status_code, 403, identifier)
+        self.actor('hte')
+        self.assertEqual(self.supervisor_capacity(2, 1, academic_year='2027-2028').status_code, 409)
+        self.assertEqual(self.supervisor_capacity(2, 1, accepting=True).status_code, 422)
+        result = self.supervisor_capacity(2, 1)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()['capacity'], 2)
+        self.assertEqual(result.json()['history'][0]['actor'], 'hte Fixture')
+        self.assertEqual(self.supervisor_capacity(3, 1).status_code, 409)
+        self.assertEqual(self.policy().capacity, 2)
+
+    def test_full_company_disappears_from_student_and_guest_lists_and_reappears_with_room(self):
+        self.actor('hte')
+        self.assertEqual(self.supervisor_capacity(1, 1).status_code, 200)
+        self.endorsed('first', 's1')
+        self.assertEqual(self.client.put('/applications/first', json={'status': 'accepted'}).status_code, 200)
+        student_directory = '/companies/?q=partner&limit=1'
+        guest_directory = '/companies/public-directory?q=partner'
+        self.assertEqual(self.client.get(self.path).json()['remaining'], 0)
+        self.actor('s2')
+        self.assertEqual(self.client.get(student_directory).json(), [])
+        self.assertEqual(self.client.get(guest_directory).json()['items'], [])
+        self.assertEqual(self.client.get('/companies/partner').status_code, 200)
+        self.actor('career')
+        self.assertIn('partner', [row['id'] for row in self.client.get('/companies/manage').json()])
+        self.actor('hte')
+        self.assertEqual(self.supervisor_capacity(2, 2).status_code, 200)
+        self.actor('s2')
+        self.assertEqual([row['id'] for row in self.client.get(student_directory).json()], ['partner'])
+        self.assertEqual(self.client.get(guest_directory).json()['items'][0]['remaining_slots'], 1)
+
+    def test_supervisor_capacity_update_preserves_intake_pause_and_confirmation(self):
+        initial = self.save({'accepting': False})
+        self.assertEqual(initial.status_code, 200, initial.text)
+        self.actor('hte')
+        result = self.supervisor_capacity(8, 2)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertFalse(result.json()['accepting'])
+        self.assertEqual(result.json()['confirmation_reference'], self.base['confirmation_reference'])
+
     def test_stale_edit_is_rejected_without_overwriting(self):
         self.assertEqual(self.save().status_code,200)
         self.assertEqual(self.save({'capacity':9}).status_code,409)

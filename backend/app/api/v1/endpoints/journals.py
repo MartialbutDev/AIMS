@@ -38,10 +38,11 @@ from app.schemas.pagination import PaginatedResponse
 from app.services.notification_service import NotificationService
 from app.services.deployment_service import DeploymentService
 from app.core.assignment_access import get_current_academic_term
+from app.core.scanned_documents import PHOTO_ERRORS, PHOTO_EXTENSIONS, photo_to_pdf
 
 router = APIRouter()
 
-ALLOWED_JOURNAL_EXT = {".pdf"}
+ALLOWED_JOURNAL_EXT = {".pdf", *PHOTO_EXTENSIONS}
 MAX_JOURNAL_SIZE_BYTES = 15 * 1024 * 1024
 
 
@@ -80,8 +81,7 @@ def _save_journal_pdf(
         raise HTTPException(
             status_code=400,
             detail=(
-                "Only PDF files are allowed "
-                "for journals"
+                "Choose a PDF, JPG or PNG for your journal."
             ),
         )
 
@@ -92,9 +92,14 @@ def _save_journal_pdf(
     data = upload.file.read(MAX_JOURNAL_SIZE_BYTES + 1)
     if len(data) > MAX_JOURNAL_SIZE_BYTES:
         raise HTTPException(413, "File too large. Max 15 MB")
+    if ext in PHOTO_EXTENSIONS:
+        try:
+            data = photo_to_pdf(data)
+        except PHOTO_ERRORS as exc:
+            raise HTTPException(400, "Choose a readable JPG or PNG for your journal.") from exc
     _validate_journal_pdf(data)
 
-    relative = Path("journal_uploads") / f"{uuid.uuid4()}{ext}"
+    relative = Path("journal_uploads") / f"{uuid.uuid4()}.pdf"
     with staged_file(Path(settings.ASSET_DIR) / relative) as output:
         output.write(data)
     return relative.as_posix()

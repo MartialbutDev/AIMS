@@ -18,6 +18,7 @@ from app.core.assignment_access import ensure_coordinator_student_access
 from app.core.database import get_db
 from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
 from app.core.file_storage import staged_file, storage_root, stored_file
+from app.core.scanned_documents import PHOTO_ERRORS, photo_to_pdf
 from app.core.security import get_current_user
 from app.models.application import ApplicationStatus
 from app.models.user import User, UserRole
@@ -344,12 +345,12 @@ def read_signed_pdf(file, *, max_pages=6):
         raise HTTPException(413, UPLOAD_SIZE_MESSAGE)
     try:
         if not content.startswith(b"%PDF-"):
-            raise ValueError
+            return photo_to_pdf(content)
         with pymupdf.open(stream=content, filetype="pdf") as pdf:
             if pdf.needs_pass or not 1 <= pdf.page_count <= max_pages:
                 raise ValueError
-    except (ValueError, RuntimeError) as exc:
-        raise HTTPException(422, f"Upload a readable, unlocked PDF scan of up to {max_pages} pages.") from exc
+    except PHOTO_ERRORS as exc:
+        raise HTTPException(422, f"Upload a readable, unlocked PDF of up to {max_pages} pages, JPG or PNG.") from exc
     return content
 
 

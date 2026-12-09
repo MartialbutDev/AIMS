@@ -1,11 +1,13 @@
 """Recovery tests for interrupted file writes and responses lost after commit."""
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 from unittest import TestCase
 from unittest.mock import patch
 
 import pymupdf
+from PIL import Image
 
 from app.api.v1.endpoints import coordinator, coordinator_reminders, journals
 from app.core import file_storage
@@ -116,9 +118,22 @@ class SubmissionRecoveryTests(TestCase):
         self.assertEqual(self.db.query(Journal).count(), 5)
         self.assertEqual(len(list((self.root / "journal_uploads").glob("*.pdf"))), 5)
 
+    def test_journal_accepts_jpeg_and_png_scans_and_serves_pdf(self):
+        for extension, format_name in (("jpeg", "JPEG"), ("png", "PNG")):
+            with self.subTest(extension=extension):
+                with BytesIO() as buffer, Image.new("RGB", (500, 800), "white") as image:
+                    image.save(buffer, format_name)
+                    result = self.submit_journal(str(uuid4()), attachment=(f"journal.{extension}", buffer.getvalue()))
+                self.assertEqual(result.status_code, 201, result.text)
+                download = self.client.get("/journals/" + result.json()["id"] + "/file")
+                self.assertEqual(download.status_code, 200, download.text)
+                with pymupdf.open(stream=download.content, filetype="pdf") as pdf:
+                    self.assertEqual(len(pdf), 1)
+                    self.assertTrue(pdf[0].get_images())
+
     def test_journal_rejects_mislabeled_corrupt_and_locked_files(self):
         for label, attachment, detail in (
-            ("image extension", ("photo.png", b"image bytes"), "Only PDF"),
+            ("invalid image", ("photo.png", b"image bytes"), "Choose a readable JPG or PNG"),
             ("image renamed to PDF", ("journal.pdf", b"\x89PNG\r\n\x1a\n"), "Only valid PDF"),
             ("empty file", ("journal.pdf", b""), "Only valid PDF"),
             ("corrupt PDF", ("journal.pdf", b"%PDF-1.4\nBroken PDF"), "could not be opened"),

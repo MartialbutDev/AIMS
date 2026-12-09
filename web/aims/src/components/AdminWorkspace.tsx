@@ -436,7 +436,7 @@ function DeveloperInfoWorkspace() {
   const endpointRows = [
     ['API documentation', 'http://localhost:8000/api/docs'],
     ['Health check', 'GET /api/v1/health'],
-    ['Web sign-in', 'POST /api/v1/auth/login/web'],
+    ['Web sign-in', 'POST /api/v1/auth/login/browser'],
     ['Create managed user (admin)', 'POST /api/v1/users/managed'],
     ['Import user CSV (admin)', 'POST /api/v1/users/import-csv'],
     ['Users directory (admin)', 'GET /api/v1/users/'],

@@ -120,6 +120,28 @@ class OCRValidationTests(unittest.TestCase):
                 pdf.save(path)
             self.assertEqual(OCRService.resume_contact_heading(str(path)), "Elena Mae Reyes")
 
+    def test_wrapped_surname_first_resume_heading_matches_full_name(self):
+        from tempfile import TemporaryDirectory
+        import pymupdf
+        from app.services.ocr_service import OCRService
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "wrapped.pdf"
+            with pymupdf.open() as pdf:
+                page = pdf.new_page()
+                for y, text, size in ((60, "RIVERA, ALEX", 24), (83, "MIGUEL C.", 24),
+                                      (117, "TECHNICAL SUPPORT ENGINEER", 14)):
+                    page.insert_text((220, y), text, fontsize=size)
+                page.insert_text((50, 240), "+63 912 345 6789", fontsize=10)
+                page.insert_text((220, 350), "EDUCATION AND SKILLS", fontsize=10)
+                pdf.save(path)
+            heading = OCRService.resume_contact_heading(str(path))
+        self.assertEqual(heading, "RIVERA, ALEX MIGUEL C.")
+        info = self.match(heading, first="Alex Miguel", last="Rivera", middle="C.")
+        identity = Service._identity_decision(heading, info, check_resume_heading=True,
+                                             resume_layout_heading=heading, require_owner_context=True)
+        self.assertEqual(identity["identity_status"], "matched")
+
     def test_expertise_with_skill_entries_is_a_resume_skills_section(self):
         from app.utils.document_keywords import validate_resume
         text = (

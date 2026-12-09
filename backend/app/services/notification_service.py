@@ -45,10 +45,16 @@ class NotificationService:
         skip: int = 0,
         limit: int = 50,
         unread_only: bool = False,
+        category: NotificationType | None = None,
+        is_read: bool | None = None,
     ) -> list:
         query = db.query(Notification).filter(Notification.user_id == user_id)
-        if unread_only:
-            query = query.filter(Notification.is_read == False)
+        if category is not None:
+            query = query.filter(Notification.type == category)
+        if is_read is not None:
+            query = query.filter(Notification.is_read.is_(is_read))
+        elif unread_only:
+            query = query.filter(Notification.is_read.is_(False))
         return (
             query.order_by(Notification.created_at.desc(), Notification.id.desc())
             .offset(skip)

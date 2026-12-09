@@ -13,8 +13,27 @@ interface BackendNotification {
   created_at: string
 }
 
-export async function getNotifications(skip = 0, limit = 50, unreadOnly = false, signal?: AbortSignal): Promise<UserNotification[]> {
-  const notifications = await apiRequest<BackendNotification[]>(`/api/v1/notifications/?skip=${skip}&limit=${limit}&unread_only=${unreadOnly}`, { signal })
+export type NotificationFilters = {
+  status: 'all' | 'unread' | 'read'
+  category: 'all' | UserNotificationType
+}
+
+export const allNotifications: NotificationFilters = { status: 'all', category: 'all' }
+
+export const notificationCategoryLabels: Record<UserNotificationType, string> = {
+  application: 'Applications',
+  document: 'Documents',
+  dtr: 'Attendance / DTR',
+  journal: 'Weekly journals',
+  announcement: 'Announcements',
+  system: 'System updates',
+}
+
+export async function getNotifications(skip = 0, limit = 50, filters = allNotifications, signal?: AbortSignal): Promise<UserNotification[]> {
+  const params = new URLSearchParams({ skip: String(skip), limit: String(limit) })
+  if (filters.status !== 'all') params.set('read_status', filters.status)
+  if (filters.category !== 'all') params.set('category', filters.category)
+  const notifications = await apiRequest<BackendNotification[]>(`/api/v1/notifications/?${params}`, { signal })
   return notifications.map((notification) => ({
     id: notification.id,
     type: notification.type,

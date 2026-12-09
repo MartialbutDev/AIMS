@@ -1,7 +1,7 @@
 export const applicationSteps = ['Prepare documents', 'Submit application', 'Upload endorsement', 'Track review', 'Complete pre-deployment', 'Await deployment approval'] as const;
 export function applicationStep(stage: string) {
   const states: Record<string, { index: number; message: string; action: string; kind: string }> = {
-    prepare: { index: 0, message: 'Select your current approved résumé.', action: 'Continue', kind: 'prepare' },
+    prepare: { index: 0, message: 'Select your approved résumé and application letter.', action: 'Continue', kind: 'prepare' },
     submit: { index: 1, message: 'Check your company and attachments before submitting.', action: 'Submit application', kind: 'submit' },
     coordinator_letter: { index: 2, message: 'Your coordinator is preparing the Letter of Intent & Endorsement for this company.', action: 'Refresh status', kind: 'refresh' },
     upload_endorsement: { index: 2, message: 'Upload your school-issued endorsement letter before forwarding.', action: 'Upload endorsement', kind: 'endorsement' },

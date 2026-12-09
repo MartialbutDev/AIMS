@@ -7,6 +7,7 @@ import type { IntakeSummary } from './companyIntakeService'
 
 export interface CareerCompany {
   intake?: IntakeSummary
+  skills_wanted?: string[] | null
   id: string
   name: string
   description: string | null
@@ -24,6 +25,7 @@ export interface CareerCompany {
 
   is_active: boolean
   is_moa_signed: boolean
+  moa_signed_and_notarized?: boolean
 
   moa_reference: string | null
   moa_signed_at: string | null

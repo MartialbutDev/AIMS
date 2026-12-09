@@ -160,7 +160,7 @@ export default function JournalDetailScreen() {
     try {
       const DocumentPicker = await import("expo-document-picker");
       const result = await DocumentPicker.getDocumentAsync({
-        type: "application/pdf",
+        type: ["application/pdf", "image/jpeg", "image/png"],
         copyToCacheDirectory: true,
         multiple: false,
       });
@@ -168,8 +168,8 @@ export default function JournalDetailScreen() {
       const asset = result.assets?.[0];
       if (!asset) return;
 
-      if (!asset.name.toLowerCase().endsWith(".pdf")) {
-        setEditorError('Choose a PDF file.');
+      if (!/\.(pdf|jpe?g|png)$/i.test(asset.name)) {
+        setEditorError('Choose a PDF, JPG or PNG.');
         return;
       }
 
@@ -182,7 +182,7 @@ export default function JournalDetailScreen() {
       setJournal(saved);
       setResult(journalResult(saved.week, true));
     } catch (error) {
-      setEditorError(submissionErrorMessage(error, 'Could not replace the PDF. Please try again.'));
+      setEditorError(submissionErrorMessage(error, 'Could not replace the file. Please try again.'));
     } finally {
       saving.current = false;
       setSubmitting(false);
@@ -448,7 +448,7 @@ export default function JournalDetailScreen() {
           <Text style={{ color: colors.textPrimary }}>Summary</Text>
           <TextInput accessibilityLabel="Journal summary" value={summary} onChangeText={setSummary} maxLength={500} editable={!submitting} multiline
             style={[styles.editorInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.card }]} />
-          <ActionButton title="Replace PDF" onPress={() => void handleReplaceFile()} disabled={submitting} secondary />
+          <ActionButton title="Replace file" onPress={() => void handleReplaceFile()} disabled={submitting} secondary />
           <ActionButton title="Save draft" onPress={() => void saveDraft(false)} disabled={submitting || title.trim().length < 2} secondary />
           <ActionButton title="Submit for review" onPress={() => void saveDraft(true)} disabled={submitting || title.trim().length < 2} />
         </>}

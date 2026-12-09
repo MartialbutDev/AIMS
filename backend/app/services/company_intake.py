@@ -56,11 +56,43 @@ def authorize(db, actor, company_id, write=False):
     raise HTTPException(403, 'Company intake access denied.')
 
 
-def accepted_counts(db, identifiers, year, semester):
-    return dict(db.query(Application.company_id, func.count(func.distinct(Application.student_id))).filter(
-        Application.company_id.in_(identifiers), Application.academic_year == year,
+def linked_company_for_update(db, actor, company_id):
+    if actor.role != UserRole.HTE_SUPERVISOR:
+        raise HTTPException(403, 'Company supervisor access required.')
+    authorize(db, actor, company_id)
+    partner = company(db, company_id, lock=True)
+    authorize(db, actor, company_id)
+    return partner
+
+
+def accepted_slots(db, year, semester):
+    return db.query(
+        Application.company_id, func.count(func.distinct(Application.student_id)).label('accepted'),
+    ).filter(
+        Application.academic_year == year,
         Application.semester == semester, Application.status == ApplicationStatus.ACCEPTED,
-    ).group_by(Application.company_id).all()) if identifiers else {}
+    ).group_by(Application.company_id)
+
+
+def accepted_counts(db, identifiers, year, semester):
+    return dict(accepted_slots(db, year, semester).filter(
+        Application.company_id.in_(identifiers),
+    ).all()) if identifiers else {}
+
+
+def without_full_companies(db, query):
+    if not ready(db):
+        return query
+    year, semester = term(db)
+    filled = accepted_slots(db, year, semester).subquery()
+    return query.filter(~db.query(CompanyIntake.id).join(
+        filled, filled.c.company_id == CompanyIntake.company_id,
+    ).filter(
+        CompanyIntake.company_id == Company.id,
+        CompanyIntake.academic_year == year,
+        CompanyIntake.semester == semester,
+        filled.c.accepted >= CompanyIntake.capacity,
+    ).exists())
 
 
 def summaries(db, partners, year=None, semester=None):
@@ -104,7 +136,7 @@ def require_capacity(db, identifier, year, semester, *, new_application):
     require_placement_moa(db, identifier)
     row = policy(db, identifier, year, semester)
     if not row:
-        raise HTTPException(409, 'Company capacity is awaiting Career Center configuration for this term.')
+        raise HTTPException(409, 'Company capacity has not been configured for this term.')
     if new_application and not row.accepting:
         raise HTTPException(409, 'This company is not accepting new internship applications for this term.')
     count = accepted_counts(db, [identifier], year, semester).get(identifier, 0)
@@ -126,6 +158,8 @@ def detail(db, partner, year, semester):
     history = db.query(CompanyIntakeEvent).filter_by(intake_id=row.id).order_by(
         CompanyIntakeEvent.created_at.desc(), CompanyIntakeEvent.id.desc()).limit(20).all() if row else []
     return dict(company_id=partner.id, company_name=partner.name, **state,
+        skills_wanted=partner.skills_wanted or [],
+        internship_positions=partner.internship_positions or [],
         confirmation_date=row.confirmation_date if row else None,
         confirmation_reference=row.confirmation_reference if row else None,
         supporting_document=document_metadata(row.supporting_file) if row else None,

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from './Icons'
 import { apiRequest } from '../services/apiClient'
-import { getNotifications, markAllNotificationsRead } from '../services/notificationService'
+import { allNotifications, getNotifications, markAllNotificationsRead, notificationCategoryLabels } from '../services/notificationService'
+import { NotificationFilters } from './NotificationFilters'
 import { notificationDestination } from '../services/communicationService'
 import { notificationChanged } from '../hooks/useNotificationCount'
 import { collectArrivals, readWebAlerts, WEB_ALERT_EVENT, webAlertKey } from '../services/webAlertPreferences'
@@ -37,7 +38,7 @@ export function NotificationCenter({ session, open, onOpenChange, onSettings }: 
   const [items, setItems] = useState<UserNotification[]>([])
   const [unread, setUnread] = useState(0)
   const [page, setPage] = useState(0)
-  const [unreadOnly, setUnreadOnly] = useState(false)
+  const [filters, setFilters] = useState(allNotifications)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -66,14 +67,14 @@ export function NotificationCenter({ session, open, onOpenChange, onSettings }: 
       pending = true
       try {
         const [latest, count, filtered] = await Promise.all([
-          getNotifications(0, 100, false, controller.signal),
+          getNotifications(0, 100, allNotifications, controller.signal),
           apiRequest<{ unread: number }>('/api/v1/notifications/count', { signal: controller.signal }),
-          page || unreadOnly ? getNotifications(page * 20, 20, unreadOnly, controller.signal) : Promise.resolve(null),
+          page || filters.status !== 'all' || filters.category !== 'all' ? getNotifications(page * 20, 21, filters, controller.signal) : Promise.resolve(null),
         ])
         if (controller.signal.aborted) return
         const batch = collectArrivals(seen.current, latest)
         seen.current = batch.seen
-        setItems(filtered ?? latest.slice(0, 20))
+        setItems(filtered ?? latest.slice(0, 21))
         setUnread(count.unread)
         setError('')
         if (prefs.current.enabled && batch.arrivals.length) {
@@ -93,7 +94,7 @@ export function NotificationCenter({ session, open, onOpenChange, onSettings }: 
     window.addEventListener('aims-notifications-changed', reload)
     document.addEventListener('visibilitychange', reload)
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener('focus', reload); window.removeEventListener('aims-notifications-changed', reload); document.removeEventListener('visibilitychange', reload) }
-  }, [page, unreadOnly, refresh])
+  }, [page, filters, refresh])
 
   useEffect(() => {
     if (!open) return
@@ -126,18 +127,18 @@ export function NotificationCenter({ session, open, onOpenChange, onSettings }: 
       if (path && !path.endsWith('/notifications')) { onOpenChange(false); navigate(path) }
     })
   }
-  function changePage(next: number) { setLoading(true); setPage(next); setExpanded(null) }
+  function changePage(next: number) { setLoading(true); setItems([]); setPage(next); setExpanded(null) }
   return <>
     <button ref={button} type="button" className="citc-topbar-button aims-notification-bell" aria-label={`Notifications (${unread} unread)`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? 'aims-notification-dropdown' : undefined} onClick={() => onOpenChange(!open)}><Icon name="bell" size={19} />{unread > 0 && <span className="aims-notification-badge">{unread > 99 ? '99+' : unread}</span>}</button>
     {createPortal(<>
       {open && <section ref={panel} id="aims-notification-dropdown" className="aims-notification-dropdown" role="dialog" aria-label="Notifications" style={{ top }}>
         <header><div><h2>Notifications</h2><p>{unread} unread · Your internship updates</p></div><button aria-label="Close notifications" onClick={() => { onOpenChange(false); button.current?.focus() }}>×</button></header>
-        <div className="aims-notification-toolbar"><label><input type="checkbox" checked={unreadOnly} onChange={event => { setUnreadOnly(event.target.checked); changePage(0); setLoading(true) }} /> Unread only</label><button disabled={busy || loading} onClick={() => setRefresh(value => value + 1)}>Refresh</button><button disabled={busy || !unread} onClick={() => void action(markAllNotificationsRead)}>Mark all read</button></div>
+        <div className="aims-notification-toolbar"><NotificationFilters value={filters} onChange={next => { setFilters(next); changePage(0) }} /><button disabled={busy || loading} onClick={() => setRefresh(value => value + 1)}>Refresh</button><button disabled={busy || !unread} onClick={() => void action(markAllNotificationsRead)}>Mark all read</button></div>
         {error && <p className="aims-notification-error" role="alert">{error} <button onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
-        <div className="aims-notification-list" aria-busy={loading}>{loading ? <p role="status" className="aims-notification-empty">Loading updates…</p> : !items.length ? <p className="aims-notification-empty">{page ? 'No more notifications.' : unreadOnly ? 'No unread notifications.' : 'You’re caught up. New activity will appear here.'}</p> : items.map(item => <article key={item.id} className={item.isRead ? '' : 'is-unread'}><span className="aims-notification-kind">{item.type}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time><h3>{item.title}</h3><p className={expanded === item.id ? '' : 'aims-notification-message'}>{item.message}</p>{expanded === item.id && typeof item.data?.deadline_at === 'string' && <p>Deadline: {date(item.data.deadline_at)}</p>}<div><button disabled={busy} onClick={() => void review(item)}>View update</button>{!item.isRead && <button disabled={busy} onClick={() => void action(() => apiRequest(`/api/v1/notifications/${encodeURIComponent(item.id)}/read`, { method: 'PUT' }))}>Mark read</button>}<button disabled={busy} onClick={() => void action(() => apiRequest(`/api/v1/notifications/${encodeURIComponent(item.id)}`, { method: 'DELETE' }))}>Delete</button></div></article>)}</div>
-        <footer><div><button disabled={!page || busy || loading} onClick={() => changePage(page - 1)}>Previous</button><span>Page {page + 1}</span><button disabled={items.length < 20 || busy || loading} onClick={() => changePage(page + 1)}>Next</button></div><button onClick={() => { onOpenChange(false); onSettings() }}>Notification settings</button></footer>
+        <div className="aims-notification-list" aria-busy={loading}>{loading ? <p role="status" className="aims-notification-empty">Loading updates…</p> : !items.length ? <p className="aims-notification-empty">{page ? 'No more notifications.' : filters.status !== 'all' || filters.category !== 'all' ? 'No notifications match these filters.' : 'You’re caught up. New activity will appear here.'}</p> : items.slice(0, 20).map(item => <article key={item.id} className={item.isRead ? '' : 'is-unread'}><span className="aims-notification-kind">{notificationCategoryLabels[item.type] ?? item.type}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time><h3>{item.title}</h3><p className={expanded === item.id ? '' : 'aims-notification-message'}>{item.message}</p>{expanded === item.id && typeof item.data?.deadline_at === 'string' && <p>Deadline: {date(item.data.deadline_at)}</p>}<div><button disabled={busy} onClick={() => void review(item)}>View update</button>{!item.isRead && <button disabled={busy} onClick={() => void action(() => apiRequest(`/api/v1/notifications/${encodeURIComponent(item.id)}/read`, { method: 'PUT' }))}>Mark read</button>}<button disabled={busy} onClick={() => void action(() => apiRequest(`/api/v1/notifications/${encodeURIComponent(item.id)}`, { method: 'DELETE' }))}>Delete</button></div></article>)}</div>
+        <footer><div><button disabled={!page || busy || loading} onClick={() => changePage(page - 1)}>Previous</button><span>Page {page + 1}</span><button disabled={items.length <= 20 || busy || loading} onClick={() => changePage(page + 1)}>Next</button></div><button onClick={() => { onOpenChange(false); onSettings() }}>Notification settings</button></footer>
       </section>}
-      <div className="aims-alert-stack" aria-label="New notification alerts">{toasts.map(toast => <NotificationToast key={toast.id} toast={toast} previews={preferences.previews} dismiss={() => dismiss(toast.id)} open={() => { dismiss(toast.id); setUnreadOnly(false); changePage(0); onOpenChange(true); if (toast.item) setExpanded(toast.item.id) }} />)}</div>
+      <div className="aims-alert-stack" aria-label="New notification alerts">{toasts.map(toast => <NotificationToast key={toast.id} toast={toast} previews={preferences.previews} dismiss={() => dismiss(toast.id)} open={() => { dismiss(toast.id); setFilters(allNotifications); changePage(0); setRefresh(value => value + 1); onOpenChange(true); if (toast.item) setExpanded(toast.item.id) }} />)}</div>
     </>, document.body)}
   </>
 }

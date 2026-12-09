@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest, SESSION_REJECTED_EVENT } from '../services/apiClient'
 import { restoreBrowserSession, signIn } from '../services/authService'
-import type { UserRole, UserSession } from '../types/auth'
+import type { UserSession } from '../types/auth'
 import {
   SESSION_EVENT_KEY, forgetLegacySession, isSessionExpired, isSignedOut, readLegacySession, readStoredSession,
   sessionEvent, setCurrentSession, shareSessionChange,
@@ -71,10 +71,10 @@ export function useAuthSession() {
     }
   }, [restore])
 
-  async function login(role: UserRole, identifier: string, password: string, remember = false) {
+  async function login(identifier: string, password: string, remember = false) {
     setIsSigningIn(true)
     try {
-      const next = await signIn(role, identifier, password, remember)
+      const next = await signIn(identifier, password, remember)
       pending.current?.abort()
       setNeedsSignIn(false)
       shareSessionChange(next)

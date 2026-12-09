@@ -105,7 +105,7 @@ export function StudentJournals() {
         {!draft && <label>Week number<input type="number" name="week" min={1} max={52} required disabled={action.busy} /></label>}
         <label>Title<input name="title" defaultValue={draft?.title} minLength={2} maxLength={255} required disabled={action.busy} /></label>
         <label>Summary<textarea name="summary" defaultValue={draft?.summary} maxLength={500} disabled={action.busy} /></label>
-        {!draft && <label>Journal PDF<input type="file" name="file" accept="application/pdf" required disabled={action.busy} /></label>}
+        {!draft && <label>Journal file (PDF, JPG or PNG)<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={action.busy} /></label>}
         <label>Save as<select name="submit" disabled={action.busy}>
           <option value="false">Draft</option><option value="true">Submitted for coordinator review</option>
         </select></label>
@@ -114,7 +114,7 @@ export function StudentJournals() {
       {draft && <>
         <hr />
         <form className="sw-form" onSubmit={replace}>
-          <label>Replace PDF<input type="file" name="file" accept="application/pdf" required disabled={action.busy} /></label>
+          <label>Replace journal file<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={action.busy} /></label>
           <button className="outline-button" disabled={action.busy}>Replace file</button>
         </form>
         <button className="sw-danger" disabled={action.busy} onClick={deleteDraft}>Delete journal</button>

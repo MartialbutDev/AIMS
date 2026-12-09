@@ -1,7 +1,6 @@
 import { CompanyImportDialog } from './CompanyImportDialog'
 import { CompanyRequestsPanel } from '../../components/CompanyRequestsPanel'
 import { IntakeAvailability } from '../../components/CompanyIntakePanel'
-import { MoaFiles } from '../../components/MoaFiles'
 import { CompanySupervisors, emptySupervisor, SupervisorFields, type InitialSupervisor } from './CompanySupervisors'
 import { inviteCompanySupervisor } from '../../services/companySupervisorService'
 
@@ -27,6 +26,7 @@ interface CompaniesPageProps {
 type DialogMode = 'create' | 'edit' | 'view' | null
 type CompanyFilter =
   | 'all'
+  | 'active'
   | 'signed'
   | 'expiring'
   | 'expired'
@@ -158,7 +158,8 @@ function CompanyBadge({ company }: { company: CareerCompany }) {
   return (
     <span className={`cc-badge cc-badge--${status}`}>
       <span className="cc-badge-dot" />
-      {statusLabel(status)}
+      {company.moa_signed_and_notarized ? 'Signed and notarized' : statusLabel(status)}
+      {company.moa_signed_and_notarized && status !== 'signed' && ` · ${statusLabel(status)}`}
     </span>
   )
 }
@@ -324,11 +325,11 @@ export function CompaniesPage({
 
       if (!matchesSearch) return false
 
-      if (filter === 'inactive') return !company.is_active
-      if (!company.is_active) return filter === 'all'
       if (filter === 'all') return true
+      if (filter === 'active') return company.is_active
+      if (filter === 'inactive') return !company.is_active
 
-      return getMoaStatus(company) === filter
+      return company.is_active && getMoaStatus(company) === filter
     })
   }, [companies, search, filter])
 
@@ -657,7 +658,7 @@ export function CompaniesPage({
           </label>
 
           <label className="cc-filter">
-            <span className="cc-sr-only">Filter by MOA status</span>
+            <span className="cc-sr-only">Filter companies</span>
             <select
               value={filter}
               onChange={(event) =>
@@ -665,11 +666,12 @@ export function CompaniesPage({
               }
             >
               <option value="all">All Companies</option>
+              <option value="active">Active Companies</option>
+              <option value="inactive">Inactive Companies</option>
               <option value="signed">Signed MOAs</option>
               <option value="expiring">Expiring Soon</option>
               <option value="expired">Expired MOAs</option>
               <option value="pending">Not Signed</option>
-              <option value="inactive">Inactive Companies</option>
             </select>
           </label>
           <button
@@ -890,6 +892,7 @@ export function CompaniesPage({
                 <div className="cc-detail-grid">
                   {[
                     ['Intern slots', selected.intake?.capacity == null ? 'Not set' : `${selected.intake.remaining} available / ${selected.intake.capacity} total`],
+                    ['Skills wanted', selected.skills_wanted?.join(' · ')],
                     ['USTP coverage', selected.ustp_coverage],
                     ['Nature of partnership', selected.nature_of_partnership],
                     ['MOA notarized', formatDate(selected.moa_notarized_at ?? null)],
@@ -913,7 +916,6 @@ export function CompaniesPage({
                   ))}
                 </div>
 
-                <MoaFiles key={selected.id} companyId={selected.id} canUpload />
                 <CompanySupervisors key={selected.id} companyId={selected.id} active={selected.is_active} initial={initialSupervisor} />
                 {selected.description && (
                   <div className="cc-detail-description">

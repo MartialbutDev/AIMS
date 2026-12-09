@@ -16,6 +16,11 @@ export interface Notification {
   created_at: string;
 }
 
+export type NotificationFilters = {
+  status: 'all' | 'unread' | 'read';
+  category: 'all' | Notification['type'];
+};
+
 export interface NotificationCount {
   total: number;
   unread: number;
@@ -49,9 +54,16 @@ export const notificationService = {
   },
 
   // Get all notifications
-  async getNotifications(skip: number = 0, limit: number = 50): Promise<Notification[]> {
+  async getNotifications(skip = 0, limit = 50, filters?: NotificationFilters): Promise<Notification[]> {
     try {
-      const response = await api.get(`/notifications/?skip=${skip}&limit=${limit}`);
+      const response = await api.get<Notification[]>('/notifications/', {
+        params: {
+          skip,
+          limit,
+          read_status: filters?.status === 'all' ? undefined : filters?.status,
+          category: filters?.category === 'all' ? undefined : filters?.category,
+        },
+      });
       return response.data;
     } catch (error: any) {
       console.error('❌ Get notifications error:', error.response?.data || error.message);

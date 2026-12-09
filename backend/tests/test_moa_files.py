@@ -1,50 +1,67 @@
-import sys,unittest,tempfile
-from pathlib import Path
-from unittest.mock import patch
-sys.path[:0]=[str(Path(__file__).resolve().parents[1]),str(Path(__file__).resolve().parent)]
-import test_direct_placements as fixtures
-import pymupdf
-from app.api.v1.endpoints import moa_files
-from app.models.user import UserRole
+import asyncio
+import unittest
+from datetime import datetime
 
-class MoaFileTests(unittest.TestCase):
-    def setUp(self):
-        self.f=fixtures.DirectPlacementTests();self.f.setUp()
-        self.client=self.f.client;self.client.app.include_router(moa_files.router)
-        self.tmp=tempfile.TemporaryDirectory();self.storage=patch.object(moa_files,'folder',return_value=Path(self.tmp.name));self.storage.start()
-        self.as_user('career',UserRole.CAREER_CENTER)
-        pdf=pymupdf.open();pdf.new_page();self.pdf=pdf.tobytes();pdf.close()
-    def as_user(self,id,role):
-        self.f.as_user(id,role);self.f.actor.is_active=True
-    def tearDown(self):self.storage.stop();self.tmp.cleanup();self.f.tearDown()
-    def upload(self,data=None):return self.client.post('/companies/partner/moa-files',files={'file':('signed.pdf',data or self.pdf,'application/pdf')},data={'note':'Signed agreement received'})
-    def test_retains_replacements_and_dean_can_download(self):
-        first=self.upload();self.assertEqual(first.status_code,201,first.text)
-        self.assertEqual(self.upload().status_code,201)
-        self.as_user('dean1',UserRole.DEAN)
-        rows=self.client.get('/companies/partner/moa-files').json();self.assertEqual(len(rows),2)
-        self.assertEqual(self.client.get('/companies/partner/moa-files/'+first.json()['id']).content,self.pdf)
-        self.assertEqual(self.upload().status_code,403)
-    def test_other_roles_denied_and_company_scope_enforced(self):
-        response=self.upload();id=response.json()['id']
-        self.assertEqual(self.client.get('/companies/other/moa-files/'+id).status_code,404)
-        for actor,role in [('s1',UserRole.STUDENT),('hte',UserRole.HTE_SUPERVISOR),('c1',UserRole.COORDINATOR)]:
-            self.as_user(actor,role)
-            self.assertEqual(self.client.get('/companies/partner/moa-files').status_code,403)
-            self.assertEqual(self.upload().status_code,403)
-    def test_rejects_invalid_and_oversized_files(self):
-        self.assertEqual(self.upload(b'not a pdf').status_code,422)
-        self.assertEqual(self.upload(b'x'*(10*1024*1024+1)).status_code,413)
-        self.assertEqual(list(Path(self.tmp.name).iterdir()),[])
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+
+import test_direct_placements as fixtures
+from app.api.v1 import router
+from app.api.v1.endpoints.companies import delete_company
+from app.models.company import Company
+from app.models.moa_file import MoaFile
+from app.models.user import UserRole
+from app.schemas.company import CompanyResponse
+
+
+class MoaVisibilityTests(unittest.TestCase):
+    def test_company_directory_does_not_expose_moa_files(self):
+        app = FastAPI()
+        app.include_router(router, prefix="/api/v1")
+        url = "/api/v1/companies/partner/moa-files"
+        with TestClient(app) as client:
+            self.assertEqual(client.get(url).status_code, 404)
+            self.assertEqual(client.post(url).status_code, 404)
+            self.assertEqual(client.get(f"{url}/existing-file").status_code, 404)
+
+    def test_status_requires_both_signature_and_notarization(self):
+        for signed, notarized, expected in [
+            (True, True, True),
+            (True, False, False),
+            (True, None, False),
+            (False, True, False),
+        ]:
+            with self.subTest(signed=signed, notarized=notarized):
+                company = Company(
+                    id="partner",
+                    name="Partner",
+                    is_active=True,
+                    is_moa_signed=signed,
+                    moa_notarized=notarized,
+                    created_at=datetime(2026, 1, 1),
+                )
+                response = CompanyResponse.model_validate(company)
+                self.assertIs(response.moa_signed_and_notarized, expected)
 
     def test_retained_files_prevent_company_deletion(self):
-        import asyncio
-        from fastapi import HTTPException
-        from app.api.v1.endpoints.companies import delete_company
-        self.assertEqual(self.upload().status_code,201)
+        fixture = fixtures.DirectPlacementTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        fixture.as_user("career", UserRole.CAREER_CENTER)
+        fixture.actor.is_active = True
+        fixture.db.add(MoaFile(
+            id="existing-file",
+            company_id="partner",
+            filename="signed.pdf",
+            storage_name="existing-file.pdf",
+            sha256="0" * 64,
+            size=100,
+            uploaded_by=fixture.actor.id,
+            uploaded_at=datetime(2026, 1, 1),
+            note="Previously retained agreement",
+        ))
+        fixture.db.commit()
         with self.assertRaises(HTTPException) as raised:
-            asyncio.run(delete_company('partner',self.f.db,self.f.actor))
-        self.assertEqual(raised.exception.status_code,409)
-
-if __name__=='__main__':unittest.main()
-
+            asyncio.run(delete_company("partner", fixture.db, fixture.actor))
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertIn("MOA", raised.exception.detail)

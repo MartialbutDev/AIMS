@@ -15,7 +15,8 @@ from app.models.company import Company
 from app.models.company_intake import CompanyIntake, CompanyIntakeEvent
 from app.models.hte_supervisor_company import HTESupervisorCompany
 from app.models.user import UserRole
-from app.schemas.company_intake import CompanyIntakeInput
+from app.schemas.company import CompanyPositionsInput, CompanySkillsInput
+from app.schemas.company_intake import CompanyCapacityInput, CompanyIntakeInput
 from app.services import company_intake as service
 
 router = APIRouter(prefix='/companies', tags=['Company internship intake'])
@@ -52,6 +53,37 @@ def read(company_id: str, academic_year: str | None = None, semester: str | None
     partner = service.company(db, company_id)
     year, sem = service.term(db, academic_year, semester)
     return service.detail(db, partner, year, sem)
+
+
+@router.put('/{company_id}/intake/capacity')
+def save_supervisor_capacity(company_id: str, value: CompanyCapacityInput,
+                             db=Depends(get_db), user=Depends(get_current_user)):
+    partner = service.linked_company_for_update(db, user, company_id)
+    row = service.record_capacity(
+        db, partner, user, value.capacity, value.expected_version,
+        expected_term=(value.academic_year, value.semester),
+    )
+    year, semester = row.academic_year, row.semester
+    db.commit()
+    return service.detail(db, partner, year, semester)
+
+
+@router.put('/{company_id}/skills')
+def save_supervisor_skills(company_id: str, value: CompanySkillsInput,
+                           db=Depends(get_db), user=Depends(get_current_user)):
+    partner = service.linked_company_for_update(db, user, company_id)
+    partner.skills_wanted = value.skills_wanted
+    db.commit()
+    return value
+
+
+@router.put('/{company_id}/positions')
+def save_supervisor_positions(company_id: str, value: CompanyPositionsInput,
+                              db=Depends(get_db), user=Depends(get_current_user)):
+    partner = service.linked_company_for_update(db, user, company_id)
+    partner.internship_positions = value.internship_positions
+    db.commit()
+    return value
 
 
 @router.put('/{company_id}/intake')

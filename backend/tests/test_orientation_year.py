@@ -1,17 +1,25 @@
 """Orientation automatic verification follows Admin's active academic year."""
+import asyncio
+from io import BytesIO
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from fastapi import UploadFile
 from app.core.config import settings
 from app.services.onboarding_validation import validate_orientation
 from app.services import academic_requirements
+from app.services.ocr_service import OCRService
+from app.api.v1.endpoints import onboarding
+from app.models.student_onboarding import StudentOnboardingSubmission
+from app.models.user import User
 import test_academic_requirements as policy_fixtures
+import test_document_versions as upload_fixtures
 
 STUDENT = SimpleNamespace(first_name='Alex', last_name='Rivera')
 
@@ -80,6 +88,26 @@ class OrientationYearTests(unittest.TestCase):
             self.assertEqual(old['automatic_result'], 'needs_review', old)
         finally:
             academic_requirements._snapshot.reset(token)
+
+    def test_old_year_upload_is_saved_for_manual_review(self):
+        fixture = upload_fixtures.DocumentVersionTests()
+        fixture.setUp(approved_onboarding=False)
+        self.addCleanup(fixture.doCleanups)
+        path = Path(fixture.tmp.name) / 'orientation.pdf'
+        path.write_bytes(b'synthetic fixture')
+        body = certificate('AY 2025-2026')
+        with (
+            patch.object(onboarding, 'ASSET_ROOT', Path(fixture.tmp.name)),
+            patch.object(onboarding, '_save_private_upload', new=AsyncMock(return_value=(path, 'application/pdf'))),
+            patch.object(OCRService, 'extract_header', return_value='USTP\nCERTIFICATE OF PARTICIPATION'),
+            patch.object(OCRService, 'extract_text', return_value=body),
+        ):
+            result = asyncio.run(onboarding._upload('orientation', UploadFile(filename='orientation.pdf', file=BytesIO(b'')), fixture.db, fixture.db.get(User, 's1')))
+        row = fixture.db.query(StudentOnboardingSubmission).one()
+        self.assertEqual(row.review_status, 'pending_review')
+        self.assertEqual(row.validation_result['details']['expected_academic_year'], '2026-2027')
+        self.assertEqual(result['orientation']['review_status'], 'pending_review')
+        self.assertTrue(path.exists())
 
 
 if __name__ == '__main__':

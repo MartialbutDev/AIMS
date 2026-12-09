@@ -82,11 +82,11 @@ export default function CompletionScreen({ guest }: { guest?: { back: () => void
 
   async function pickCertificate() {
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true })
+      const picked = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true })
       if (picked.canceled) return
       const file = picked.assets[0]
       if (file.size != null && file.size > 10 * 1024 * 1024) {
-        Alert.alert('Certificate of Completion', 'Choose a PDF that is 10 MB or smaller.')
+        Alert.alert('Certificate of Completion', 'Choose a PDF, JPG or PNG that is 10 MB or smaller.')
         return
       }
       setSelectedCertificate(file)
@@ -132,9 +132,9 @@ export default function CompletionScreen({ guest }: { guest?: { back: () => void
           <Text style={[styles.subtitle, text]}>Certificate of Completion</Text>
           <Text style={text}>{selected.student_certificate_submitted
             ? 'Certificate submitted. Your company supervisor will review it during evaluation.'
-            : 'You can submit the PDF your company issued or wait for your company to upload it.'}</Text>
+            : 'You can submit the certificate your company issued or wait for your company to upload it.'}</Text>
           {selected.can_write && !selected.student_certificate_submitted && <>
-            <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void pickCertificate()} style={styles.back}><Text style={{ color: colors.accent }}>{selectedCertificate?.name ?? 'Choose PDF (up to 10 MB)'}</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void pickCertificate()} style={styles.back}><Text style={{ color: colors.accent }}>{selectedCertificate?.name ?? 'Choose PDF, JPG or PNG (up to 10 MB)'}</Text></TouchableOpacity>
             {selectedCertificate && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void submitCertificate()} style={[styles.button, { backgroundColor: colors.accent }]}><Text style={{ color: colors.onAccent }}>{busy ? 'Submitting…' : 'Submit certificate'}</Text></TouchableOpacity>}
           </>}
           {selected.student_certificate_submitted && <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void certificate()} style={styles.back}><Text style={{ color: colors.accent }}>View submitted certificate</Text></TouchableOpacity>}

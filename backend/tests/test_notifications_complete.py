@@ -58,6 +58,34 @@ class NotificationTests(unittest.TestCase):
     def targets(self): return {n.user_id for n in self.notices()}
     def clear(self): self.db.query(Notification).delete(); self.db.commit()
 
+    def test_inbox_filters_before_paging_and_only_returns_users_own_notifications(self):
+        self.clear()
+        timestamp = datetime(2026, 1, 1)
+        samples = [
+            ("first", "s1", NotificationType.DOCUMENT, False),
+            ("older", "s1", NotificationType.DOCUMENT, False),
+            ("read", "s1", NotificationType.DOCUMENT, True),
+            ("other-category", "s1", NotificationType.APPLICATION, False),
+            ("another-user", "s2", NotificationType.DOCUMENT, False),
+        ]
+        for index, (identifier, owner, category, is_read) in enumerate(samples):
+            self.db.add(Notification(id=identifier, user_id=owner, type=category,
+                title=identifier, message="Fixture", is_read=is_read,
+                created_at=timestamp - timedelta(minutes=index)))
+        self.db.commit()
+
+        def inbox_ids(**params):
+            response = self.client.get("/notifications/", params=params)
+            self.assertEqual(response.status_code, 200, response.text)
+            return [item["id"] for item in response.json()]
+
+        self.assertEqual(inbox_ids(category="document", read_status="unread", limit=1), ["first"])
+        self.assertEqual(inbox_ids(category="document", read_status="unread", limit=1, skip=1), ["older"])
+        self.assertEqual(inbox_ids(category="document", read_status="read"), ["read"])
+        self.assertEqual(inbox_ids(unread_only="true"), ["first", "older", "other-category"])
+        self.assertEqual(self.client.get("/notifications/", params={"category": "invalid"}).status_code, 422)
+        self.assertEqual(self.client.get("/notifications/count").json()["unread"], 3)
+
     def test_submission_reaches_only_assigned_coordinator(self):
         self.application(); self.assertEqual(self.targets(), {'c1'})
 

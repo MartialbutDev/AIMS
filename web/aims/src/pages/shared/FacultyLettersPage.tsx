@@ -174,9 +174,9 @@ export function FacultyLettersPage({ embeddedLetterId, onLetterChange, collapsib
       form.reset()
     }, 'Signed PDF uploaded.')
   }}>
-    <label>Signed PDF<input name="file" type="file" accept=".pdf,application/pdf" required disabled={actionsDisabled} /></label>
+    <label>Signed copy (PDF, JPG or PNG)<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={actionsDisabled} /></label>
     <button className={selected.signed_file ? 'outline-button' : 'primary-button'} disabled={actionsDisabled}>
-      {selected.signed_file ? 'Replace signed PDF' : 'Upload signed PDF'}
+      {selected.signed_file ? 'Replace signed copy' : 'Upload signed copy'}
     </button>
   </form>
 

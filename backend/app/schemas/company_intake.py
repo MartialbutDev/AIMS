@@ -16,13 +16,16 @@ class IntakeTerm(BaseModel):
         return value
 
 
-class CompanyIntakeInput(IntakeTerm):
+class CompanyCapacityInput(IntakeTerm):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     capacity: int = Field(gt=0, le=100000, strict=True)
+    expected_version: int = Field(ge=0, strict=True)
+
+
+class CompanyIntakeInput(CompanyCapacityInput):
     accepting: bool = Field(strict=True)
     confirmation_date: date
     confirmation_reference: str | None = Field(default=None, max_length=500)
-    expected_version: int = Field(ge=0, strict=True)
     remove_supporting_document: bool = False
 
     @field_validator('confirmation_reference')

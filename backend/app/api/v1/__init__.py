@@ -66,8 +66,6 @@ router.include_router(company_access.router)
 router.include_router(company_supervisors.router)
 from app.api.v1.endpoints import company_intakes
 router.include_router(company_intakes.router)
-from app.api.v1.endpoints import moa_files
-router.include_router(moa_files.router)
 from app.api.v1.endpoints import activity_history
 router.include_router(activity_history.router)
 from app.api.v1.endpoints import internship_completion

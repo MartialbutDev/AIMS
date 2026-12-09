@@ -39,7 +39,7 @@ class StudentReminderTests(unittest.TestCase):
         tables = [User, Notification, CoordinatorStudentAssignment, DeanCoordinatorDesignation, CoordinatorEvaluation, Company, Application, Document, DocumentReview, DTR, Journal, InternshipDeployment]
         Base.metadata.create_all(self.engine, tables=[model.__table__ for model in tables])
         self.db = Session(self.engine)
-        self.actor = SimpleNamespace(id="c1", role=UserRole.COORDINATOR, department_program="BSIT")
+        self.actor = SimpleNamespace(id="c1", role=UserRole.COORDINATOR)
         term_patch = patch.object(reminder, "get_current_academic_term", return_value=("2026-2027", "1"))
         term_patch.start(); self.addCleanup(term_patch.stop)
         term_patch = patch.object(assignment_access, "get_current_academic_term", return_value=("2026-2027", "1"))
@@ -48,7 +48,7 @@ class StudentReminderTests(unittest.TestCase):
         term_patch.start(); self.addCleanup(term_patch.stop)
         for identifier, role in [("c1", UserRole.COORDINATOR), ("s1", UserRole.STUDENT), ("s2", UserRole.STUDENT)]:
             self.db.add(User(id=identifier, first_name=identifier, last_name="Test", email=identifier + "@example.invalid", hashed_password="test", role=role, is_active=True))
-        self.db.add(CoordinatorStudentAssignment(id="assignment", coordinator_id="c1", student_id="s1", academic_year="2026-2027", semester="1", roster_program="BSIT"))
+        self.db.add(CoordinatorStudentAssignment(id="assignment", coordinator_id="c1", student_id="s1", academic_year="2026-2027", semester="1"))
         self.db.add(DeanCoordinatorDesignation(id="designation", coordinator_id="c1", assigned_by_dean_id="dean", academic_year="2026-2027", semester="1", is_active=True))
         self.db.commit()
         self.app = FastAPI()
@@ -104,7 +104,7 @@ class StudentReminderTests(unittest.TestCase):
             self.actor = SimpleNamespace(id="c1", role=role)
             self.assertEqual(self.client.post(self.url, json=self.payload).status_code, 403)
             self.assertEqual(self.client.get(self.url, params={"category": "documents"}).status_code, 403)
-        self.actor = SimpleNamespace(id="c1", role=UserRole.COORDINATOR, department_program="BSIT")
+        self.actor = SimpleNamespace(id="c1", role=UserRole.COORDINATOR)
         self.assertEqual(self.client.post(self.url.replace("s1", "s2"), json=self.payload).status_code, 404)
         self.assertEqual(self.db.query(Notification).count(), 0)
 

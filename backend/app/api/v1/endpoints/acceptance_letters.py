@@ -1,12 +1,10 @@
 """Application-scoped company acceptance evidence and coordinator review."""
 from datetime import datetime, timezone
 from hashlib import sha256
-from io import BytesIO
 from typing import Literal
 from uuid import uuid4
 
 import pymupdf
-from PIL import Image, ImageOps
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -20,6 +18,7 @@ from app.core.database import get_db
 from app.core.document_upload_limits import MAX_UPLOAD_BYTES, UPLOAD_SIZE_MESSAGE
 from app.core.file_storage import staged_file, storage_root, stored_file
 from app.core.security import get_current_user
+from app.core.scanned_documents import PHOTO_ERRORS, photo_to_pdf
 from app.models.application import Application, ApplicationStatus
 from app.core.assignment_access import student_coordinator_ids
 from app.models.hte_supervisor_company import HTESupervisorCompany
@@ -63,28 +62,16 @@ def read_upload(file):
     return content
 
 
-def acceptance_pdf(content, *, allow_photo):
+def acceptance_pdf(content):
     try:
         if content.startswith(b"%PDF-"):
             with pymupdf.open(stream=content, filetype="pdf") as pdf:
                 if pdf.needs_pass or not 1 <= pdf.page_count <= 6:
                     raise ValueError
-        elif allow_photo:
-            with Image.open(BytesIO(content), formats=("JPEG", "PNG")) as original:
-                if original.width * original.height > 24_000_000 or getattr(original, "n_frames", 1) != 1:
-                    raise ValueError
-                with ImageOps.exif_transpose(original) as oriented:
-                    oriented.thumbnail((2400, 2400))
-                    with oriented.convert("RGB") as photo:
-                        photo.info.clear()
-                        output = BytesIO()
-                        photo.save(output, "PDF", resolution=180)
-                        content = output.getvalue()
         else:
-            raise ValueError
-    except (ValueError, RuntimeError, OSError, Image.DecompressionBombError) as exc:
-        formats = "a readable PDF (up to six pages), JPG or PNG" if allow_photo else "a readable, unlocked PDF of up to six pages"
-        raise HTTPException(422, f"Upload {formats}.") from exc
+            content = photo_to_pdf(content)
+    except PHOTO_ERRORS as exc:
+        raise HTTPException(422, "Upload a readable, unlocked PDF (up to six pages), JPG or PNG.") from exc
     return content
 
 
@@ -131,7 +118,7 @@ def upload(application_id: str, file: UploadFile, db: Session = Depends(get_db),
     application = application_for(application_id, db, actor, write=True)
     if (application.acceptance_letter or {}).get("status") in ("verified", "pending"):
         raise HTTPException(409, "An Acceptance Letter is already verified or awaiting review. Refresh the application.")
-    content = acceptance_pdf(read_upload(file), allow_photo=actor.role == UserRole.HTE_SUPERVISOR)
+    content = acceptance_pdf(read_upload(file))
     save_letter(db, [application], actor, content)
     return acceptance_state(application)
 
@@ -166,7 +153,7 @@ def accept_batch(file: UploadFile, application_ids: list[str] = Form(...),
         if any(app.status not in (ApplicationStatus.ENDORSED, ApplicationStatus.INTERVIEW, ApplicationStatus.ACCEPTED)
                or (app.acceptance_letter or {}).get("status") in ("pending", "verified") for app in applications):
             raise HTTPException(409, "Some selected applicants already have a letter or are no longer eligible. Refresh the list.")
-        content = acceptance_pdf(raw, allow_photo=True)
+        content = acceptance_pdf(raw)
         for application in applications:
             if application.status != ApplicationStatus.ACCEPTED:
                 application._company_acceptance_notified = True

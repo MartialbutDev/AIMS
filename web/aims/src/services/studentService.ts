@@ -70,7 +70,12 @@ export interface StudentDocument {
   academic_year?: string; semester?: string; created_at?: string; review_notes?: string
   version_status?: string; version_label?: string; is_current_approved?: boolean; current_approved_id?: string
 }
-export interface Company { intake?: import('./companyIntakeService').IntakeSummary; id: string; name: string; industry?: string; description?: string; address?: string; contact_email?: string; contact_phone?: string; is_active: boolean; is_moa_signed: boolean; moa_effective_at?: string; moa_expires_at?: string }
+export interface InternshipRecommendations {
+  status: 'ready' | 'resume_required' | 'resume_text_unavailable'
+  items: { company: Company; matched_skills: string[]; published_skill_count: number }[]
+}
+
+export interface Company { intake?: import('./companyIntakeService').IntakeSummary; id: string; name: string; industry?: string; description?: string; skills_wanted?: string[] | null; internship_positions?: string[] | null; address?: string; contact_email?: string; contact_phone?: string; is_active: boolean; is_moa_signed: boolean; moa_signed_and_notarized?: boolean; moa_effective_at?: string; moa_expires_at?: string }
 export interface Application { id: string; completion_certificate_available?: boolean; company_id: string; company_name?: string; position: string; status: string; applied_date: string; academic_year: string; semester: string; feedback?: string; cover_letter?: string; signed_placement_letter_available?: boolean; student_letter_status?: 'signed' | 'uploaded' | 'sent' | null; acceptance_letter_status?: AcceptanceLetterState['status'] | null; resume_id?: string | null; application_letter_id?: string | null }
 export interface Journey { stage: string; application_status: string; academic_year: string; semester: string; is_current_term: boolean; endorsement: { ready: boolean; status: string; combined?: boolean; review_notes?: string }; acceptance_letter?: AcceptanceLetterState | null; start_schedule?: InternshipStartSchedule | null; deployment_status?: string | null; deployment_id?: string | null }
 export interface OnboardingSubmission { id: string; document_kind?: string; original_filename: string; review_status: string; review_notes?: string; student_feedback?: StudentFeedback }

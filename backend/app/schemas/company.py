@@ -1,8 +1,15 @@
 
 from datetime import date, datetime
-from typing import Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+
+
+def unique_labels(values: list[str]) -> list[str]:
+    labels = {}
+    for value in values:
+        labels.setdefault(value.casefold(), value)
+    return list(labels.values())
 
 
 class CompanyBase(BaseModel):
@@ -73,6 +80,30 @@ class CompanyIntakeSummary(BaseModel):
     version: int
 
 
+class CompanySkillsInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    skills_wanted: list[Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=60, pattern=r'^[^\r\n]+$',
+    )]] = Field(max_length=12)
+
+    @field_validator('skills_wanted')
+    @classmethod
+    def unique_skills(cls, values):
+        return unique_labels(values)
+
+
+class CompanyPositionsInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    internship_positions: list[Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=2, max_length=120, pattern=r'^[^\r\n]+$',
+    )]] = Field(max_length=20)
+
+    @field_validator('internship_positions')
+    @classmethod
+    def unique_positions(cls, values):
+        return unique_labels(values)
+
+
 class PublicInternshipCompany(BaseModel):
     id: str
     name: str
@@ -91,9 +122,12 @@ class PublicInternshipDirectory(BaseModel):
 
 class CompanyResponse(CompanyBase):
     intake: CompanyIntakeSummary | None = None
+    skills_wanted: list[str] | None = None
+    internship_positions: list[str] | None = None
     id: str
     is_active: bool
     is_moa_signed: bool
+    moa_signed_and_notarized: bool = False
 
     moa_reference: Optional[str] = None
     moa_signed_at: Optional[date] = None
@@ -104,3 +138,14 @@ class CompanyResponse(CompanyBase):
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class InternshipMatch(BaseModel):
+    company: CompanyResponse
+    matched_skills: list[str]
+    published_skill_count: int
+
+
+class InternshipRecommendations(BaseModel):
+    status: Literal["ready", "resume_required", "resume_text_unavailable"]
+    items: list[InternshipMatch] = Field(default_factory=list)

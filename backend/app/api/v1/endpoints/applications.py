@@ -385,13 +385,20 @@ async def create_application(
         semester,
     )
 
+    positions = company.internship_positions or []
+    if not positions:
+        raise HTTPException(409, "This company has not published internship positions yet.")
+    position = application_data.position.strip()
+    if position not in positions:
+        raise HTTPException(409, "That internship position is no longer available. Select a position listed by the company.")
+
     application = Application(
         id=str(uuid.uuid4()),
         student_id=current_user.id,
         company_id=company.id,
         academic_year=academic_year,
         semester=semester,
-        position=application_data.position.strip(),
+        position=position,
         cover_letter=application_data.cover_letter,
         resume_id=application_data.resume_id,
         application_letter_id=application_data.application_letter_id,

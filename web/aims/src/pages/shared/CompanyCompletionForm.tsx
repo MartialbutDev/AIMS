@@ -31,7 +31,7 @@ export function CompanyCompletionForm({ record, busy, onConfirm }: {
     {record.student_certificate_submitted ? <div>
       <p>Certificate of Completion already submitted by the student.</p>
       <button type="button" className="outline-button" onClick={() => setPreview(true)}>View student certificate</button>
-    </div> : <label>Certificate of Completion (PDF, up to 10 MB)<input type="file" name="certificate" accept="application/pdf" required /></label>}
+    </div> : <label>Certificate of Completion (PDF, JPG or PNG, up to 10 MB)<input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png" required /></label>}
     <button className="primary-button" disabled={busy || target == null}>{busy ? 'Submitting…' : record.student_certificate_submitted ? 'Submit evaluation' : 'Upload certificate and confirm completion'}</button>
   </form>
     {error && <FormDialog title="Could not submit evaluation" className="completion-error-dialog" close={() => setError('')}>

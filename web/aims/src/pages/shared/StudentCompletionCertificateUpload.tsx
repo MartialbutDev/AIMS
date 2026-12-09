@@ -37,7 +37,7 @@ export function StudentCompletionCertificateUpload({ record, onSubmitted }: {
     {record.student_certificate_submitted ? <p role="status">Certificate submitted. Your company supervisor will review it during evaluation.</p>
       : <p>If your company gave you a certificate, upload it here. Your company can also upload it during evaluation.</p>}
     {!record.student_certificate_submitted && <form className="completion-form" onSubmit={event => void submit(event)}>
-      <label>Certificate of Completion (PDF, up to 10 MB)<input type="file" name="certificate" accept="application/pdf" disabled={busy} required /></label>
+      <label>Certificate of Completion (PDF, JPG or PNG, up to 10 MB)<input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png" disabled={busy} required /></label>
       <button type="submit" className="primary-button" disabled={busy}>{busy ? 'Submitting…' : 'Submit certificate'}</button>
     </form>}
     {error && <p role="alert">{error} <button type="button" onClick={() => window.location.reload()}>Refresh status</button></p>}

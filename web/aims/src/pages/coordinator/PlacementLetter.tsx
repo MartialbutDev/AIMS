@@ -95,8 +95,8 @@ export function PlacementLetter({ id, state, refresh, readOnly, draftDestination
           event.preventDefault()
           void save('signed', new FormData(event.currentTarget))
         }}>
-          <label>Signed scan <span className="letter-panel__support">PDF up to 10 MB</span><input type="file" name="file" accept=".pdf,application/pdf" required disabled={busy} /></label>
-          <button className="letter-panel__button letter-panel__button--primary" type="submit" disabled={busy}>{state.signed_pdf_version ? 'Replace signed PDF' : 'Upload signed PDF'}</button>
+          <label>Signed scan <span className="letter-panel__support">PDF, JPG or PNG up to 10 MB</span><input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={busy} /></label>
+          <button className="letter-panel__button letter-panel__button--primary" type="submit" disabled={busy}>{state.signed_pdf_version ? 'Replace signed copy' : 'Upload signed copy'}</button>
         </form>}
       {state.ready && <p className="letter-panel__support">Send the signed copy to the company, then select Record sent and forward.</p>}
     </>}

@@ -117,6 +117,39 @@ class SessionTests(unittest.TestCase):
                 self.assertIsNone(client.get(base + "/browser-session", headers=headers).json())
                 self.assertEqual(client.get(base + "/me", headers=bearer).status_code, 401)
 
+    def test_unified_browser_login_uses_the_account_role_and_browser_session(self):
+        app = FastAPI()
+        app.include_router(auth.router, prefix="/api/v1/auth")
+        app.dependency_overrides[get_db] = lambda: self.db
+        user = self.db.get(User, "one")
+        user.student_id = "20260001"
+        self.db.commit()
+        login_path = "/api/v1/auth/login/browser"
+        headers = {"X-AIMS-Browser": "1"}
+        credentials = {"email": "one@example.invalid", "password": "Test-password-123"}
+        with TestClient(app, base_url="https://example.test") as client:
+            self.assertEqual(client.post(login_path, json=credentials).status_code, 403)
+            for role in UserRole:
+                with self.subTest(role=role):
+                    user.role = role
+                    self.db.commit()
+                    email = user.student_id if role == UserRole.STUDENT else user.email
+                    response = client.post(login_path, headers=headers, json={**credentials, "email": email})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json()["user"]["role"], role.value)
+                    cookie = response.headers["set-cookie"].lower()
+                    for flag in ("httponly", "secure", "samesite=strict"):
+                        self.assertIn(flag, cookie)
+                    self.assertNotIn("max-age=", cookie)
+                    restored = client.get("/api/v1/auth/browser-session", headers=headers)
+                    self.assertEqual(restored.json()["user"]["role"], role.value)
+            remembered = client.post(login_path, headers=headers, json={**credentials, "remember_me": True})
+            self.assertEqual(remembered.status_code, 200, remembered.text)
+            self.assertIn("max-age=", remembered.headers["set-cookie"].lower())
+            user.is_active = False
+            self.db.commit()
+            self.assertEqual(client.post(login_path, headers=headers, json=credentials).status_code, 403)
+
     def test_student_account_does_not_gain_staff_web_login_access(self):
         response = self.client.post('/auth/login/web', json={'email': 'one@example.invalid', 'password': 'Test-password-123'})
         self.assertEqual(response.status_code, 403)

@@ -342,6 +342,24 @@ def login_web_user(
     return _login_response(user, request, response, login_data.remember_me)
 
 
+@router.post("/login/browser", response_model=LoginResponse,
+             dependencies=[Depends(_require_browser_header)])
+def login_browser(
+    login_data: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    identifier = login_data.email.strip()
+    if identifier.lower() == "admin":
+        identifier = "admin@aims.local"
+    user = _authenticate(db, request, identifier, login_data.password, mobile=None)
+    remember = login_data.remember_me is True
+    result = _token_response(user, request.headers.get("user-agent") or "Mozilla", remember)
+    _set_browser_cookie(request, response, result.access_token, remember)
+    return result
+
+
 @router.post("/login/form")
 def login_user_form(
     request: Request,

@@ -12,16 +12,17 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.services import company_intake as intake_service
 from app.services.excel_service import ExcelExportService
-from app.services import company_import
+from app.services import company_import, internship_matching
 from app.models.company import Company
 from app.models.company_intake import CompanyIntake
 from app.models.company_supervisor_invitation import CompanySupervisorAccessEvent
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.company import (
     CompanyCreate,
     CompanyResponse,
     CompanyIntakeSummary,
     CompanyUpdate,
+    InternshipRecommendations,
     PublicInternshipCompany,
     PublicInternshipDirectory,
 )
@@ -209,8 +210,22 @@ async def get_companies(
     Only active companies are returned.
     """
     query = filter_company_search(db.query(Company).filter(Company.is_active.is_(True)), q)
+    if current_user.role == UserRole.STUDENT:
+        query = intake_service.without_full_companies(db, query)
     rows = query.order_by(Company.name.asc(), Company.id.asc()).offset(skip).limit(limit).all()
     return with_intakes(db, rows)
+
+
+@router.get("/internship-matches", response_model=InternshipRecommendations)
+def get_internship_matches(
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != UserRole.STUDENT:
+        raise HTTPException(status_code=403, detail="Internship matches are available to students only.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return internship_matching.recommendations(db, current_user.id)
 
 
 @router.get("/public-directory", response_model=PublicInternshipDirectory)

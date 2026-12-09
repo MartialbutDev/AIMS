@@ -53,7 +53,7 @@ export function CompanyInvitationPage() {
           value={confirm} onChange={event => setConfirm(event.target.value)} disabled={busy} /></label>
         <button className="primary-button" disabled={busy}>{busy ? 'Activating…' : 'Set password and activate'}</button>
       </> : <p>Open the complete invitation link from your email or ask Career Center for a new invitation.</p>}
-      <Link to="/login/company">Company sign-in</Link>
+      <Link to="/login">Sign in to AIMS</Link>
     </form>
   </main>
 }

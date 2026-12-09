@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Q
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.scanned_documents import PHOTO_ERRORS, photo_to_pdf
 from app.models.user import User, UserRole
 from app.services import completion_service as service
 
@@ -60,12 +62,14 @@ def request(id:str,payload:Request,db:Session=Depends(get_db),actor:User=Depends
 async def read_certificate(certificate: UploadFile) -> bytes:
     data=await certificate.read(10*1024*1024+1)
     if len(data)>10*1024*1024: raise HTTPException(413,'Certificate must be 10 MB or smaller')
-    if not data.startswith(b'%PDF-'): raise HTTPException(422,'Upload a PDF completion certificate')
     try:
+        if not data.startswith(b'%PDF-'):
+            return await run_in_threadpool(photo_to_pdf, data)
         import pymupdf
         with pymupdf.open(stream=data,filetype='pdf') as pdf:
             if pdf.is_encrypted or not 1<=len(pdf)<=20: raise ValueError()
-    except Exception: raise HTTPException(422,'Certificate must be a readable, unencrypted PDF of 1–20 pages')
+    except PHOTO_ERRORS as exc:
+        raise HTTPException(422,'Upload a readable, unencrypted PDF of 1–20 pages, JPG or PNG.') from exc
     return data
 
 

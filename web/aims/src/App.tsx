@@ -5,12 +5,10 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
   useParams,
 } from 'react-router-dom'
 
-import { RoleLogin } from './components/RoleLogin'
-import { RoleSelector } from './components/RoleSelector'
+import { SignInForm } from './components/RoleLogin'
 import { RoleDashboardPage } from './pages/RoleDashboardPage'
 import { readAdminLandingPage } from './pages/admin/SettingsPage'
 import { useAuthSession } from './hooks/useAuthSession'
@@ -122,42 +120,6 @@ function signInDestination(value: unknown, role: UserRole): SignInDestination | 
   return { pathname, search, hash }
 }
 
-interface LoginRouteProps {
-  isSigningIn: boolean
-  login: (
-    role: UserRole,
-    identifier: string,
-    password: string,
-    keepSignedIn?: boolean,
-  ) => Promise<void>
-}
-
-function LoginRoute({
-  isSigningIn,
-  login,
-}: LoginRouteProps) {
-  const { role: rolePath } = useParams<{ role: string }>()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const role = getRoleFromPath(rolePath)
-
-  if (!role) {
-    return <Navigate to="/" replace />
-  }
-
-  return (
-    <RoleLogin
-      role={role}
-      reauthenticate={!!signInDestination(location.state?.returnTo, role)}
-      isSigningIn={isSigningIn}
-      onBack={() => navigate('/')}
-      onLogin={(identifier, password, keepSignedIn) =>
-        login(role, identifier, password, keepSignedIn)
-      }
-    />
-  )
-}
-
 interface DashboardRouteProps {
   session: UserSession | null
   onLogout: () => void
@@ -177,11 +139,11 @@ function DashboardRoute({
   const { pathname, search, hash } = useLocation()
   const requestedRole = getRoleFromPath(workspace)
   if (!session) {
-    const returnTo = needsSignIn && requestedRole
+    const returnTo = requestedRole
       ? signInDestination({ pathname, search, hash }, requestedRole)
       : undefined
     return returnTo && requestedRole
-      ? <Navigate to={`/login/${ROLE_PATHS[requestedRole]}`} state={{ returnTo }} replace />
+      ? <Navigate to="/login" state={{ returnTo, reauthenticate: needsSignIn }} replace />
       : <Navigate to="/" replace />
   }
 
@@ -242,7 +204,6 @@ function SessionApp() {
   } = useAuthSession()
 
   useUsageActivity(isRestoring ? undefined : session?.accessToken)
-  const navigate = useNavigate()
   const location = useLocation()
 
   if (isRestoring) {
@@ -268,49 +229,22 @@ function SessionApp() {
     : '/'
 
   const resumePath = session && signInDestination(location.state?.returnTo, session.role)
+  const signIn = session
+    ? <Navigate to={resumePath || dashboardPath} replace />
+    : <SignInForm isSigningIn={isSigningIn} reauthenticate={location.state?.reauthenticate === true} onLogin={login} />
 
   return (
     <Routes>
 
-      <Route path="/student-signup" element={session ? <Navigate to={dashboardPath} replace /> : <Navigate to="/login/student" replace />} />
+      <Route path="/student-signup" element={<Navigate to={session ? dashboardPath : '/login'} replace />} />
       <Route path="/student-forgot-password" element={<StudentAccess />} />
       <Route path="/forgot-password" element={<EmailActionPage mode="forgot" />} />
       <Route path="/reset-password" element={<EmailActionPage mode="reset" />} />
       <Route path="/accept-company-invitation" element={<CompanyInvitationPage />} />
       <Route path="/verify-email" element={<EmailActionPage mode="verify" />} />
-      <Route
-        path="/"
-        element={
-          session ? (
-            <Navigate to={dashboardPath} replace />
-          ) : (
-            <RoleSelector
-              onSelectRole={(role) =>
-                navigate(`/login/${ROLE_PATHS[role]}`)
-              }
-            />
-          )
-        }
-      />
-
-      <Route
-        path="/login"
-        element={<Navigate to="/" replace />}
-      />
-
-      <Route
-        path="/login/:role"
-        element={
-          session ? (
-            <Navigate to={resumePath || dashboardPath} replace />
-          ) : (
-            <LoginRoute
-              isSigningIn={isSigningIn}
-              login={login}
-            />
-          )
-        }
-      />
+      <Route path="/" element={signIn} />
+      <Route path="/login" element={signIn} />
+      <Route path="/login/:role" element={<Navigate to="/login" state={location.state} replace />} />
 
       <Route
         path="/:workspace"

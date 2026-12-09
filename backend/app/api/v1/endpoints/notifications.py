@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import Query, APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Literal
 from pydantic import BaseModel, Field
 
 from app.core.database import get_db
@@ -142,16 +142,20 @@ async def get_notifications(
     limit: int = Query(50, ge=1, le=100),
     unread_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    category: NotificationType | None = None,
+    read_status: Literal["unread", "read"] | None = None,
 ):
-    """Get user's notifications"""
+    """Return the signed-in user's notifications, optionally filtered before pagination."""
     
     notifications = NotificationService.get_user_notifications(
         db=db,
         user_id=current_user.id,
         skip=skip,
         limit=limit,
-        unread_only=unread_only
+        unread_only=unread_only,
+        category=category,
+        is_read=read_status == "read" if read_status is not None else None,
     )
     
     return notifications

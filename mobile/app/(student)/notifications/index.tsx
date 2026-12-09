@@ -4,10 +4,11 @@ import { getStudentNotificationTarget, getStudentReminderRoute } from "../../../
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -18,8 +19,19 @@ import {
 
 import { useTheme } from "../../../src/context/ThemeContext";
 import { useAutoHideTab } from "../../../src/hooks/useAutoHideTab";
-import { notificationService, Notification } from "../../../src/services/notification.service";
+import { notificationService, type Notification, type NotificationFilters } from "../../../src/services/notification.service";
 import { SkeletonNotificationList } from "../../../src/components/common/Skeleton";
+
+const statusOptions = [['all', 'All'], ['unread', 'Unread'], ['read', 'Read']] as const;
+const categoryOptions = [
+  ['all', 'All categories'],
+  ['application', 'Applications'],
+  ['document', 'Documents'],
+  ['dtr', 'Attendance / DTR'],
+  ['journal', 'Weekly journals'],
+  ['announcement', 'Announcements'],
+  ['system', 'System updates'],
+] as const;
 
 const getNotificationIcon = (type: string): keyof typeof Ionicons.glyphMap => {
   switch (type) {
@@ -77,19 +89,24 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
   const [unreadCount, setUnreadCount] = useState(0);
 
   const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState<NotificationFilters>({ status: 'all', category: 'all' });
+  const [listLoading, setListLoading] = useState(false);
+  const currentQuery = useRef({ page, filters });
+  currentQuery.current = { page, filters };
   const [error, setError] = useState('');
   const sequence = useRef(0);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; ++sequence.current; }; }, []);
   useNotificationRefresh(() => fetchNotifications());
-  useEffect(() => { void fetchNotifications(); }, [page]);
+  useEffect(() => { void fetchNotifications(); }, [page, filters]);
 
   const fetchNotifications = async () => {
     const seq = ++sequence.current;
     try {
       if (guest) return;
+      const { page, filters } = currentQuery.current;
       const [data, count] = await Promise.all([
-        notificationService.getNotifications(page * 30, 30),
+        notificationService.getNotifications(page * 30, 31, filters),
         notificationService.getNotificationCount(),
       ]);
       if (!mounted.current || seq !== sequence.current) return;
@@ -99,24 +116,48 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
     } catch (error) {
       if (mounted.current && seq === sequence.current) setError('Unable to load notifications. Pull down to retry.');
     } finally {
-      if (mounted.current && seq === sequence.current) { setLoading(false); setRefreshing(false); }
+      if (mounted.current && seq === sequence.current) { setLoading(false); setRefreshing(false); setListLoading(false); }
     }
   };
 
-  const onRefresh = useCallback(async () => {
+  async function onRefresh() {
     setRefreshing(true);
     await fetchNotifications();
-  }, [page]);
+  }
+
+  function changeFilters(next: NotificationFilters) {
+    if (next.status === filters.status && next.category === filters.category) return;
+    sequence.current += 1;
+    setNotifications([]);
+    setError("");
+    setListLoading(true);
+    setPage(0);
+    setFilters(next);
+  }
+
+  function changePage(next: number) {
+    sequence.current += 1;
+    setNotifications([]);
+    setError("");
+    setListLoading(true);
+    setPage(next);
+  }
+
+  function filterChip(label: string, selected: boolean, onPress: () => void) {
+    return <TouchableOpacity key={label} accessibilityRole="button"
+      accessibilityState={{ selected }} onPress={onPress}
+      style={[styles.filterChip, {
+        backgroundColor: selected ? colors.accent + '18' : colors.card,
+        borderColor: selected ? colors.accent : colors.border,
+      }]}>
+      <Text style={{ color: selected ? colors.accent : colors.textPrimary }}>{label}</Text>
+    </TouchableOpacity>;
+  }
 
   const handleMarkAsRead = async (notificationId: string) => {
     try {
       await notificationService.markAsRead(notificationId);
-      setNotifications(prev =>
-        prev.map(n =>
-          n.id === notificationId ? { ...n, is_read: true } : n
-        )
-      );
-      setUnreadCount((await notificationService.getNotificationCount()).unread);
+      await fetchNotifications();
     } catch (error) {
       Alert.alert('Unable to update', 'Please retry marking this notification as read.');
     }
@@ -125,10 +166,7 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
   const handleMarkAllAsRead = async () => {
     try {
       await notificationService.markAllAsRead();
-      setNotifications(prev =>
-        prev.map(n => ({ ...n, is_read: true }))
-      );
-      setUnreadCount(0);
+      await fetchNotifications();
     } catch (error) {
       Alert.alert('Unable to update', 'Please retry marking notifications as read.');
     }
@@ -220,7 +258,9 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
       <Ionicons name="notifications-off-outline" size={64} color={colors.border} />
       <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{guest ? 'Sign in to view notifications' : 'No Notifications'}</Text>
       <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-        You&apos;re all caught up! New notifications will appear here.
+        {filters.status !== 'all' || filters.category !== 'all'
+          ? 'No notifications match these filters.'
+          : "You're all caught up! New notifications will appear here."}
       </Text>
     </View>
   );
@@ -268,8 +308,18 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
       <View style={{flexDirection: 'row', padding: 16, gap: 24}}>
         <TouchableOpacity onPress={() => guest ? guest.explain('Notification preferences') : router.push('/(student)/notifications/preferences')}><Text style={{color: colors.accent, fontWeight: '700'}}>Preferences</Text></TouchableOpacity>
       </View>
+      {!guest && <View style={styles.filters}>
+        <View style={styles.filterRow}>
+          {statusOptions.map(([value, label]) => filterChip(label, filters.status === value,
+            () => changeFilters({ ...filters, status: value })))}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {categoryOptions.map(([value, label]) => filterChip(label, filters.category === value,
+            () => changeFilters({ ...filters, category: value })))}
+        </ScrollView>
+      </View>}
       <FlatList
-        data={notifications}
+        data={listLoading ? [] : notifications.slice(0, 30)}
         renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
@@ -278,14 +328,27 @@ export default function NotificationsScreen({ guest }: { guest?: { back: () => v
         }
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        ListEmptyComponent={renderEmpty}
-        ListFooterComponent={<View style={{flexDirection: 'row', justifyContent: 'space-between', padding: 20}}><TouchableOpacity disabled={page === 0} onPress={() => setPage(p => p - 1)}><Text style={{color: page === 0 ? colors.textTertiary : colors.accent}}>Previous</Text></TouchableOpacity><Text style={{color: colors.textSecondary}}>Page {page + 1}</Text><TouchableOpacity disabled={notifications.length < 30} onPress={() => setPage(p => p + 1)}><Text style={{color: notifications.length < 30 ? colors.textTertiary : colors.accent}}>Next</Text></TouchableOpacity></View>}
+        ListEmptyComponent={listLoading ? <ActivityIndicator color={colors.accent} style={styles.filterLoading} accessibilityLabel="Loading notifications" /> : renderEmpty}
+        ListFooterComponent={!listLoading && !guest && (page > 0 || notifications.length > 30) ? <View style={styles.pageButtons}>
+          <TouchableOpacity accessibilityRole="button" disabled={page === 0} onPress={() => changePage(page - 1)}>
+            <Text style={{ color: page === 0 ? colors.textTertiary : colors.accent }}>Previous</Text>
+          </TouchableOpacity>
+          <Text style={{ color: colors.textSecondary }}>Page {page + 1}</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={notifications.length <= 30} onPress={() => changePage(page + 1)}>
+            <Text style={{ color: notifications.length <= 30 ? colors.textTertiary : colors.accent }}>Next</Text>
+          </TouchableOpacity>
+        </View> : null}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  filters: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
+  filterRow: { flexDirection: 'row', gap: 8 },
+  filterChip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1 },
+  filterLoading: { marginVertical: 28 },
+  pageButtons: { flexDirection: 'row', justifyContent: 'space-between', padding: 20 },
   container: {
     flex: 1,
   },

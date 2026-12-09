@@ -10,6 +10,7 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_orientation_context as orientation_fixtures
 from app.services.document_identification import inspect_upload
 from app.services.ocr_service import OCRService
 from app.services import onboarding_validation as validation
@@ -65,6 +66,36 @@ class OnboardingFormatTests(unittest.TestCase):
             result = inspect_upload('unused.pdf', 'pdf', 'orientation')
         self.assertIsNotNone(result['ocr_error'])
         self.assertNotEqual(result['identification']['status'], 'matched')
+
+    def test_generic_certificate_is_saved_pending_through_real_upload(self):
+        import asyncio
+        from io import BytesIO
+        from unittest.mock import AsyncMock
+        from fastapi import UploadFile
+        from app.api.v1.endpoints import onboarding
+        from app.models.student_onboarding import StudentOnboardingSubmission
+        from app.models.user import User
+        fixture = orientation_fixtures.fixtures.DocumentVersionTests()
+        fixture.setUp(approved_onboarding=False)
+        self.addCleanup(fixture.doCleanups)
+        path = Path(fixture.tmp.name) / "orientation.pdf"
+        path.write_bytes(b"fixture")
+        with (
+            patch.object(onboarding, "ASSET_ROOT", Path(fixture.tmp.name)),
+            patch.object(onboarding, "_save_private_upload", new=AsyncMock(return_value=(path, "application/pdf"))),
+            patch.object(OCRService, "extract_header", return_value=HEADER),
+            patch.object(OCRService, "extract_text", return_value=BODY),
+        ):
+            result = asyncio.run(onboarding._upload(
+                "orientation", UploadFile(filename="orientation.pdf", file=BytesIO(b"")),
+                fixture.db, fixture.db.get(User, "s1"),
+            ))
+        row = fixture.db.query(StudentOnboardingSubmission).one()
+        self.assertEqual(row.review_status, "pending_review")
+        self.assertTrue(row.validation_result["requires_manual_review"])
+        self.assertFalse(row.validation_result["authenticity_confirmed"])
+        self.assertEqual(result["orientation"]["review_status"], "pending_review")
+        self.assertTrue(path.exists())
 
     def test_title_mentioned_in_body_does_not_make_generic_heading_auto_verified(self):
         result = validation.validate_orientation(

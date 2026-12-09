@@ -24,8 +24,6 @@ class ProgramHourTargetTests(unittest.TestCase):
         self.client.app.include_router(coordinator.router,prefix='/coordinator')
         self.client.app.dependency_overrides[get_current_user]=lambda:self.db.get(User,self.h.f.actor.id)
         self.cor('s1','BSIT');self.cor('s2','BSCS')
-        self.db.query(CoordinatorStudentAssignment).filter_by(student_id='s2', academic_year='2026-2027', semester='1').one().roster_program = 'BSCS'
-        self.db.commit()
 
     def cor(self,student,program):
         row=self.db.query(StudentOnboardingSubmission).filter_by(student_id=student,document_kind='cor').one()
@@ -88,8 +86,6 @@ class ProgramHourTargetTests(unittest.TestCase):
 
     def test_unverified_ambiguous_or_other_term_program_never_inherits_hours(self):
         self.assertEqual(self.save({'BSIT':16,'BSCS':24}).status_code,200)
-        self.db.query(CoordinatorStudentAssignment).filter_by(student_id='s1', academic_year='2026-2027', semester='1').one().roster_program = None
-        self.db.commit()
         row=self.cor('s1','BSIT BSCS');self.assertIsNone(policy.required_hours(self.db,'2026-2027','1','s1'))
         row.extracted_text='Program: BSIT';row.review_status='pending_review';self.db.commit()
         self.assertIsNone(policy.required_hours(self.db,'2026-2027','1','s1'))
@@ -171,9 +167,6 @@ class ProgramHourTargetTests(unittest.TestCase):
         student = self.db.get(User, 's1')
         student.student_id = '2026000001'
         self.cor('s2', 'BSIT')
-        self.db.query(CoordinatorStudentAssignment).filter_by(
-            student_id='s2', academic_year='2026-2027', semester='1',
-        ).one().roster_program = 'BSIT'
         self.db.delete(self.db.get(DTR, 'time1'))
         row = self.db.get(DTR, 'time0')
         row.time_in = time(8)

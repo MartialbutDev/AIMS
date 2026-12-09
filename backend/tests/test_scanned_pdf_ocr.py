@@ -10,6 +10,7 @@ from PIL import Image
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from app.services.ocr_service import OCRService
 from app.services import ocr_service
+from app.api.v1.endpoints import onboarding
 
 TEXT = 'SAMPLE TEST DOCUMENT for internship processing. This text is selectable and must not require OCR.'
 SCAN = 'SAMPLE SCANNED APPLICATION LETTER Student Name Internship Application'
@@ -74,11 +75,16 @@ class ScannedPDFTests(unittest.TestCase):
             doc.save(self.path,encryption=pymupdf.PDF_ENCRYPT_AES_256,owner_pw='owner',user_pw='test')
         with self.assertRaises(HTTPException): OCRService.extract_text(str(self.path))
 
+    def test_onboarding_and_requirement_paths_produce_identical_text(self):
+        self.pdf(['text','scan'])
+        with patch.object(ocr_service.pytesseract,'image_to_string',return_value=SCAN):
+            self.assertEqual(onboarding._extract_text(self.path,'application/pdf'),OCRService.extract_text(str(self.path),'pdf'))
+
     def test_image_upload_uses_shared_engine_timeout(self):
         image_path=Path(self.tmp.name)/'image.png'
         with Image.new('RGB',(50,50),'white') as image: image.save(image_path)
         with patch.object(ocr_service.pytesseract,'image_to_string',return_value=SCAN) as call:
-            self.assertEqual(OCRService.extract_text(str(image_path), 'image'), SCAN)
+            self.assertEqual(onboarding._extract_text(image_path,'image/png'),SCAN)
             self.assertEqual(call.call_args.kwargs['timeout'],20)
 
 if __name__ == '__main__': unittest.main()

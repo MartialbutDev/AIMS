@@ -31,11 +31,11 @@ export function AcceptanceLetterPanel({ id, letter, readOnly, refresh }: {
   async function select() {
     setError('')
     try {
-      const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true })
+      const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true })
       if (!result.canceled) {
         const selected = result.assets[0]
         if (selected.size && selected.size > 10 * 1024 * 1024) {
-          setError('Choose a PDF no larger than 10 MB.')
+          setError('Choose a PDF, JPG or PNG no larger than 10 MB.')
           return
         }
         setFile(selected)
@@ -49,7 +49,7 @@ export function AcceptanceLetterPanel({ id, letter, readOnly, refresh }: {
     setError('')
     try {
       const body = new FormData()
-      body.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob)
+      body.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob)
       await api.post(path, body, { timeout: 120000 })
       setFile(null)
       refresh()
@@ -71,10 +71,10 @@ export function AcceptanceLetterPanel({ id, letter, readOnly, refresh }: {
       void openPrivateFile(path + '/file', 'document').catch(e => setError(e instanceof Error ? e.message : 'Could not open your letter.'))
     }}><Text style={{ color: colors.textPrimary, fontWeight: '600' }}>View uploaded letter</Text></TouchableOpacity>}
     {canUpload && <>
-      <Text style={{ color: colors.textSecondary }}>Company-issued PDF, up to 10 MB.</Text>
+      <Text style={{ color: colors.textSecondary }}>Company-issued PDF, JPG or PNG, up to 10 MB.</Text>
       {file && <Text style={{ color: colors.textPrimary }}>{file.name}</Text>}
       <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void select()} style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{file ? 'Change PDF' : 'Choose PDF'}</Text>
+        <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{file ? 'Change file' : 'Choose file'}</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy || !file }} disabled={busy || !file} onPress={() => void upload()}
         style={{ minHeight: 44, borderRadius: 8, backgroundColor: background, opacity: busy || !file ? 0.65 : 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>

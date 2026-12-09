@@ -45,7 +45,7 @@ export function AcceptanceLetterPanel({ id, letter, role, readOnly, refresh }: {
       event.preventDefault()
       if (file) void run(() => uploadAcceptanceLetter(id, file), true)
     }}>
-      <label>{role === 'company' ? 'Company-issued PDF or photo' : 'Company-issued PDF'} <span className="letter-panel__support">Up to 10 MB</span> <input type="file" accept={role === 'company' ? '.pdf,.jpg,.jpeg,.png' : 'application/pdf,.pdf'} required disabled={busy} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
+      <label>Company-issued PDF, JPG or PNG <span className="letter-panel__support">Up to 10 MB</span> <input type="file" accept=".pdf,.jpg,.jpeg,.png" required disabled={busy} onChange={event => setFile(event.target.files?.[0] || null)} /></label>
       <button type="submit" className="letter-panel__button letter-panel__button--primary" disabled={busy || !file}>{letter.status === 'rejected' ? 'Upload replacement' : 'Upload acceptance letter'}</button>
     </form>}
     {review && <div className="letter-panel__form">

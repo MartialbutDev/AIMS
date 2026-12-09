@@ -49,7 +49,7 @@ export default function NewJournalScreen() {
   const pickFile = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: "application/pdf",
+        type: ["application/pdf", "image/jpeg", "image/png"],
         copyToCacheDirectory: true,
         multiple: false,
       });
@@ -60,8 +60,8 @@ export default function NewJournalScreen() {
       if (!asset) return;
 
       const nameLower = (asset.name || "").toLowerCase();
-      if (!nameLower.endsWith(".pdf")) {
-        Alert.alert("Invalid file", "Please select a PDF file only.");
+      if (!/\.(pdf|jpe?g|png)$/.test(nameLower)) {
+        Alert.alert("Invalid file", "Choose a PDF, JPG or PNG.");
         return;
       }
 
@@ -80,7 +80,7 @@ export default function NewJournalScreen() {
   const handleSubmit = async () => {
     if (!week.trim()) return Alert.alert("Error", "Enter the week number");
     if (!title.trim()) return Alert.alert("Error", "Enter the journal title");
-    if (!file) return Alert.alert("Error", "Please select a PDF file");
+    if (!file) return Alert.alert("Error", "Choose a journal file.");
 
     const weekNumber = parseInt(week.trim(), 10);
     if (isNaN(weekNumber) || weekNumber < 1 || weekNumber > 52) {
@@ -170,10 +170,10 @@ export default function NewJournalScreen() {
                 />
               </View>
               <Text style={[styles.uploadTitle, { color: colors.textPrimary }]}>
-                Upload PDF
+                Upload journal file
               </Text>
               <Text style={[styles.uploadSub, { color: colors.textSecondary }]}>
-                Only PDF files are accepted
+                PDF, JPG or PNG
               </Text>
             </TouchableOpacity>
           ) : (
@@ -206,8 +206,8 @@ export default function NewJournalScreen() {
                   style={[styles.fileMeta, { color: colors.textSecondary }]}
                 >
                   {file.size
-                    ? `${(file.size / 1024).toFixed(0)} KB · PDF`
-                    : "PDF"}
+                    ? `${(file.size / 1024).toFixed(0)} KB`
+                    : null}
                 </Text>
               </View>
               <TouchableOpacity
@@ -325,7 +325,7 @@ export default function NewJournalScreen() {
             color={colors.textSecondary}
           />
           <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            Upload one PDF per entry. Use the same week number for entries from the same week.
+            Upload one file per entry. Use the same week number for entries from the same week.
           </Text>
         </View>
       </ScrollView>

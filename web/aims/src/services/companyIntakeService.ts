@@ -12,6 +12,8 @@ interface IntakeEvent {
 }
 export interface CompanyIntake extends IntakeSummary {
   company_id: string; company_name: string; confirmation_date: string | null
+  skills_wanted?: string[]
+  internship_positions?: string[]
   confirmation_reference: string | null; supporting_document: Evidence | null
   updated_at: string | null; history: IntakeEvent[]
 }
@@ -39,3 +41,29 @@ export async function downloadIntakeEvidence(id: string, eventId: string, filena
   window.setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 export const loadMyIntakes = () => apiRequest<CompanyIntake[]>('/api/v1/companies/my-intakes')
+
+export function saveCompanySkills(companyId: string, skillsWanted: string[]) {
+  return apiRequest<{ skills_wanted: string[] }>(`/api/v1/companies/${encodeURIComponent(companyId)}/skills`, {
+    method: 'PUT',
+    body: JSON.stringify({ skills_wanted: skillsWanted }),
+  })
+}
+
+export function saveCompanyPositions(companyId: string, positions: string[]) {
+  return apiRequest<{ internship_positions: string[] }>(`/api/v1/companies/${encodeURIComponent(companyId)}/positions`, {
+    method: 'PUT',
+    body: JSON.stringify({ internship_positions: positions }),
+  })
+}
+
+export function saveIntakeCapacity(record: CompanyIntake, capacity: number) {
+  return apiRequest<CompanyIntake>(base(record.company_id) + '/capacity', {
+    method: 'PUT',
+    body: JSON.stringify({
+      academic_year: record.academic_year,
+      semester: record.semester,
+      capacity,
+      expected_version: record.version,
+    }),
+  })
+}

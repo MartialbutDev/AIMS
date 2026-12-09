@@ -22,10 +22,10 @@ export const completionService = {
   async request(id: string, version: number, note: string): Promise<CompletionRecord> {
     return (await api.post(`/completion/${encodeURIComponent(id)}/request`, { version, note })).data
   },
-  async submitCertificate(id: string, version: number, file: { uri: string; name: string }): Promise<CompletionRecord> {
+  async submitCertificate(id: string, version: number, file: { uri: string; name: string; mimeType?: string }): Promise<CompletionRecord> {
     const body = new FormData()
     body.append('version', String(version))
-    body.append('certificate', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob)
+    body.append('certificate', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob)
     return (await api.post(`/completion/${encodeURIComponent(id)}/student-certificate`, body, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })).data

@@ -20,18 +20,15 @@ function fromResponse({ access_token, user }: LoginResponse): UserSession {
 }
 
 export async function signIn(
-  role: UserRole,
   loginIdentifier: string,
   password: string,
   keepSignedIn = false,
 ): Promise<UserSession> {
-  const response = await apiRequest<LoginResponse>(role === 'student' ? '/api/v1/auth/login/student' : '/api/v1/auth/login/web', {
-    method: 'POST', credentials: 'include', headers: { 'X-AIMS-Web-Role': role },
+  const response = await apiRequest<LoginResponse>('/api/v1/auth/login/browser', {
+    method: 'POST', credentials: 'include', headers: { 'X-AIMS-Browser': '1' },
     body: JSON.stringify({ email: loginIdentifier, password, remember_me: keepSignedIn }),
   })
-  const session = fromResponse(response)
-  if (session.role !== role) throw new Error('This account does not have access to the selected workspace.')
-  return session
+  return fromResponse(response)
 }
 
 export async function restoreBrowserSession(signal: AbortSignal): Promise<UserSession | null> {
